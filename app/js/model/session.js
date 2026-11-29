@@ -9,7 +9,7 @@ const MANEUVER_ACTION_TYPES = { 'full-round': 'full', standard: 'standard', move
 export const maneuverActionType = action => MANEUVER_ACTION_TYPES[String(action || '').trim().toLowerCase().replace(/\s+action$/, '')] || '';
 import { executeChainAction } from './session-chains.js';
 import { actionFeatures } from './action-features.js';
-import { endedText, tickBuffRounds } from './trackers.js';
+import { endCombatBuffs, endedText, tickBuffRounds } from './trackers.js';
 import { applyDamage } from './stats/defenses.js';
 
 export const ACTION_TYPES = [['standard', 'Standard'], ['move', 'Movement'], ['swift', 'Swift'],
@@ -125,6 +125,20 @@ export function advanceTurn(model, start) {
       // turn, a new immediate borrows from the next one instead.
       state.spent.immediate = count(state.pendingSwift);
     }
+    model.set('session', state);
+    return ended;
+  });
+}
+
+/**
+ * The combat is over: the turn count and the actions start again, a pending
+ * chain is dropped, and the buffs that last until now end. One play action.
+ */
+export function endCombat(model) {
+  const state = sessionState(model);
+  return model.play((ended) => ['End combat', endedText(ended)].filter(Boolean).join(', '), () => {
+    Object.assign(state, { spent: {}, pendingSwift: 0, turn: 1, onTurn: true, pendingFollowups: [] });
+    const ended = endCombatBuffs(model);
     model.set('session', state);
     return ended;
   });
