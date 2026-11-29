@@ -21,7 +21,7 @@ import {
   Character, setVeilCatalogue,
   setFeatCatalogue, featCatalogue, featEntry, featsAvailable, featTypes, featDetails,
   setSpellCatalogue, spellCatalogue, spellEntry, spellsAvailable, spellClasses, spellDetails,
-  setPowerCatalogue, powerCatalogue, powerEntry, powersAvailable, powerDetails,
+  setPowerCatalogue, powerCatalogue, powerEntry, powersAvailable, powerDetails, powerLevelFor,
 } from '../app/js/model.js';
 import { vancianPanel, psionicsPanel } from '../app/js/ui/panels/subsystems.js';
 import { catalogueFace } from '../app/js/ui/html.js';
@@ -204,6 +204,20 @@ console.log('what a picker offers');
     [powersAvailable({ kind: 'power' }).length, powersAvailable({ kind: 'wild talent' }).length], [1, 1]);
   check('a psion is offered its 8th-level power',
     powersAvailable({ classes: ['Psion'], level: 8 }).map((p) => p.name), ['Ability as One']);
+  // The psychokinesis list is called Kineticist; it is a psion's, not the class's.
+  setPowerCatalogue({ powers: [...merged.powers.powers,
+    { name: 'Energy Bolt', kind: 'power', classes: [{ name: 'Kineticist', level: 3 }, { name: 'Dread', level: 4 }] }] });
+  check('a psion is offered the discipline lists, another class is not',
+    [powersAvailable({ classes: ['Psion'] }).map((p) => p.name), powersAvailable({ classes: ['Wilder'], kind: 'power' }).length],
+    [['Ability as One', 'Absentia', 'Energy Bolt'], 0]);
+  check('and reads a discipline power at the discipline\'s level',
+    [powerLevelFor('Psion', 'Energy Bolt'), powerLevelFor('Dread', 'Energy Bolt'), powerLevelFor('Wilder', 'Energy Bolt')],
+    ['3rd', '4th', '']);
+  setPowerCatalogue(merged.powers);
+  // A wild talent names no class, so the class narrowing alone would keep it.
+  check('a power cell offers powers, never a wild talent',
+    [datalistOptions('powers', { classes: ['Psion'] }), datalistOptions('powers').length],
+    [[{ value: 'Ability as One', label: 'Telepathy · 15 pp' }], 1]);
 }
 
 /* ---------------- what the sheet keeps ---------------- */
@@ -266,6 +280,18 @@ console.log('the pickers render');
   const model = new Character(doc);
   const v = vancianPanel(model);
   const p = psionicsPanel(model, {});
+
+  // The Level menu has its ten names with no manifesting pack loaded, and a
+  // power named from the catalogue brings its level for the block's class.
+  ok('a power row offers the levels', p.includes('<option value="8th"'));
+  const known = 'psionics.classes.0.powers';
+  model.data.psionics.classes[0].powers.push({ name: '', level: '', note: '' }, { name: '', level: '', note: '' });
+  model.setItem(known, 1, 'name', 'Ability as One');
+  model.setItem(known, 2, 'name', 'Absentia');
+  model.setItem(known, 0, 'name', 'Ability as One');
+  check('a named power fills a blank level; a typed level and a wild talent are left alone',
+    model.data.psionics.classes[0].powers.map((w) => w.level), ['8', '8th', '']);
+  model.data.psionics.classes[0].powers.length = 1;
 
   ok('the spell list carries its catalogue', v.includes('<datalist id="cat-spells"'));
   ok('and its name cells point at it', v.includes('list="cat-spells"'));

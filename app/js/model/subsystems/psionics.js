@@ -8,17 +8,25 @@
 
 import { statKeys, statMod } from '../../rules.js';
 import { sheetReader } from '../document.js';
+import { powerEntry, powerListsFor } from './catalogues.js';
 import { levelFollowingPin } from '../progression.js';
 import { forwarded } from '../scope.js';
 import { closestName, evaluateAmount, isPinned, manifesterForwardKey } from '../util.js';
 
-let PSIONIC_TABLES = { powerLevels: [], curves: [], classes: [] };
+/**
+ * What the ten power levels are called. Part of the rules rather than of any
+ * book, so a row's Level menu has them with no pack loaded; a pack that names
+ * its own replaces them.
+ */
+export const POWER_LEVELS = ['Talent', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
+
+let PSIONIC_TABLES = { powerLevels: [...POWER_LEVELS], curves: [], classes: [] };
 
 /** Register the shared power-point table. Call before constructing a Character. */
 export function setPsionicTables(doc) {
   const curves = Array.isArray(doc?.curves) ? doc.curves : [];
   PSIONIC_TABLES = {
-    powerLevels: (Array.isArray(doc?.powerLevels) ? doc.powerLevels : []).map((s) => String(s)),
+    powerLevels: (Array.isArray(doc?.powerLevels) && doc.powerLevels.length ? doc.powerLevels : POWER_LEVELS).map((s) => String(s)),
     curves: curves.map((c) => ({
       total: Number(c.total) || 0,
       points: (Array.isArray(c.points) ? c.points : []).map((p) => (p === null ? null : Number(p))),
@@ -32,6 +40,24 @@ export function setPsionicTables(doc) {
 
 export function psionicTables() {
   return PSIONIC_TABLES;
+}
+
+/**
+ * The level a catalogue power has for one manifesting class, as the Level
+ * menu names it: the level on that class's own list, else on a psion's
+ * discipline lists, else the one level every list agrees on. Blank where the
+ * lists it falls to differ, or the catalogue has no such power.
+ */
+export function powerLevelFor(className, powerName) {
+  const entry = powerEntry(powerName);
+  if (!entry || entry.kind !== 'power') return '';
+  const levelsOn = (lists) => [...new Set(entry.classes
+    .filter((c) => !lists || lists.includes(c.name.toLowerCase())).map((c) => c.level).filter((n) => Number.isFinite(n)))];
+  // The class's own list, then its other lists (a psion's disciplines), then all of them.
+  const [own, ...rest] = powerListsFor(className);
+  const agreed = [own ? [own] : [], rest, null].map(levelsOn).find((l) => l.length) || [];
+  const level = agreed.length === 1 ? agreed[0] : agreed.length ? null : entry.level;
+  return level === null ? '' : PSIONIC_TABLES.powerLevels[level] ?? '';
 }
 
 /** Every level-20 total a block can pick from, which is the curve's own name. */

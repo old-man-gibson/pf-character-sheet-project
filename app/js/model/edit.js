@@ -16,6 +16,7 @@ import { emit } from './events.js';
 import { lockedFeatList } from './feats.js';
 import { subsystems } from './subsystems/registry.js';
 import { guileInUse } from './subsystems/guile.js';
+import { powerLevelFor } from './subsystems/psionics.js';
 import { markUndo, rowLabel } from './undo.js';
 import { walletEntry } from './stats/wealth.js';
 import { getPath, setPath, skillKey } from './util.js';
@@ -222,6 +223,14 @@ export function setItem(model, path, index, field, value) {
     setPath(arr[index], field, value);
   }
   if (renamingSkill) renameSkill(model, arr[index], oldKey);
+  // A power named from the catalogue brings its level for this class, where
+  // the row has none yet.
+  const manifesting = field === 'name' && /^psionics\.classes\.\d+\.powers$/.test(path)
+    ? getPath(model.data, path.slice(0, -'.powers'.length)) : null;
+  if (manifesting && !String(arr[index].level ?? '').trim()) {
+    const level = powerLevelFor(manifesting.levelClass || manifesting.name, value);
+    if (level) arr[index].level = level;
+  }
   model.recompute();
   emit(model, { type: 'set-item', path, index, field, value });
   return model;
