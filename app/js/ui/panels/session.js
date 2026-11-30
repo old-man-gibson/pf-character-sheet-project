@@ -11,7 +11,7 @@ import { actionFeatures, linkedFeature, effectiveAction } from '../../model/acti
 import { previewChainUse, stepsOf, unfold, routineBranches } from '../../model/session-chains.js';
 import { routineEditor, pendingChains } from '../session-chains.js';
 import { ACTION_TYPES, ACTION_POOLS, sessionState, actionBudget, useSessionAction,
-  advanceTurn, sessionShortcuts } from '../../model/session.js';
+  advanceTurn, endCombat, sessionShortcuts } from '../../model/session.js';
 
 const button = (command, text, attrs = '') => `<button data-session-command="${command}" ${attrs}>${text}</button>`;
 const input = (field, value, attrs = '') => `<input data-session-field="${field}" value="${esc(String(value ?? ''))}" ${attrs}>`;
@@ -160,7 +160,8 @@ export function renderSessionBoard(model) {
   };
   return `<section class="session-board" aria-label="Session action board">
     <header class="session-heading"><div><span class="session-eyebrow">YOUR NEXT MOVE</span><h2>Turn ${Number(state.turn) || 1} <small>${state.onTurn ? 'Your turn' : 'Between turns'}</small></h2></div>
-      <div>${state.onTurn ? button('end', 'End turn',state.pendingFollowups?.length?'disabled':'') : ''} ${button('next', state.onTurn ? 'Next turn' : 'Start my turn',state.pendingFollowups?.length?'disabled':'')}</div></header>
+      <div>${state.onTurn ? button('end', 'End turn',state.pendingFollowups?.length?'disabled':'') : ''} ${button('next', state.onTurn ? 'Next turn' : 'Start my turn',state.pendingFollowups?.length?'disabled':'')}
+        ${button('combat-end', 'End combat', 'title="Start the turns over and end the buffs that last until combat ends."')}</div></header>
     ${pendingChains(model)}
     <div class="session-budget">${ACTION_POOLS.map(([key, label]) => `<div class="session-pool ${!budget[key].remaining ? 'spent' : ''}" data-type="${key}">
       <span>${label}</span><strong>${budget[key].remaining}<small> / ${budget[key].max}</small></strong>
@@ -173,7 +174,6 @@ export function renderSessionBoard(model) {
         <label>${label} spent (manual override) ${input(`spent.${key}`, state.spent[key] || 0, 'type="number" min="0"')}</label></div>`).join('')}
         <label>Swift reserved for next turn ${input('pendingSwift', state.pendingSwift, 'type="number" min="0"')}</label></div>
       <p class="hint">Combat Reflexes: set the AoO maximum to <code>1 + max(0, dex.mod)</code>, or put <code>{actions.aoo += max(0, dex.mod)}</code> in the feat’s text. Use one method, not both. Spent overrides and + change only the chosen counter. Next turn refreshes actions and AoOs and applies reserved swift costs. Conditions and exceptional abilities still need your judgment.</p>
-      ${button('reset', 'Reset encounter')}
     </details>
     <div class="session-groups">${ACTION_TYPES.map(([key, label]) => {
       const cards = state.cards.map((c, i) => ({ c, i })).filter(({ c }) => c.type === key && !choiceParent(state,c));
@@ -198,6 +198,7 @@ export function bindSessionBoard(root, model, render) {
     if (command === 'use') { useSessionAction(model, state.cards[i]); render(); return; }
     if (command === 'spend') { useSessionAction(model, {type:key}); render(); return; }
     if (command === 'next' || command === 'end') { advanceTurn(model, command === 'next'); render(); return; }
+    if (command === 'combat-end') { endCombat(model); render(); return; }
     if (command === 'remove') { removeSessionCard(model, i); render(); return; }
     if (command === 'up' || command === 'down') {
       const card = state.cards[i], parent = choiceParent(state, card);
@@ -218,13 +219,12 @@ export function bindSessionBoard(root, model, render) {
       if (command === 'group-add') group.selectedId = id;
       model.markUndo('Added session choice'); update(next); return;
     }
-    // Giving an action back and starting the turns over are play, one step
-    // each on the Undo button; the rest of these are edits to the board.
-    if (command === 'restore' || command === 'reset') {
+    // Giving an action back is play, one step on the Undo button; the rest
+    // of these are edits to the board.
+    if (command === 'restore') {
       const name = ACTION_TYPES.find(([k]) => k === key)?.[1]?.toLowerCase() || key;
-      model.play(command === 'reset' ? 'Reset turns' : `${name} given back`, () => {
-        if (command === 'restore') state.spent[key] = Math.max(0, (Number(state.spent[key]) || 0) - 1);
-        else Object.assign(state, { spent: {}, pendingSwift: 0, turn: 1, onTurn: true, pendingFollowups:[] });
+      model.play(`${name} given back`, () => {
+        state.spent[key] = Math.max(0, (Number(state.spent[key]) || 0) - 1);
         model.set('session', state);
       });
       render(); return;

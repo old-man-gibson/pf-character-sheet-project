@@ -4619,8 +4619,6 @@ export class CharacterSheetElement extends HTMLElement {
       const name = { current: 'hit points', temp: 'temporary hit points', nonlethal: 'nonlethal damage' }[m[1]];
       return `${name} ${d.hp?.[m[1]] ?? 0} → ${value ?? 0}`;
     }
-    m = /^buffs\.(\d+)\.on$/.exec(path);
-    if (m) return `${d.buffs?.[Number(m[1])]?.name || 'buff'} ${value ? 'on' : 'off'}`;
     // Ability damage and drain are taken at the table like hit points.
     m = /^abilities\.(str|dex|con|int|wis|cha)\.(damage|drain)$/.exec(path);
     if (m) {
@@ -6270,7 +6268,10 @@ export class CharacterSheetElement extends HTMLElement {
         const [list, index, field] = input.dataset.item.split('|');
         const value = readControl(input);
         const play = this.#fieldPlayLabel(`${list}.${index}.${field}`, value);
-        if (play) this.#model.play(play, () => this.#model.setItem(list, Number(index), field, value));
+        // A buff's tick starts or stops its duration, so it has its own switch.
+        if (list === 'buffs' && field === 'on') this.#model.switchBuff(Number(index), !!value);
+        else if (list === 'buffs' && ['lasts', 'duration', 'unit'].includes(field)) this.#model.setBuffDuration(Number(index), field, value);
+        else if (play) this.#model.play(play, () => this.#model.setItem(list, Number(index), field, value));
         else this.#model.setItem(list, Number(index), field, value);
         const filled = this.#fillNoteFor(input);
         /*
@@ -8712,12 +8713,20 @@ export class CharacterSheetElement extends HTMLElement {
       case 'buff-add':
         this.#view.openBuff = (this.#model.data.buffs || []).length;
         this.#model.listAdd('buffs', {
-          name: '', on: true, type: '', rounds: '', attack: 0, damage: 0, ac: 0, saves: 0, skills: 0, initiative: 0, note: '', bonuses: [],
+          name: '', on: true, type: '', lasts: '', duration: '', unit: 'rounds', rounds: '', attack: 0, damage: 0, ac: 0, saves: 0, skills: 0, initiative: 0, note: '', bonuses: [],
         });
         this.#render();
         break;
       case 'buff-round':
         this.#model.buffRound();
+        this.#render();
+        break;
+      case 'buff-time':
+        this.#model.passTime(Number(button?.dataset.rounds) || 0, button?.dataset.label || 'Time passes');
+        this.#render();
+        break;
+      case 'buff-combat-end':
+        this.#model.endCombat();
         this.#render();
         break;
       case 'buff-bonus-add': {
