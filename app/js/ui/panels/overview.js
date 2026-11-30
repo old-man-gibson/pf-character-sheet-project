@@ -124,7 +124,7 @@ import {
   conditionInfo, conditionTotals, fmt, prepStyle, skillConditionDelta, skillLabel, statModDelta,
 } from '../../rules.js';
 import { hasTokens } from '../../inline.js';
-import { abilityCollapse, abilityHarm, blankClassRow, maneuverDetails } from '../../model.js';
+import { abilityCollapse, abilityHarm, blankClassRow, maneuverDcText, maneuverDetails } from '../../model.js';
 import { colorControl } from '../color-control.js';
 import { AGE_CATEGORIES, campaignRules, isAntihero, levelProgress, specialtyInPlay, traitPlan } from '../../model/campaign.js';
 import { abilitySelect, area, check, num, autoNum, roField, roValue, select, text } from '../fields.js';
@@ -525,7 +525,7 @@ function buffsPanel(model, ctx) {
       const b = buffs[editing];
       const i = editing;
       const bonusRow = (row, j) => `<span class="buffbonus">
-        ${itemSelect(list, i, `bonuses.${j}.target`, row.target, BUFF_TARGETS, null, null, { attrs: 'aria-label="What this bonus moves"' })}
+        ${itemSelect(list, i, `bonuses.${j}.target`, row.target, BUFF_TARGETS, null, null, { attrs: 'data-search aria-label="What this bonus moves"' })}
         ${exprField(`data-item="${list}|${i}|bonuses.${j}.value"`, row.value, {
     width: '5.5rem', value: row.valueNum, error: row.valueError, title: 'A number or a formula, e.g. 1 + essence.shoulder',
   })}
@@ -1035,8 +1035,9 @@ function dashManeuversCard(model) {
     const row = (d, e) => {
       const entry = maneuverDetails(d, e.name, e);
       // A save of "None" is a cell the player answered, not a fact worth a
-      // line here; a DC without one still is.
-      const save = [entry.save === 'None' ? '' : entry.save, entry.dc.trim() ? `DC ${entry.dc}` : '']
+      // line here; a DC without one still is, typed or worked out.
+      const dc = maneuverDcText(m, entry, e.level);
+      const save = [entry.save === 'None' ? '' : entry.save, dc ? `DC ${dc}` : '']
         .filter(Boolean).join(' ');
       const head = ['action', 'range', 'target', 'duration']
         .map((k) => entry[k].trim()).concat(save).filter(Boolean);

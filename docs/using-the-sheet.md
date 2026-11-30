@@ -192,7 +192,7 @@ crit lines are always shown and simply ignored on a miss.
 | *Overview* → **Attack** | Melee and Ranged copy the whole iterative sequence, one row per attack; CMB copies the maneuver alone. The mode table below them does the same for all six slots, **alternates included**. |
 | *Skills* | The skill's **Total** — ranks, ability, the class-skill bonus, armour check penalty and Misc, already summed. |
 | *Equipment* → **Weapons** | The attack (iteratives included), the damage, the confirmation roll and the critical damage. |
-| *Magic Spheres* → **Casting numbers** | The global **concentration** check, with the caster level behind it. |
+| *Magic Spheres* → **Casting numbers** | The global **concentration** check, with the MSB behind it. |
 | *Vancian* → each casting class | That class's own concentration. |
 | *Familiar*, *Animal Companion*, *Eidolon* | Initiative, the three saves, an ability check off the Mod column, every skill, and every natural attack. |
 
@@ -363,10 +363,11 @@ straight there (*xp*, *milestones*, *trials* and *hit points* find it too).
 | **Occupations** | off | On: the Skills tab gains an Occupation panel. Pick an occupation from the enabled packs, or write your own with a number of skills to pick. Picked skills are class skills; one already ticked as a class skill gets +1 competence. An occupation with a bonus feat adds an Occupation row to Granted feats. |
 | **Variant multiclassing** | off | On: a character may pick a secondary class on Progression, with a feature at 3rd, 7th, 11th, 15th and 19th. Those replace the Level Up feats at the same levels. |
 | **Archetype packages** | off | On: a class may give up one of its archetype packages for another on Progression. The given-up package's features leave the class, and the taken package's features join it at the levels its own class gains them. Before the swap, the panel lists what will leave the ladder and what will join it. After it, the class's feature ladder strikes through what the class gave up and highlights what it gained, and its text shows under Given up. A package that grants spellcasting adds a casting class on Vancian Magic that counts this class's levels. Off: swaps already made stay, and the pill on the class row removes them. |
+| **Tradition per class** | off | On: each casting class may have its own casting tradition. **Add tradition** on the Magic Spheres tab adds one with a Class picker; its drawbacks give spell points to that class. Every tradition's essence goes into the one pool. Off: extra traditions are kept but not counted. |
 | **Hero points** | tracked | Kept on the Details panel and as a Hero Points pool on the Trackers tab, so spending one is a play action. Off, the counter goes and the pool may be removed. |
 | **Antiheroes** | not offered | An **Antihero** box beside the hero points: ticked, the character has no hero points to spend and Feats gains an Antihero feat row. |
 | **Mythic** | in play | Off, the tier is 0: no mythic hit points, Mythic Power, mythic ability increases or tradition bonuses. *Feats & Mythic* is called *Feats*, with a note in place of the mythic panels, and the Mythic Power tracker can be removed. |
-| **Mythic tier** | from level (1 at 8th, 2 at 10th, 3 at 12th, 4 at 14th, then one a level to 10 at 20th) | *From level* with a ladder of the campaign's own: any tier's level replaceable. *From trials*: trials completed, counted on Feats & Mythic, so many a tier (the rate), any tier its own; a **Tier up** button appears once the next tier is earned. A number typed in **Tier** changes the tier reached, and Tier up carries on from it. *Awarded by the GM*: the tier is whatever is typed in **Tier**, 0 until then. |
+| **Mythic tier** | from level (1 at 8th, 2 at 10th, 3 at 12th, 4 at 14th, then one a level to 10 at 20th) | *From level* with a ladder of the campaign's own: any tier's level replaceable. *From trials*: trials completed, counted on Feats & Mythic. Blank rate is the core table: tier 1 at ascension with no trials, then half the tier, rounded up (2nd 1, 3rd 2, 4th 2, 5th 3 … 10th 5). A rate is so many a tier, and any tier can take its own number. A **Tier up** button appears once the next tier is earned, tier 1 included. A number typed in **Tier** changes the tier reached, and Tier up carries on from it. *Awarded by the GM*: the tier is whatever is typed in **Tier**, 0 until then. |
 | **Highest mythic tier** | 10 | The ladders, trials and Tier up end there, and Feats & Mythic lists that many tiers. Past 10th a tier's level is the campaign's to give. |
 | **Lowest mythic tier** | 0, none | Levels per tier: with 3, the tier is never below a third of the level, rounded down. Applies when the tier comes from trials or the GM. |
 | **Mythic feats** | odd tiers | *Even tiers*, or *Every N tiers* (1 is every tier; 3 is tiers 3, 6 and 9). The Mythic Feats table labels each tier with what it grants. |
@@ -774,8 +775,9 @@ minimized; all of this persists per character.
 > Magic had them too.) None of those is a grid any more — see *Item crafting*,
 > *Akashic, Maneuvers and Vancian* and *Companions* above — so no raw tab shows an
 > error cell now. The casting-number differences on Nico/Narockro/Saburo come from template
-> revisions, not broken formulas; Saburo's cached CL 4, for instance, is his
-> Advanced Magic Training flag, which the app now reproduces.
+> revisions, not broken formulas. Saburo's cached CL 4, for instance, is half his
+> nine levels from Advanced Magic Training, leaving out his Wizard level. The app counts
+> that level, so it shows 5.
 
 ---
 
@@ -1109,6 +1111,14 @@ inherent, array, Level/4, mythic, size, untyped.
 
 **Temporary bonuses** — alchemical, circumstance, morale, enhancement, size. These
 feed the Temp Score that every derived stat reads; the permanent Total is untouched.
+
+**+ Bonus type** adds a column to either table for a bonus type it does not have, such
+as sacred, profane or insight, or a name of your own. Each ability gets a cell, which
+takes a number or a formula that reads `level` or `mythic.tier`. Bonuses of the same
+type do not stack: two sacred columns count once, at the larger, and an added
+enhancement column joins ABP and gear. A forwarded bonus of the column's type, such as
+`{str.sacred += 2}`, shows in that column. The picker in the column's header renames
+it, and its × removes it with its cells.
 
 The two tables sit side by side wherever the sheet is at least ~1385 px wide — a 1080p
 screen — and stack below that. **Inherent** is no longer handed out by the server, so

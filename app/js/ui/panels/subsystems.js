@@ -52,12 +52,15 @@ const TYPE_ABBREV = {
 import {
   CARD_COLORS, CARD_MODIFICATIONS, CARD_KEYWORDS, DECK_SORTS, LIFEBOUND_PILES, TABLE_DESTINATIONS, cardKeywordPattern, deckOrder, harrowFor,
   hasManipulation, manipulationCount, redrawSize, castingTableNames, blankCastingClass, manipulationEntry, manipulationFoldKey, deckManipulationCatalogue, MANIPULATION_NEEDS,
-  maneuverCatalogue, maneuverDetails, maneuverIsWritten, maneuverOwn, altTrainingLink,
+  maneuverCatalogue, maneuverDc, maneuverDetails, maneuverIsWritten, maneuverOwn, altTrainingLink,
+  SOURCE_COUNTS, countFromTable, initiatorPackClass, normalizeName,
   altTrainingNames, altTrainingRepeatFrom, altTrainingTechniques, psionicCurveTotals, psionicTables,
   spellCatalogue, spellDetails, powerCatalogue, powerDetails, veilsAvailable, veilDetails, veilOwn,
   slug, manifesterForwardKey, vancianForwardKey, poolTracker, essenceCellBlank,
 } from '../../model.js';
 import { ABILITY_LABELS_LIST, nameDatalist, noteCell, packText, portraitHtml } from '../html.js';
+import { classNames, classSelect, classSelectAt } from '../class-select.js';
+import { featNames } from '../../model/feats.js';
 import {
   CARD_CASTING_TIMES, CARD_DAMAGE_TYPES, CARD_DURATIONS, CARD_RANGES, CARD_SAVES, CARD_STAT_FIELDS, CARD_TARGETS,
   TERRAIN_CHOICES, stepCastingTime,
@@ -66,7 +69,7 @@ import { andList, round } from '../format.js';
 import {
   ABILITIES, ABILITY_LABELS, CASTING_SOURCES, ESSENCE_SOURCES, MANEUVER_FIELDS,
   PREP_STYLES, SIZE_MODIFIERS,
-  SP_PER_TEMP_ESSENCE, VEIL_SLOTS, WIKI_BASE, castingNoun, fmt, prepStyle,
+  SP_PER_TEMP_ESSENCE, VEIL_SLOTS, WIKI_BASE, castingNoun, fmt, maxEssenceConversion, prepStyle,
   skillLabel, wikiUrl,
 } from '../../rules.js';
 import {
@@ -230,7 +233,7 @@ export function akashicPanel(model, ctx) {
       ${veilDatalists(a)}
       <div class="flow span2">
         ${essencePanel(ctx, model, a)}
-        ${akashicClassesPanel(a)}
+        ${akashicClassesPanel(model, a)}
       </div>
       ${akashicSlotsPanel(model, ctx, a)}
       ${akashicKheshigPanel(model, ctx, a)}
@@ -265,6 +268,8 @@ function essencePanel(ctx, model, a) {
       <h3>Essence
         ${over ? `<span class="badge err" title="${esc((k.overCap || []).join(', '))}">${over} over cap</span>` : ''}
         ${k.spShort ? `<span class="badge err" title="Condensing this much essence costs ${k.spSpent} spell points; the character has ${k.spPool}.">${k.spShort} SP short</span>` : ''}
+        ${k.tempWithoutSphere ? '<span class="badge err" title="Only the Veilweaving sphere turns spell points into essence.">no Veilweaving sphere</span>' : ''}
+        ${k.tempOver ? `<span class="badge err" title="${esc(conversionText(k))}">${k.tempOver} over the maximum</span>` : ''}
         ${meterStyleButton(ctx, 'essence')}
       </h3>
       ${meterStyleEditor(model, ctx, 'essence')}
@@ -289,21 +294,29 @@ function essencePanel(ctx, model, a) {
           ${essFig(k.shaped ?? 0, 'Shaped', `${slots} slot${slots === 1 ? '' : 's'}`)}
         </div>
 
-        <div class="ess-sp${k.spShort ? ' is-over' : ''}">
+        <div class="ess-sp${k.spShort || k.tempOver || k.tempWithoutSphere ? ' is-over' : ''}">
           <div class="ess-sp-k">Spell points → essence</div>
           <label class="minifield">Temporary essence
             ${num('akashic.essence.spTemp', e.spTemp, 'min="0" step="1" style="width:3.2rem"')}</label>
           <div class="ess-sp-cost">
             ${temp
     ? `${k.spSpent} SP spent &middot; ${spLeft} of ${k.spPool ?? 0} left`
-    : `${SP_PER_TEMP_ESSENCE} SP each &middot; ${k.spPool ?? 0} SP available`}
+    : `${SP_PER_TEMP_ESSENCE} SP each &middot; ${k.spPool ?? 0} SP available`}${a.veilweaving?.sphere
+    ? ` &middot; up to ${k.conversionMax ?? 0}` : ''}
           </div>
         </div>
       </div>
       <p class="hint">The Veilweaving sphere turns ${SP_PER_TEMP_ESSENCE} spell points into
-        1 temporary essence for the day. The points are spent whether or not the essence is
-        invested, and come off the total on <strong>Magic Spheres</strong>.</p>
+        1 essence for the day. The points are spent whether or not the essence is
+        invested, and come off the total on <strong>Magic Spheres</strong>.
+        ${a.veilweaving?.sphere ? esc(conversionText(k)) : ''}</p>
     </section>`;
+  }
+
+  /** The Essence Conversion maximum, in words. */
+function conversionText(k) {
+    return `The maximum at Veilweaving caster level ${k.veilweavingCL ?? 0} is ${maxEssenceConversion(k.veilweavingCL)}`
+      + `${k.typed?.boon?.value ? `, less ${k.typed.boon.value} from the Essence Boon` : ''}: ${k.conversionMax ?? 0}.`;
   }
 
   /** One fixed reading beside the gauge: the number first, then what it is. `badge` is markup after the number. */
@@ -317,16 +330,20 @@ function essFig(v, k, sub = '', badge = '') {
    * The essence pool beside the classes that grant it.
    *
    * The sources add into the pool, and the caps come off the class blocks, so
-   * the two belong on one row rather than in a narrow column each.
+   * the two belong on one row rather than in a narrow column each. A row's
+   * class is picked from the character's own classes, as the training blocks
+   * pick theirs, so its levels are found by the same name. A row's Ess. box
+   * shows the base capacity when nothing higher is typed in it.
    */
-function akashicClassesPanel(a) {
+function akashicClassesPanel(model, a) {
     const list = 'akashic.classes';
     // Only the filled class blocks are worth a row; the template's six leave
     // five empty ones behind on most sheets. A row added here is shown from
     // the start (`added`), so it can be filled in or removed.
     const rows = (a.classes || [])
       .map((c, i) => ({ c, i }))
-      .filter(({ c }) => c.added || c.name || c.mod || c.level || c.essenceCap || c.bonusCap);
+      .filter(({ c }) => c.added || c.name || c.mod || c.level || c.essenceCap || c.bonusCap
+        || (c.essence !== null && c.essence !== undefined && c.essence !== ''));
     const vw = a.veilweaving || {};
     const levelTitle = vw.sphere
       ? 'Levels in casting and veilweaving classes, each level counted once (Veilweaving sphere). Type a number to override it.'
@@ -336,27 +353,36 @@ function akashicClassesPanel(a) {
       <div class="akashic-head">
         <div class="ak-classes tablewrap">
           <table class="build"><thead><tr>
-            <th>Class</th><th>Mod</th><th class="num">Lvl</th>
-            <th class="num">Ess.</th><th class="num">Bonus</th><th class="num">Cap</th><th></th>
+            <th>Class</th><th>Mod</th><th class="num">Lvl</th><th class="num">Essence</th>
+            <th class="num">Ess. cap</th><th class="num">Bonus</th><th class="num">Cap</th><th></th>
           </tr></thead><tbody>
             ${rows.map(({ c, i }) => `<tr>
-              <td>${itemText(list, i, 'name', c.name, 'Class')}</td>
+              <td>${classSelect(model, list, i, 'name', c.name, { attrs: 'aria-label="Veilweaving class"' })}</td>
               <td>${select(`${list}.${i}.mod`, c.mod, ABILITY_LABELS_LIST)}</td>
               <td class="num">${autoNum(`data-item="${list}|${i}|levelOverride"`, c.levelOverride, {
     auto: true, placeholder: c.levelAuto ?? 0, width: '3.2rem', title: levelTitle,
     label: `Veilweaving level of ${c.name || 'this class'}`,
   })}</td>
-              <td class="num">${itemNum(list, i, 'essenceCap', c.essenceCap)}</td>
+              <td class="num">${exprField(`data-item="${list}|${i}|essence"`, c.essence ?? '', {
+    kind: 'expr-or-null', width: '3.6rem', value: c.essenceNum, error: c.essenceError,
+    placeholder: String(c.essenceAuto ?? 0),
+    title: c.essenceTable
+      ? `Blank uses the essence the class table gives at level ${c.essenceLevel ?? 0}. Or enter a number or a formula.`
+      : 'No loaded pack has an Essence column for this class, so blank adds 0. Or enter a number or a formula.',
+  })}</td>
+              <td class="num">${autoNum(`data-item="${list}|${i}|essenceCap"`, Number(c.essenceCap) || null, {
+    auto: true, placeholder: c.name ? a.calc?.baseCap ?? 0 : 0, width: '3.2rem',
+    title: 'A veilweaving class has a capacity of 1, plus 1 per 6 character levels. Type a higher number to replace it.',
+    label: `Essence capacity of ${c.name || 'this class'}`,
+  })}</td>
               <td class="num">${itemNum(list, i, 'bonusCap', c.bonusCap)}</td>
-              <td class="num total">${(a.calc?.sphereCap || 0) > (Number(c.essenceCap) || 0)
-    ? `<span tabindex="0" data-tip="The Veilweaving sphere gives a capacity of 1, plus 1 per 6 character levels.">${c.totalCap ?? 0}</span>`
-    : c.totalCap ?? 0}</td>
+              <td class="num total">${c.totalCap ?? 0}</td>
               ${rowRemove(list, i)}
-            </tr>`).join('') || `<tr><td colspan="7" class="empty">No veilweaving class.</td></tr>`}
+            </tr>`).join('') || `<tr><td colspan="8" class="empty">No veilweaving class.</td></tr>`}
           </tbody></table>
           <div class="pair" style="margin-top:6px">
             ${addButton(list, 'Add class', {
-    name: '', mod: null, levelOverride: null, essenceCap: 0, bonusCap: 0, added: true,
+    name: '', mod: null, levelOverride: null, essence: null, essenceCap: 0, bonusCap: 0, added: true,
   })}
             <label class="minifield">Base DC
               ${autoNum('data-set="akashic.baseDCOverride"', a.baseDCOverride, {
@@ -379,6 +405,8 @@ function akashicClassesPanel(a) {
           <table class="build"><tbody>
             <tr><th scope="row">Pool</th>
               <td class="num">${essenceCell(a, 'pool')}</td></tr>
+            <tr><th scope="row">Class essence</th>
+              <td class="num">${a.calc?.classEssence ?? 0}</td></tr>
             ${ESSENCE_SOURCES.map(([key, label]) => `<tr>
               <th scope="row">${esc(label)}</th>
               <td class="num">${essenceCell(a, key)}</td>
@@ -688,6 +716,35 @@ function akashicReceptaclesPanel(model, a) {
 
   /* ---------------- path of war maneuvers ---------------- */
 
+/**
+ * What else a maneuver source can be after the character's classes: its
+ * templates and its feats, each under a heading.
+ */
+function sourceChoices(model) {
+  const classes = new Set(classNames(model).map(normalizeName));
+  const own = (names) => [...new Set(names.map((n) => String(n || '').trim()).filter((n) => n && !classes.has(normalizeName(n))))];
+  return [
+    { group: 'Templates', options: own((model.data.templates || []).map((t) => t?.name)) },
+    { group: 'Feats', options: own(featNames(model.data)) },
+  ];
+}
+
+/**
+ * One count on a source row. A class with a table in a loaded pack shows the
+ * table's figure as the blank box's placeholder, and a 0 there reads as blank.
+ */
+function sourceCount(s, i, f) {
+  const t = s.tableCounts;
+  const auto = t && countFromTable(s[f]);
+  return itemExpr('maneuvers.sources', i, f, auto ? { ...s, [f]: '' } : s, { width: '4.2rem', placeholder: auto ? String(t[f]) : '' });
+}
+
+/** The class a new source row starts on: the first with a maneuver table and no row yet, else none. */
+function nextSource(model, m) {
+  const named = new Set((m.sources || []).map((s) => normalizeName(s.name)));
+  return model.classNames().find((n) => initiatorPackClass(n)?.table && !named.has(normalizeName(n))) || '';
+}
+
   /**
    * Disciplines as tick lists, side by side.
    *
@@ -716,13 +773,15 @@ export function maneuversPanel(model, ctx) {
           ${miniStat('Readied', `${k.readied ?? 0}/${k.possibleReadied ?? 0}`)}
           ${miniStat('Stances', `${k.stances ?? 0}/${k.possibleStances ?? 0}`)}
           ${miniStat('Disciplines', (m.disciplines || []).length)}
+          ${miniStat('Initiator level', k.initiator?.level ?? 0)}
         </div>
+        ${initiatorRow(model, m)}
         <div class="tablewrap squeeze" style="margin-top:8px"><table class="build msources">
           <thead><tr><th>Allowed from</th><th>Known</th><th>Readied</th><th>Stances</th><th></th></tr></thead>
           <tbody>
             ${(m.sources || []).map((s, i) => `<tr>
-              <td>${itemText('maneuvers.sources', i, 'name', s.name, 'Class or feat')}</td>
-              ${['known', 'readied', 'stances'].map((f) => `<td>${itemExpr('maneuvers.sources', i, f, s, { width: '4.2rem' })}</td>`).join('')}
+              <td>${classSelect(model, 'maneuvers.sources', i, 'name', s.name, { more: sourceChoices(model), attrs: 'aria-label="Allowed from"' })}</td>
+              ${SOURCE_COUNTS.map((f) => `<td>${sourceCount(s, i, f)}</td>`).join('')}
               <td>${removeButton('maneuvers.sources', i, { what: 'source', tiny: true })}</td>
             </tr>`).join('')}
             <tr>
@@ -742,8 +801,8 @@ export function maneuversPanel(model, ctx) {
           </tbody>
         </table></div>
         <div class="pair" style="margin-top:6px">
-          ${addButton('maneuvers.sources', 'Add a source', { name: '', known: 0, readied: 0, stances: 0 })}
-          <span class="hint">One row per class or feat that grants maneuvers. Each count is a number or a formula.</span>
+          ${addButton('maneuvers.sources', 'Add a source', { name: nextSource(model, m), known: '', readied: '', stances: '' })}
+          <span class="hint">One row per class, template or feat that grants maneuvers. Each count is a number or a formula. Blank or 0 uses the class table from a loaded pack.</span>
         </div>
         <div class="pair" style="margin-top:8px">
           <select data-action="add-discipline" aria-label="Add a discipline">
@@ -772,6 +831,47 @@ export function maneuversPanel(model, ctx) {
       ${systemExtrasPanel(model, m, 'maneuvers', 'Maneuvers')}
     </div>`;
   }
+
+/**
+ * The initiator level, the initiation modifier and the DC bonus: the numbers
+ * every maneuver's save DC is built from.
+ */
+function initiatorRow(model, m) {
+  const init = m.calc?.initiator || {};
+  const level = Number(model.data.identity?.level) || 0;
+  const pack = init.statFrom && init.statFrom !== 'picked' ? `${init.stat} (${init.statFrom})` : '';
+  const counted = init.from
+    ? `${init.from} levels count in full and other levels count half.`
+    : 'No class is marked Path of War, so half of the character level counts.';
+  return `<div class="vcast initiator" style="margin-top:8px">
+        <div class="vcast-row">
+          ${field('Initiator level', `${exprField('data-set="maneuvers.initiatorLevelOverride"', m.initiatorLevelOverride ?? '', {
+    kind: 'expr-or-null',
+    width: '4.2rem',
+    value: init.base,
+    error: init.levelError,
+    placeholder: String(init.counted ?? Math.floor(level / 2)),
+    title: `Blank uses ${init.counted ?? 0}: levels in initiator classes plus half of other levels. `
+      + 'Or enter a number or a formula, e.g. initiator.level + 2',
+  })}${forwardedBadge(model, 'initiator.level')}`)}
+          <div class="fld vstat">
+            <span>Initiation modifier</span>
+            <span class="rollpair">${select('maneuvers.initiationStat', m.initiationStat || '', ABILITY_LABELS_LIST, pack || 'None',
+    { attrs: 'aria-label="Initiation modifier" title="The ability modifier added to maneuver save DCs."' })}<span
+              class="vmod" title="Initiation modifier">${fmt(init.mod ?? 0)}</span></span>
+          </div>
+          ${field('DC bonus', `${exprField('data-set="maneuvers.dcBonus"', m.dcBonus ?? '', {
+    kind: 'expr-or-null',
+    width: '4.2rem',
+    value: init.dcBonus?.value,
+    error: init.dcBonus?.error,
+    placeholder: '0',
+    title: 'Added to every maneuver save DC. A number or a formula, e.g. floor(mythic.tier / 2)',
+  })}${forwardedBadge(model, 'initiator.dc')}`)}
+        </div>
+      </div>
+      <p class="hint">${esc(counted)} A maneuver's save DC is ${init.dc ?? 10} + its level.</p>`;
+}
 
   /**
    * One discipline: its readied count, then every maneuver it grants, grouped
@@ -807,6 +907,7 @@ function disciplineColumn(model, ctx, d, i) {
     const entry = maneuverDetails(d, e.name, e);
     const own = maneuverOwn(d, e.name);
     const written = maneuverIsWritten(own);
+    const dc = rowDc(model, e, entry);
     return `
             <div class="mrow${e.known ? ' is-known' : ''}${open ? ' is-open' : ''}">
               <label class="mtick" title="${esc(e.known ? `${e.name} is known. Untick to forget it.` : `Know ${e.name}`)}">
@@ -823,6 +924,7 @@ function disciplineColumn(model, ctx, d, i) {
                 title="${esc(e.name)}${entry.type ? `: ${esc(entry.type)}` : ''}
 
 Click to ${open ? 'close' : 'open'} it.${wiki ? ' Right-click to open its wiki page.' : ''}">${esc(e.name)}</button>
+              ${dc ? `<span class="mdc" title="${esc(dc.title)}">DC ${dc.html}</span>` : ''}
               <span class="mtype ${e.kind === 'stance' ? 'is-stance' : ''}">${esc(shortType(entry.type))}</span>
               <button class="mnote-btn${written ? ' has-note' : ''}" data-medit="${esc(key)}"
                 title="${written ? 'Your description. Click to edit.' : 'Describe what it does. {…} formulas work.'}"
@@ -834,6 +936,30 @@ Click to ${open ? 'close' : 'open'} it.${wiki ? ' Right-click to open its wiki p
       </div>`}
     </div>`;
   }
+
+/**
+ * A known maneuver's save DC as its row shows it: the DC cell where the
+ * player or the catalog wrote one, else 10 + its level + the initiation
+ * modifier + DC bonuses. Null for one not known, or whose level is not known.
+ */
+function rowDc(model, e, entry) {
+  if (!e.known) return null;
+  const typed = String(entry.dc ?? '').trim();
+  if (typed) {
+    return {
+      html: hasTokens(typed) ? renderedProse(model, typed, null, { ...UNREADIED, inactive: !e.readied }) : esc(typed),
+      title: 'From the DC cell.',
+    };
+  }
+  const m = model.data.maneuvers;
+  const dc = maneuverDc(m, e.level);
+  if (dc === null) return null;
+  const init = m.calc?.initiator || {};
+  const bonus = dc - e.level - 10 - (init.mod ?? 0);
+  const parts = [`10 + level ${e.level}`, init.stat ? `${init.stat} ${fmt(init.mod ?? 0)}` : '', bonus ? `DC bonus ${fmt(bonus)}` : '']
+    .filter(Boolean);
+  return { html: esc(dc), title: `Save DC: ${parts.join(' + ')}.` };
+}
 
 /* ------------------------------------------------------------------ *
  * One maneuver, opened.
@@ -865,7 +991,7 @@ function maneuverCard(model, ctx, list, e, entry, own, key, wiki) {
           title="${editing ? 'Stop editing.' : 'Describe what it does.'}">${editing ? 'Done' : 'Edit'}</button>
         <button data-view class="tiny" data-mclose="${esc(key)}" title="Close" aria-label="Close ${esc(e.name)}">×</button>
       </div>
-      ${editing ? maneuverCells(model, list, e, own) : maneuverRead(model, ctx, entry, key, e.readied)}
+      ${editing ? maneuverCells(model, list, e, own) : maneuverRead(model, ctx, entry, key, e.readied, maneuverDc(model.data.maneuvers, e.level))}
     </div>`;
 }
 
@@ -879,9 +1005,10 @@ function maneuverCard(model, ctx, list, e, entry, own, key, wiki) {
 // A bonus written on a maneuver applies only while it is readied.
 const UNREADIED = { inactiveTitle: 'Not readied (or, for a stance, not known), so the bonus is not applying.' };
 
-function maneuverRead(model, ctx, entry, key, readied = true) {
+function maneuverRead(model, ctx, entry, key, readied = true, dc = null) {
+  // A blank DC cell shows the DC worked out for the maneuver.
   const shown = MANEUVER_FIELDS
-    .map((f) => [f, entry[f.key]])
+    .map((f) => [f, f.key === 'dc' && !String(entry.dc).trim() && dc !== null ? String(dc) : entry[f.key]])
     .filter(([, v]) => String(v).trim() !== '');
   const value = (v) => (hasTokens(v) ? renderedProse(model, v, null, { ...UNREADIED, inactive: !readied }) : esc(v));
   const cells = shown.filter(([f]) => f.key !== 'text');
@@ -917,7 +1044,9 @@ function maneuverCells(model, list, e, own) {
     // instead, and the two must not read alike: "Melee attack" is what the
     // cell *will* say if left alone, "e.g. One creature" is only a suggestion.
     const under = String(e?.[f.key] ?? '');
-    const ghost = under || (f.hint ? `e.g. ${f.hint}` : '');
+    // A blank DC cell shows the DC worked out for the maneuver.
+    const worked = f.key === 'dc' && !under ? maneuverDc(model.data.maneuvers, e.level) : null;
+    const ghost = under || (worked !== null ? String(worked) : f.hint ? `e.g. ${f.hint}` : '');
     const control = f.options
       ? maneuverSelect(bind(f), own[f.key], f.options,
         under ? `${under} (from the catalog)` : '—')
@@ -1175,15 +1304,12 @@ function powerDatalist(c) {
 }
 
 /**
- * Which of the character's classes a casting or manifesting block is: a
- * picker of the Classes table and the Planner, as a training block has. A
- * name it already holds that is not a class stays, marked. With no classes
- * yet there is nothing to pick from, so the name is typed.
+ * Which of the character's classes a casting or manifesting block is: the
+ * sheet's class picker, as a training block has. A name it already holds
+ * that is not a class stays, marked.
  */
 function classPick(model, list, i, name, what) {
-  const names = model.classNames();
-  if (!names.length) return itemText(list, i, 'name', name, what);
-  return itemSelect(list, i, 'name', name, names, '—', null,
+  return classSelect(model, list, i, 'name', name,
     { attrs: `aria-label="${what}" title="${what}: one of this character’s classes. Its levels in the Planner set the level here."` });
 }
 
@@ -1232,7 +1358,7 @@ function vancianPreparedPanel(model, v, ctx = {}) {
           <td>${itemText(list, i, 'name', r.name, 'Spell', { list: SPELL_LIST_ID })}</td>
           <td>${r.name ? noteCell(
     prose(model, `data-item="${list}|${i}|note"`, r.note, 1, 'grow'),
-    spellDetails(r), model.data.uiPrefs?.collapsed || {}, `${list}|${i}`, ctx,
+    spellDetails(r), model.data.uiPrefs?.collapsed || {}, `${list}|${i}`, ctx, { note: r.note },
   ) : ''}</td>
           <td class="num">${r.name ? itemNum(list, i, 'uses', r.uses) : ''}</td>
           <td class="spendcell">${r.name ? slotSpend({
@@ -1520,7 +1646,7 @@ export function psionicsPanel(model, ctx) {
 
       <section class="panel span2">
         ${addButton('psionics.classes', 'Add manifesting class', {
-    name: '', stat: '', stat2: '', curveTotal: 0, manifesterLevelOverride: null, powers: [],
+    name: '', stat: '', stat2: '', curveTotal: 0, manifesterLevelOverride: null, pointsLevelOverride: null, powers: [],
   })}
       </section>
       ${systemExtrasPanel(model, p, 'psionics', 'Psionics')}
@@ -1568,6 +1694,14 @@ function manifestingClassPanel(model, c, i, ctx = {}) {
     title: `Blank uses the ${c.plannerLevel ?? 0} level(s) of this class in the Planner. `
       + 'Or enter a number or a formula, e.g. class.psion.level + class.cerebremancer.level',
   }))}
+        ${field('Power points as level', exprField(`data-set="${base}.pointsLevelOverride"`, c.pointsLevelOverride ?? '', {
+    kind: 'expr-or-null',
+    width: '4.2rem',
+    value: c.pointsLevel,
+    error: c.pointsLevelError,
+    placeholder: String(c.manifesterLevelBase ?? 0),
+    title: 'Blank uses the manifester level. Or enter a number or a formula, e.g. floor(level / 2)',
+  }))}
       </div>
       ${line('From the curve', c.basePoints === null ? '—' : c.basePoints)}
       ${line('From abilities', fmt(c.abilityPoints ?? 0))}
@@ -1583,7 +1717,7 @@ function manifestingClassPanel(model, c, i, ctx = {}) {
           <td>${itemSelect(list, wi, 'level', w.level, levels)}</td>
           <td>${w.name ? noteCell(
     prose(model, `data-item="${list}|${wi}|note"`, w.note, 1, 'grow'),
-    powerDetails(w), model.data.uiPrefs?.collapsed || {}, `${list}|${wi}`, ctx,
+    powerDetails(w), model.data.uiPrefs?.collapsed || {}, `${list}|${wi}`, ctx, { note: w.note },
   ) : ''}</td>
           ${rowRemove(list, wi)}
         </tr>`).join('')}
@@ -1724,7 +1858,6 @@ function companionLevelControls(model, cc) {
       return `${field('Master level penalty', num(`${p}.masterLevelPenalty`, b.masterLevelPenalty, 'min="0"'))}
         ${namesProtector(b) ? '' : field('Protector archetype', check(`${p}.protector`, b.protector, 'doubles hit points from 11th'))}`;
     }
-    const classes = model.progressionClasses();
     const source = kind === 'animalCompanion'
       ? field('Level from', select(`${p}.levelSource`, b.levelSource || 'class', COMPANION_LEVEL_SOURCES, null))
       : kind === 'conjured'
@@ -1737,7 +1870,7 @@ function companionLevelControls(model, cc) {
         : kind === 'conjured' && (b.levelSource || 'casterLevel') === 'casterLevel'
           ? 'the Conjuration sphere’s caster level on the Magic Spheres tab' : 'the class’s levels in the Planner';
     return `${source}
-      ${showClass ? field('Master class', select(`${p}.masterClass`, b.masterClass, classes)) : ''}
+      ${showClass ? field('Master class', classSelectAt(model, `${p}.masterClass`, b.masterClass)) : ''}
       ${field('Level override', autoNum(`data-set="${p}.levelOverride"`, b.levelOverride, {
     placeholder: k.rawLevel ?? 0,
     title: `Auto: ${k.rawLevel ?? 0} from ${autoFrom}. Enter a number to override it.`,
@@ -2243,7 +2376,7 @@ function conjuredCastingPanel(model, cc) {
     return `<section class="panel">
       <h3>Casting <span class="badge">CL ${cast.cl}</span><span class="badge">${cast.spellPoints} sp</span></h3>
       ${line('Caster level', cast.cl)}
-      ${cast.boonSP ? `${line('Spell points, base', cast.base)}${line(`Boons as spell points (${cast.boonSteps})`, `+${cast.boonSP}`)}` : ''}
+      ${cast.traditionSP ? `${line('Spell points, base', cast.base)}${line('Tradition spell points', `+${cast.traditionSP}`)}` : ''}
       ${line('Spell points', cast.spellPoints)}
       ${pool ? trackerLine(pool) : ''}
       <p class="hint">${cast.mage
@@ -2264,19 +2397,18 @@ function conjuredCastingPanel(model, cc) {
       <h4 class="subhead">Bought off with drawback feats${(tr.boughtOff || []).length ? ` <span class="badge">${cast.boughtOff}</span>` : ''}</h4>
       ${proseList(model, olist, tr.boughtOff || [], 'bought-off drawback')}
       <div>${addButton(olist, 'Add bought-off drawback', '')}</div>
-      ${cast.boughtOff ? `<div class="statline"><span class="label">Effective drawbacks</span>
-        <span class="value">${cast.drawbacks} − 2×${cast.boughtOff} = ${cast.boons}</span></div>` : ''}
       <h4 class="subhead">Boons${(tr.boons || []).length ? ` <span class="badge">${tr.boons.length}</span>` : ''}</h4>
       ${proseList(model, blist, tr.boons || [], 'boon')}
       <div>${addButton(blist, 'Add boon', '')}</div>
-      ${cast.boons ? `<label class="fld"><span>Boons as spell points</span>${text(`${p}.tradition.boonSP`, tr.boonSP ?? '', String(cast.boonsDefault))}</label>
-      ${line('Boons', `${cast.boons} (one per drawback${cast.boughtOff ? ', two off per drawback feat' : ''})`)}
-      ${line(`${cast.boonSteps} as spell points at ${k.hd ?? 0} HD`, `+${cast.boonSP} sp`)}` : ''}
-      <p class="hint">Blank means natural casting. Each drawback gives one boon (“x2” counts two), and
-        each drawback feat removes two drawbacks, as for your own tradition. Boons taken as spell points
-        add their boon ladder value at this companion’s Hit Dice to the pool above. A blank Boons as
-        spell points box counts every drawback with no boon listed. A line can add a bonus like any
-        note: <code>{${esc(sn)}.cha.score += 2}</code>.</p>
+      ${cast.drawbacks ? `<div class="statline"><span class="label">Drawbacks left</span>
+        <span class="value">${cast.drawbacks} − 2×${cast.boughtOff + cast.boons} = ${cast.left}</span></div>
+      ${line(`Spell points at ${k.hd ?? 0} HD`, `+${cast.traditionSP}`)}
+      ${cast.unused ? `<p class="hint warn">${cast.unused} drawback${cast.unused === 1 ? '' : 's'} past the fifth ${
+    cast.unused === 1 ? 'gives' : 'give'} nothing.</p>` : ''}` : ''}
+      <p class="hint">Blank means natural casting. Each drawback feat and each boon costs 2 drawbacks
+        (“x2” counts two). The drawbacks left add spell points by the tradition table at this
+        companion’s Hit Dice. A line can add a bonus like any note:
+        <code>{${esc(sn)}.cha.score += 2}</code>.</p>
     </section>`;
   }
 

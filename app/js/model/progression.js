@@ -62,41 +62,77 @@ const menuKey = (s) => String(s || '').toLowerCase()
   .trim()
   .replace(/(\w{3,})s$/, '$1');
 
-/** Register the menus the active packs provide. Keyed by name, case-blind. */
+/**
+ * Options added to a menu's list, each name once. A name already there keeps
+ * its place and takes the newer copy, the way a later pack's stands everywhere
+ * else; names are matched as `menuKey` matches them, so "Bleeding Attack (Ex)"
+ * is "Bleeding Attack".
+ */
+function addOptions(list, more) {
+  const at = new Map(list.map((o, i) => [menuKey(o.name), i]));
+  for (const o of more) {
+    const key = menuKey(o.name);
+    if (at.has(key)) list[at.get(key)] = o;
+    else { at.set(key, list.length); list.push(o); }
+  }
+  return list;
+}
+
+/**
+ * Register the menus the active packs provide. Keyed by name, case-blind.
+ *
+ * Two packs with a menu of one name -- a book's rogue talents and another
+ * book's -- make one menu with the options of both, each option once. What
+ * the later menu leaves blank (its class, its text) the earlier one's fills.
+ */
 export function setOptionCatalogues(list) {
   OPTION_CATALOGUES = new Map();
   for (const c of Array.isArray(list) ? list : []) {
     const name = String(c?.name || '').trim();
     if (!name) continue;
+    const options = (Array.isArray(c?.options) ? c.options : []).map((o) => ({
+      name: String(o?.name || ''),
+      type: o?.type ? String(o.type) : null,
+      category: String(o?.category || ''),
+      source: String(o?.source || ''),
+      text: String(o?.text || ''),
+      minLevel: o?.minLevel == null ? null : Number(o.minLevel) || null,
+      replaces: (Array.isArray(o?.replaces) ? o.replaces : []).map(String).filter(Boolean),
+    })).filter((o) => o.name);
+    const had = OPTION_CATALOGUES.get(name.toLowerCase());
+    const pick = (k) => String(c?.[k] || '').trim() || had?.[k] || '';
     OPTION_CATALOGUES.set(name.toLowerCase(), {
       name,
-      class: String(c?.class || '').trim(),
-      feature: String(c?.feature || '').trim(),
-      classKey: menuKey(c?.class),
-      featureKey: menuKey(c?.feature),
-      text: String(c?.text || ''),
+      class: pick('class'),
+      feature: pick('feature'),
+      classKey: menuKey(pick('class')),
+      featureKey: menuKey(pick('feature')),
+      text: String(c?.text || '') || had?.text || '',
       // Text to look a feature up in, not a list a column picks from.
-      hidden: !!c?.hidden,
+      hidden: !!c?.hidden && (!had || had.hidden),
       archetype: !!c?.archetype,
-      options: (Array.isArray(c?.options) ? c.options : []).map((o) => ({
-        name: String(o?.name || ''),
-        type: o?.type ? String(o.type) : null,
-        category: String(o?.category || ''),
-        source: String(o?.source || ''),
-        text: String(o?.text || ''),
-        minLevel: o?.minLevel == null ? null : Number(o.minLevel) || null,
-        replaces: (Array.isArray(o?.replaces) ? o.replaces : []).map(String).filter(Boolean),
-      })).filter((o) => o.name),
+      options: addOptions(had ? [...had.options] : [], options),
     });
   }
-  // From the map, not the list: a later menu of the same name takes the earlier one's place.
   VISIBLE_MENUS = [...OPTION_CATALOGUES.values()].filter((c) => !c.hidden);
   MENUS_BY_FEATURE = new Map();
   MENUS_BY_CLASS = new Map();
+  const add = (index, key, c) => {
+    if (!index.has(key)) index.set(key, []);
+    index.get(key).push(c);
+  };
   for (const c of VISIBLE_MENUS) {
-    for (const [index, key] of [[MENUS_BY_FEATURE, c.featureKey], [MENUS_BY_CLASS, c.classKey]]) {
-      if (!index.has(key)) index.set(key, []);
-      index.get(key).push(c);
+    add(MENUS_BY_FEATURE, c.featureKey, c);
+    add(MENUS_BY_CLASS, c.classKey, c);
+  }
+  // A menu of one type of a kind ("Wild Talent: utility") is also what a
+  // column named for the type answers to: a class table writes "utility wild
+  // talent" or "infusion". After the menus named so outright, which win.
+  for (const c of VISIBLE_MENUS) {
+    const typed = !c.classKey && c.feature.match(/^([^:]+):\s*(.+)$/);
+    if (!typed) continue;
+    for (const key of new Set([menuKey(typed[2]), menuKey(`${typed[2]} ${typed[1]}`)])) {
+      if (key && key !== c.featureKey) add(MENUS_BY_FEATURE, key, c);
     }
   }
 }
@@ -504,17 +540,15 @@ export function ownLevelCount(model, className) {
   const planned = plannerSpelling(model, className);
   const cap = Number(model.data.identity?.level) || 20;
   // A class on the Classes table is counted the way its saves, hit points and
-  // BAB are (classPresence): its Levels box when one is set, the Planner's
-  // rows when the Planner names it, and every level when neither says. Only
-  // the Planner used to count here, so a Wizard 12 with an empty Planner had
-  // 12th-level saves and cast as nobody at all.
-  const table = (model.data.classes || []).filter((x) => x?.name);
+  // BAB are (classPresentAt): its Levels box when one is set, the Planner's
+  // rows when the Planner names it, and the levels no other class takes when
+  // neither says. Only the Planner used to count here, so a Wizard 12 with an
+  // empty Planner had 12th-level saves and cast as nobody at all.
   const listed = tableSpelling(model, className);
   let own = 0;
   if (listed) {
-    const row = table.find((x) => x.name === listed);
     const level = Math.min(cap, Number(model.data.identity?.level) || 0);
-    own = classPresence(model, [row], level).get(row).filter(Boolean).length;
+    own = presentRows(model, listed).slice(0, level).filter(Boolean).length;
   } else if (planned) {
     own = takenLevelsIn(model, planned).filter((lvl) => lvl <= cap).length;
   }
@@ -1570,7 +1604,41 @@ export function applyHitPoints(model, summary, hdPerLevel = []) {
  */
 export function classGainsAt(model, className, lvl, override = null) {
   if (isPinned(override)) return lvl <= Math.floor(Number(override) || 0) ? 1 : 0;
-  return (plannerHasClass(model, className, lvl) ? 1 : 0) + alignedGainsAt(model, className, lvl);
+  return (classPresentAt(model, className, lvl) ? 1 : 0) + alignedGainsAt(model, className, lvl);
+}
+
+/**
+ * Does the character take a level of `className` at character level `lvl`?
+ * Read as hit dice, BAB and saves read it (classPresence): a class on the
+ * Classes table by its Levels box, the Planner's rows, or the levels neither
+ * gives to another class, so a Wizard with an empty Planner is a Wizard at
+ * every level. A class only the Planner names is read off its rows.
+ */
+export function classPresentAt(model, className, lvl) {
+  return presentRows(model, className)[lvl - 1] ?? false;
+}
+
+/**
+ * One entry per character level up to the Planner's last row (20 at least):
+ * whether the class is there. The Classes table is read whole, so a class
+ * with no levels of its own gets only the levels the others leave; kept on
+ * the Planner's index until the gestalt rule, a Levels box or the level moves.
+ */
+function presentRows(model, className) {
+  const listed = tableSpelling(model, className);
+  if (!listed) return plannerRows(model, className);
+  const index = plannerIndex(model);
+  const d = model.data;
+  const table = (d.classes || []).filter((x) => x?.name);
+  const top = Math.max(index.named.length, Number(d.identity?.level) || 0, 20);
+  const key = `${campaignRules(d).gestalt}\u0001${top}\u0001${table.map((x) => x.levelsOverride ?? '').join('\u0001')}`;
+  if (index.presence?.key !== key) {
+    const presence = classPresence(model, table, top);
+    const byName = new Map();
+    for (const row of table) if (!byName.has(row.name)) byName.set(row.name, presence.get(row));
+    index.presence = { key, byName };
+  }
+  return index.presence.byName.get(listed) || [];
 }
 
 /**
@@ -1622,7 +1690,7 @@ function readPlanner(model, known) {
   const named = lists.map((names) => [...names]);
   const classes = [];
   for (const names of named) for (const n of names) if (n && !classes.includes(n)) classes.push(n);
-  const index = { text, named, table, classes, rows: new Map(), planned: new Map(), listed: new Map() };
+  const index = { text, named, table, classes, rows: new Map(), planned: new Map(), listed: new Map(), tracks: new Map() };
   PLANNER_INDEX.set(model, index);
   return index;
 }
@@ -1665,6 +1733,25 @@ export function tableSpelling(model, className) {
  */
 export function plannerHasClass(model, className, lvl) {
   return plannerRows(model, className)[lvl - 1] ?? false;
+}
+
+/**
+ * The Planner track a class is on, which is its gestalt side: the track whose
+ * rows name it most often (the first of a tie), or -1 when no row names it.
+ */
+export function plannerTrack(model, className) {
+  const index = plannerIndex(model);
+  return remembered(index.tracks, className, () => {
+    const counts = [];
+    for (const names of index.named) {
+      const hit = names.includes(className) ? className : closestName(className, names);
+      const track = hit ? names.indexOf(hit) : -1;
+      if (track >= 0) counts[track] = (counts[track] || 0) + 1;
+    }
+    let best = -1;
+    counts.forEach((n, track) => { if (n && (best < 0 || n > counts[best])) best = track; });
+    return best;
+  });
 }
 
 /** One entry per Planner row: whether the row names this class. */

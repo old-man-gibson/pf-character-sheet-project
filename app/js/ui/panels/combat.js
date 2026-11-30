@@ -15,7 +15,7 @@
  */
 import { esc } from '../html.js';
 import {
-  collapsible, addButton, editLine, exprField, foldButton, itemCheck, itemSelect, itemText, line, lineHtml,
+  collapsible, addButton, exprField, exprLine, foldButton, itemCheck, itemSelect, itemText, line, lineHtml,
   proseList, removeAction, removeButton, removeControl, rowTools,
 } from '../rows.js';
 import { itemArea, prose } from '../prose.js';
@@ -27,12 +27,15 @@ import {
   TEMPLATE_TYPES, sphereForwardKey, sphereNames, trackSphereNames, trackTalentSide, TRAINING_SIDES, sideSphereNames,
 } from '../../model.js';
 import {
-  COMBAT_SPHERES, SP_PER_TEMP_ESSENCE, TALENT_RATE_OPTIONS, TRACK_SPHERE_LABELS, TRACK_SPHERE_NOUNS, TRACK_SPHERE_SIDES, fmt, mergeLayout, parseLadderRule,
+  COMBAT_SPHERES, MAGIC_BONUS_BOXES, SP_PER_TEMP_ESSENCE, TALENT_RATE_OPTIONS, TRACK_SPHERE_LABELS, TRACK_SPHERE_NOUNS, TRACK_SPHERE_SIDES, fmt, mergeLayout, parseLadderRule,
 } from '../../rules.js';
-import { check, field, linkField, roField, select, text } from '../fields.js';
+import { abilitySelect, check, field, linkField, roField, select, text } from '../fields.js';
 import {
-  abilityField, blendTicks, blendedSection, bonusTalentTable, classLevelsField, classNames, singleLadderTable, traditionTable,
+  abilityField, blendTicks, blendedSection, bonusTalentTable, classLevelsField, singleLadderTable, traditionTable,
 } from './training.js';
+import { classSelect } from '../class-select.js';
+import { campaignRules } from '../../model/campaign.js';
+import { EXTRA_TRADITIONS, blankTradition, idleTraditions, traditionFold } from '../../model/traditions.js';
 
 /** What a template feature's type means, on the dropdown that sets it. */
 const TEMPLATE_TYPE_HINTS = {
@@ -104,6 +107,8 @@ export function renderMagicPanel(model) {
       <div class="foldstrip">${groups}</div>
       <div class="band sidepanels">
         ${wrap('magic-tradition', magicTraditionPanel(model, magic))}
+        ${(magic.traditionResults || []).filter((r) => r.extra >= 0)
+    .map((r) => wrap(traditionFold(r.extra), extraTraditionPanel(model, magic, r))).join('')}
         ${wrap('magic-globals', magicGlobalsPanel(model, magic))}
         ${wrap('magic-spheres', sphereBonusPanel(model, 'magic', magic))}
       </div>
@@ -133,7 +138,7 @@ function trainingSide(model, sideKey, side) {
         return `<div class="trainclass">
         <div class="trainhead">
           <label class="fld classpick"><span>Class</span>
-            ${itemSelect(list, ci, 'name', cls.name, classNames(model))}</label>
+            ${classSelect(model, list, ci, 'name', cls.name)}</label>
           <label class="fld ratepick"><span>${about.typeLabel}</span>
             ${itemSelect(list, ci, 'type', cls.type, types)}</label>
           <label class="fld ratepick"><span>Talents / level</span>
@@ -212,7 +217,7 @@ function customizationPanel(model, blocks) {
     return `<div class="trainclass">
         <div class="trainhead">
           <label class="fld"><span>Class</span>
-            ${itemSelect('training.combat.customizations', bi, 'className', block.className, classNames(model))}</label>
+            ${classSelect(model, 'training.combat.customizations', bi, 'className', block.className)}</label>
           ${rule('sets', `${Unit}s`)}
           ${rule('talents', 'Talents each')}
           <label class="fld"><span>Spheres</span>
@@ -341,85 +346,130 @@ function bonusTalentPanel(model, sideKey, side) {
 
 function magicTraditionPanel(model, m) {
     const tr = m.tradition || {};
-    const dlist = 'training.magic.tradition.drawbacks';
-    const blist = 'training.magic.tradition.boughtOff';
-    const textList = (lst, items) => proseList(model, lst, items, 'drawback');
+    const r = m.traditionResults?.[0] || m;
+    const path = 'training.magic.tradition';
+    const perClass = campaignRules(model.data).traditionPerClass;
+    const extras = (m.traditionResults || []).filter((x) => x.extra >= 0);
+    const idle = idleTraditions(model.data);
     return `<section class="panel wide">
       <h3>Casting tradition</h3>
-      <label class="fld"><span>Tradition</span>${text('training.magic.tradition.name', tr.name)}</label>
-
-      <h4 class="subhead">Drawbacks <span class="badge">${m.drawbackCount ?? 0} total</span></h4>
-      ${textList(dlist, tr.drawbacks || [])}
-      <div>${addButton(dlist, 'Add drawback', '')}</div>
-      <p class="hint">Write “… x2” on a drawback taken twice. It then counts double.
-        Formulas work here too, for example “Expensive Locus ({locus = 22500} mana)”.</p>
+      <label class="fld"><span>Tradition</span>${text(`${path}.name`, tr.name)}</label>
+      ${extras.length ? line('Classes', r.covers?.length ? r.covers.join(', ') : 'None') : ''}
+      ${traditionLists(model, path, tr, r)}
       ${model.terrainCasting() ? (model.terrainFreedom()
     ? `<p class="hint standing"><b>Terrain Casting is on the tradition, and ${esc(model.terrainFreedom())} ignores it.</b> No sphere effect pays it.</p>`
     : `<p class="hint standing"><b>Terrain Casting is active.</b> Every sphere talent or ability costs one more spell point,
         one casting-time step, or blights your square and the eight around it (dead magic for you for about a year).
         The card table charges it on each cast; elsewhere, apply it yourself.
         Drawback Freedom (Terrain Casting), as a mythic path ability or a feat, turns it off.</p>`) : ''}
-
-      <h4 class="subhead">Bought off with drawback feats <span class="badge">${m.boughtOffCount ?? 0}</span></h4>
-      ${textList(blist, tr.boughtOff || [])}
-      <div>${addButton(blist, 'Add bought-off drawback', '')}</div>
-
-      <div class="statline" style="margin-top:8px"><span class="label">Effective drawbacks</span>
-        <span class="value">${m.drawbackCount ?? 0} − 2×${m.boughtOffCount ?? 0} = ${m.effectiveDrawbacks ?? 0}</span></div>
-      ${line('Boons', m.boons ?? 0, true)}
-      ${boonSplit(m)}
-      <p class="hint">
-        The ladder is 1 → 1+level/6, 2 → 1+level/3, 3 → level/2, 4 → 1+level/1.5,
-        5 → level. It stops at 5. Each boon grants the difference between its step and
-        the one below it. Spell points are granted per casting class
-        (${m.castingClassCount ?? 0}). Essence is one pool and appears on the Akashic
-        tab as the Essence Boon.
-      </p>
-      <div class="statline"><span class="label">Advanced Magic Training</span>
-        <span class="value">${check('training.magic.amt', m.amt)}</span></div>
-      <div class="statline"><span class="label">Mythic AMT</span>
-        <span class="value">${check('training.magic.mythicAmt', m.mythicAmt)}</span></div>
+      <div class="switches">
+        ${check('training.magic.amt', m.amt, 'Advanced Magic Training')}
+        ${check('training.magic.mythicAmt', m.mythicAmt, 'Mythic AMT')}
+        ${m.amtAlone ? `<label class="chk"><span>Casting ability</span>${abilitySelect('training.magic.amtAbility', m.amtAbility)}</label>` : ''}
+      </div>
+      ${traditionSplit(r, tr, path, { amt: m.mythicAmt ? 'mythic' : !!m.amt })}
+      ${perClass ? `<div style="margin-top:8px">${addButton(EXTRA_TRADITIONS, 'Add tradition', blankTradition())}</div>
+      <p class="hint">A casting class may have its own tradition. Its drawbacks give spell points to that class.
+        This tradition covers the other casting classes.</p>` : ''}
+      ${idle ? `<p class="hint">${idle} more tradition${idle === 1 ? ' is' : 's are'} saved but not counted.
+        The Tradition per class campaign rule is off.</p>` : ''}
     </section>`;
   }
 
-  /**
-   * How each tradition pool was spent: so many of its steps as spell points,
-   * the rest as essence. Two fields rather than a choice per step, because
-   * what a step is worth depends only on how many are taken, not on which.
-   */
-function boonSplit(m) {
-    const pools = m.traditionPools || [];
-    if (!pools.length) {
-      return `${line('Tradition SP granted', 0, true)}
-        <p class="hint">Nothing to spend yet. A tradition grants one boon per drawback not
-          bought off by drawback feats.</p>`;
-    }
-    // The pool's label closes the key only so that two pools of one size are
-    // two controls when focus is put back after a render; the handler reads
-    // the first three parts.
-    const steps = (p, value, kind) => `<input type="number" min="0" max="${p.steps}"
-      value="${value}" data-split="training.magic.tradition.boonSP|${p.steps}|${kind}|${esc(p.label)}"
-      aria-label="${esc(p.label)}: steps as ${kind === 'sp' ? 'spell points' : 'essence'}">`;
+  /** An extra casting tradition (campaign rule `traditionPerClass`), for the class it names. */
+function extraTraditionPanel(model, m, r) {
+    const tr = m.extraTraditions?.[r.extra] || {};
+    const path = `${EXTRA_TRADITIONS}.${r.extra}`;
+    const n = r.extra + 2;
+    const named = String(tr.className ?? '').trim();
+    const casters = [...new Set((m.classes || []).map((x) => String(x?.name ?? '').trim()).filter(Boolean))];
+    const waiting = {
+      pick: 'Pick the casting class this tradition is for.',
+      taken: `${named} already has a tradition.`,
+      none: `${named} has no casting level yet.`,
+    }[r.waiting];
+    return `<section class="panel wide">
+      <h3>Casting tradition ${n}</h3>
+      <div class="pair">
+        <label class="fld"><span>Tradition</span>${text(`${path}.name`, tr.name)}</label>
+        <label class="fld"><span>Class</span>${select(`${path}.className`, tr.className, casters, '—',
+    { attrs: `aria-label="Class for casting tradition ${n}"` })}</label>
+      </div>
+      ${waiting ? `<p class="hint">${esc(waiting)}</p>` : ''}
+      ${traditionLists(model, path, tr, r)}
+      ${traditionSplit(r, tr, path, { n })}
+      <div style="margin-top:8px">${removeButton(EXTRA_TRADITIONS, r.extra, { text: 'Remove tradition', what: `casting tradition ${n}` })}</div>
+    </section>`;
+  }
 
-    // Each split is a steps box with what it comes to straight beside it, the
-    // pair under one heading; see table.build.boonsplit in sheet.css.
-    return `<h4 class="subhead">Granted, and how it was spent</h4>
-      <div class="tablewrap"><table class="build compact boonsplit">
-        <thead><tr><th scope="col">Pool</th>
-          <th scope="colgroup" colspan="2" class="splithead">As spell points</th>
-          <th scope="colgroup" colspan="2" class="splithead">As essence</th></tr></thead>
-        <tbody>${pools.map((p) => `<tr>
-          <th scope="row">${esc(p.label)} <span class="badge" title="Total of this pool's ${p.steps} steps.">${p.points}</span></th>
-          <td class="steps">${steps(p, p.spSteps, 'sp')}</td>
-          <td class="gives total">${p.sp} SP</td>
-          <td class="steps">${steps(p, p.essenceSteps, 'essence')}</td>
-          <td class="gives total">${p.essence}</td>
-        </tr>`).join('')}</tbody>
-      </table></div>
-      <p class="hint">These are steps, not points. Each pool's steps add up to its ladder
-        however they are split.</p>
-      ${line('Tradition SP granted', m.traditionSP ?? 0, true)}
-      ${line('Essence granted', m.traditionEssence ?? 0, true)}`;
+  /** A tradition's drawbacks and boons, and how many drawbacks are left. */
+function traditionLists(model, path, tr, r) {
+    const dlist = `${path}.drawbacks`;
+    const blist = `${path}.boughtOff`;
+    const textList = (lst, items) => proseList(model, lst, items, 'drawback');
+    return `<h4 class="subhead">Drawbacks <span class="badge">${r.drawbackCount ?? 0} total</span></h4>
+      ${textList(dlist, tr.drawbacks || [])}
+      <div>${addButton(dlist, 'Add drawback', '')}</div>
+      <p class="hint">Write “… x2” on a drawback taken twice. It then counts double.
+        Formulas work here too, for example “Expensive Locus ({locus = 22500} mana)”.</p>
+
+      <h4 class="subhead">Boons <span class="badge">${r.boughtOffCount ?? 0}</span></h4>
+      ${textList(blist, tr.boughtOff || [])}
+      <div>${addButton(blist, 'Add boon', '')}</div>
+      <p class="hint">Each boon costs 2 drawbacks. A drawback feat taken as a boon goes here too.</p>
+
+      <div class="statline" style="margin-top:8px"><span class="label">Drawbacks left</span>
+        <span class="value">${r.drawbackCount ?? 0} − 2×${r.boughtOffCount ?? 0} = ${r.effectiveDrawbacks ?? 0}</span></div>`;
+  }
+
+  /**
+   * A tradition's drawbacks left, invested side by side. Spell points take
+   * what Expanded Essence Pool does not, each side up to the table's fifth
+   * row, and any more stay uninvested. Each side reads its own row at its own
+   * levels, once per spell pool. `n` numbers an extra tradition; `amt` is
+   * Advanced Magic Training ('mythic' for the mythic feat), which only the
+   * first tradition reads.
+   */
+function traditionSplit(r, tr, path, { amt = false, n = 0 } = {}) {
+    const reads = r.traditionLevels || {};
+    const pools = (list) => (list?.length ? list : [0]).join(' + ');
+    const levelsTip = [
+      amt === 'mythic' ? 'Mythic AMT counts every level in other classes, for spell points and essence.'
+        : amt ? 'Advanced Magic Training counts levels in other classes for spell points, and half of them for essence.'
+          : 'Levels in casting classes, each character level counted once.',
+      reads.sp?.length > 1 ? 'Each spell pool is counted on its own, one per gestalt side.' : '',
+    ].filter(Boolean).join(' ');
+    const which = n ? `, tradition ${n}` : '';
+    return `<div class="tablewrap" style="margin-top:8px"><table class="build compact boonsplit">
+        <thead><tr><th></th><th scope="col" class="num">As spell points</th><th scope="col" class="num">As essence</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Drawbacks</th>
+            <td class="num">${r.spDrawbacks ?? 0}</td>
+            <td class="num">${exprField(`data-set="${path}.essenceDrawbacks" aria-label="Drawbacks on Expanded Essence Pool${which}"`,
+    tr.essenceDrawbacks ?? '', {
+      kind: 'expr-or-null',
+      width: '4.2rem',
+      value: r.essenceDrawbacksNum,
+      error: r.essenceDrawbacksError,
+      placeholder: '0',
+      title: 'Drawbacks on Expanded Essence Pool, 0 to 5. Enter a number or a formula.',
+    })}</td></tr>
+          <tr><th scope="row" title="${esc(levelsTip)}">Levels counted</th>
+            <td class="num">${pools(reads.sp)}</td><td class="num">${pools(reads.essence)}</td></tr>
+          <tr><th scope="row">Gives</th>
+            <td class="num total">${r.traditionSP ?? 0}</td><td class="num total">${r.traditionEssence ?? 0}</td></tr>
+        </tbody></table></div>
+      ${r.unusedDrawbacks ? line('Uninvested boons', r.unusedDrawbacks) : ''}
+      <p class="hint">Drawbacks left go to spell points unless some are typed under essence.</p>
+      <p class="hint">Drawbacks give spell points, or essence on Expanded Essence Pool, by this table:
+        1 → 1 + 1 per 6 levels, 2 → 1 + 1 per 3 levels, 3 → 1 per odd level,
+        4 → 1 + 1 per 1.5 levels, 5 → 1 per level. Each side takes up to 5 drawbacks, and the rest
+        stay uninvested. Levels are levels in casting classes.
+        A gestalt character with a casting class on both sides has two spell pools and gets the
+        spell points and essence for each.
+        Advanced Magic Training counts other classes as casting classes. Their levels count for
+        spell points, and half of them for essence (all of them with Mythic AMT).
+        Essence appears on the Akashic tab as the Essence Boon.</p>`;
   }
 
 
@@ -431,12 +481,16 @@ function magicGlobalsPanel(model, m) {
       ? `<button class="badge err sheetfig" data-action="forget-sheet-casting"
           title="${esc(`The imported workbook had ${sheet}. Press to stop comparing the casting numbers with the workbook's.`)}">sheet: ${esc(sheet)} ×</button>` : '');
     const s = m.sheet || {};
+    const labels = Object.fromEntries(MAGIC_BONUS_BOXES);
+    const bonusLine = (key) => exprLine(labels[key], `training.magic.${key}`, m[key], {
+      value: m[`${key}Num`], error: m[`${key}Error`],
+    });
     return `<section class="panel">
       <h3>Casting numbers</h3>
       <div class="statline"><span class="label">Caster level</span>
         <span class="value big">${m.globalCL} ${hint(m.globalCL, s.totalCL)}${forwardedBadge(model, 'spheres.cl', {
     waiting: m.castingUnlocked === false ? 'no casting class has a level yet' : '' })}</span></div>
-      ${editLine('CL bonus', 'training.magic.clBonus', m.clBonus)}
+      ${bonusLine('clBonus')}
       ${countsTowardLine(model, 'spheres.cl')}
       ${m.clWaiting ? `<p class="hint">No casting class has a level yet, so ${fmt(m.clWaiting)} caster level
         is not applied until one does.</p>` : ''}
@@ -445,18 +499,23 @@ function magicGlobalsPanel(model, m) {
         level of ${esc(x.name)}.</p>`).join('')}
       <div class="statline"><span class="label">Global DC</span>
         <span class="value big">${m.globalDC} ${hint(m.globalDC, s.totalDC)}${forwardedBadge(model, 'spheres.dc')}</span></div>
-      ${editLine('DC bonus', 'training.magic.dcBonus', m.dcBonus)}
+      ${bonusLine('dcBonus')}
       <div class="statline"><span class="label">MSB</span><span class="value">${m.msb} ${hint(m.msb, s.totalMSB)}${forwardedBadge(model, 'spheres.msb')}</span></div>
-      ${editLine('MSB bonus', 'training.magic.msbBonus', m.msbBonus)}
+      ${bonusLine('msbBonus')}
       <div class="statline"><span class="label">MSD</span><span class="value">${m.msd} ${hint(m.msd, s.totalMSD)}${forwardedBadge(model, 'spheres.msd')}</span></div>
-      ${editLine('MSD bonus', 'training.magic.msdBonus', m.msdBonus)}
+      ${bonusLine('msdBonus')}
       ${lineHtml('Concentration', `<span class="rollpair">d20+${m.concentration}${
         rollButton(model, 'concentration', 'magic', 'a concentration check')}</span>`)}
 
       <h4 class="subhead">Spell points</h4>
       ${(m.classSP || []).map((x) => line(`${x.name}`, x.sp)).join('')}
-      ${editLine('Bonus SP', 'training.magic.bonusSP', m.bonusSP)}
-      ${line('Tradition SP', m.traditionSP ?? 0)}
+      ${bonusLine('bonusSP')}
+      ${(m.traditionResults || []).length > 1
+    ? m.traditionResults.map((r) => {
+      const name = String((r.extra < 0 ? m.tradition : m.extraTraditions?.[r.extra])?.name ?? '').trim();
+      return line(`${name || `Tradition ${r.extra + 2}`} SP`, r.traditionSP);
+    }).join('')
+    : line('Tradition SP', m.traditionSP ?? 0)}
       <div class="statline"><span class="label">Total SP</span>
         <span class="value big">${m.totalSP} ${hint(m.totalSP, s.totalSP)}${forwardedBadge(model, 'spheres.sp')}</span></div>
       ${m.spOnEssence ? `
@@ -470,7 +529,7 @@ function magicGlobalsPanel(model, m) {
     ? `Condensing this much essence costs ${m.spOnEssence} points, but there are only ${m.totalSP} (${m.spShort} short). Change it on the Akashic tab.`
     : `${SP_PER_TEMP_ESSENCE} spell points make 1 temporary essence, set on the Akashic tab.`}
       </p>` : ''}
-      <p class="hint">Class SP = class levels + casting ability modifier.</p>
+      <p class="hint">Each casting class gives its levels. The casting modifier is added once per spell pool.</p>
     </section>`;
   }
 
@@ -512,8 +571,12 @@ function sphereBonusPanel(model, sideKey, side) {
       error: r.clBaseError,
       title: 'A number or a formula, e.g. class.shifter.level. Blank uses the character\u2019s caster level.',
     });
+    // A DC the sphere works out from skill ranks (Alchemy, Beastmastery), one
+    // line each under its name.
+    const skillDCs = (r) => (r.skillDCs || []).map((d) => `<div class="hint" title="${
+      esc(`This DC uses ranks in ${d.skill} in place of BAB.`)}">${esc(d.label)}: DC ${d.dc}</div>`).join('');
     const render = (r) => `<tr>
-        <td>${esc(r.sphere)}</td>
+        <td>${esc(r.sphere)}${skillDCs(r)}</td>
         <td class="num">${r.talents || ''}</td>
         ${isMagic ? `<td class="num">${own(r)}</td>` : ''}
         <td class="num">${bonus(r, rankField, 'floor(level / 4)', TRAINING_SIDES[sideKey].rankInto)}</td>
@@ -525,14 +588,12 @@ function sphereBonusPanel(model, sideKey, side) {
       <div class="tablewrap"><table>
         <thead><tr><th>Sphere</th><th class="num">Talents</th>
           ${/* BAB+, not Rank+: the column adds to the sphere's attack bonus,
-                which is BAB for every sphere but the two that key off skill
-                ranks, and those are named in the hint under the table. The
-                skill spheres' Rank+ is on the Guile tab, where ranks are the
-                thing being added to. */''}
+                which is BAB for every combat sphere. The skill spheres' Rank+
+                is on the Guile tab, where ranks are the thing being added to. */''}
           ${isMagic ? '<th class="num" title="This sphere\u2019s caster level in place of the character\u2019s. CL+ still adds to it.">CL =</th>' : ''}
           <th class="num" title="${esc(isMagic
     ? 'A bonus to this sphere’s caster level only'
-    : 'A bonus to this sphere’s attack bonus only (its BAB, or the skill ranks Alchemy and Beastmastery use).')}">${
+    : 'A bonus to this sphere’s BAB only')}">${
   rankLabel}</th>
           <th class="num" title="A bonus to this sphere’s save DC only">DC+</th>
           <th class="num">${TRAINING_SIDES[sideKey].totalLabel}</th></tr></thead>
@@ -542,7 +603,7 @@ function sphereBonusPanel(model, sideKey, side) {
       <details style="margin-top:6px"><summary class="hint" style="cursor:pointer">All spheres (${rows.length - active.length})</summary>
         <div class="tablewrap"><table><tbody>${rows.filter((r) => !active.includes(r)).map(render).join('')}</tbody></table></div>
       </details>
-      ${!isMagic ? '<p class="hint">Alchemy keys off Craft (alchemy) ranks; Beastmastery off Handle Animal / Ride.</p>' : ''}
+      ${!isMagic ? '<p class="hint">Alchemy formulae and poison, and Beastmastery (handle animal) and (ride) talents, use skill ranks in place of BAB for their DC.</p>' : ''}
     </section>`;
   }
 

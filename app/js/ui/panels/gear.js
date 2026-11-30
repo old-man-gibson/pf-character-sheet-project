@@ -42,6 +42,7 @@ import { craftCrafter, craftCrafters, craftSkills } from '../../model/subsystems
 import { rollButton } from '../roll.js';
 import { weaponNow } from '../weapon-now.js';
 import { systemExtrasPanel } from './subsystems.js';
+import { classSelectAt } from '../class-select.js';
 import { itemArea, prose } from '../prose.js';
 
 export function renderGearPanel(model, ctx) {
@@ -116,14 +117,13 @@ function unarmedFold(model) {
 function nativeUnarmedBlock(model, u, n, base) {
     const list = `${base}.native.ladder`;
     const ladder = n.ladder || [];
-    const classes = model.classNames();
     const rungs = ladder.map((r, i) => `<tr>
         <td>${itemNum(list, i, 'from', r.from)}</td>
         <td>${itemText(list, i, 'dice', r.dice, '1d6')}</td>
         ${rowRemove(list, i)}
       </tr>`).join('');
     return `<div class="unarmed-native">
-      ${field('Class', select(`${base}.native.className`, n.className || '', classes, '— character level —'))}
+      ${field('Class', classSelectAt(model, `${base}.native.className`, n.className || '', { blank: '— character level —' }))}
       <table class="grid-table">
         <thead><tr><th style="width:5rem">From</th><th>Dice</th><th></th></tr></thead>
         <tbody>${rungs || '<tr><td colspan="3" class="hint">No rungs yet. Add the class’s table.</td></tr>'}</tbody>
@@ -563,7 +563,7 @@ export function targetChoices(model, value, { all = true } = {}) {
 function targetSelect(model, list, i, bi, value, error) {
     const v = String(value ?? '').trim();
     return `<select class="target${error ? ' invalid' : ''}" data-item="${list}|${i}|bonuses.${bi}.target" data-kind="text"
-        data-fill="targets"
+        data-fill="targets" data-search aria-label="Where the bonus applies"
         title="${esc(error || (v ? `Forwarded to ${v}` : 'Where the bonus applies, such as AC, a save, a skill or an ability score.'))}">
         ${targetChoices(model, v, { all: false })}
       </select>`;
@@ -1190,7 +1190,7 @@ export function wealthPanel(model, ctx) {
         ${field(`Current ${money}`, num('wealth.current', v.coin ? v.onHand : v.current, v.coin ? 'step="any" title="The coin purse on Equipment. A change here changes the coins."' : ''))}
         ${field(`${cur} / day`, num('wealth.manaPerDay', v.manaPerDay))}
       </div>
-      <div class="wealthswitches">
+      <div class="switches">
         ${check('wealth.oathOfOfferings', v.oathOfOfferings, 'Oath of Offerings', oathRule)}
         ${check('wealth.materialCasting', v.materialCasting, 'Material casting', castingRule)}
       </div>

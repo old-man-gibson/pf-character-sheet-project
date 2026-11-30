@@ -87,6 +87,7 @@ import { breakdownHtml, forwardedPopHtml, placeAt } from '../app/js/ui/breakdown
 import { movedInline, working, workingTitle } from '../app/js/ui/rows.js';
 import * as combatPanels from '../app/js/ui/panels/combat.js';
 import * as trainingPanels from '../app/js/ui/panels/training.js';
+import * as classSelectUi from '../app/js/ui/class-select.js';
 import * as guilePanels from '../app/js/ui/panels/guile.js';
 import * as overviewPanels from '../app/js/ui/panels/overview.js';
 import * as subsystemPanels from '../app/js/ui/panels/subsystems.js';
@@ -1747,28 +1748,24 @@ console.log('companions -- a casting conjured companion keeps its own spell poin
     [k().casting.cl, k().casting.spellPoints, pool().max], [6, 9 + cha, 9 + cha]);
   check('one pool still', c.trackers.filter((t) => t.pool === 'sp:conjured').length, 1);
 
-  // Its tradition: every drawback is a boon; one not written as a boon is
-  // spell points, on the ladder read at its 9 Hit Dice (2, then 4 in all).
+  // Its tradition: the drawbacks left give spell points by their row of the
+  // tradition table at its 9 Hit Dice -- two drawbacks, row 2: 1 + 9/3 = 4.
   c.listAdd('conjured.0.tradition.drawbacks', 'Somatic Casting');
   c.listAdd('conjured.0.tradition.drawbacks', 'Verbal Casting');
-  check('two drawbacks, no boons written: both as spell points',
-    [k().casting.boons, k().casting.boonSteps, k().casting.boonSP, k().casting.spellPoints, pool().max],
-    [2, 2, 4, 9 + cha + 4, 9 + cha + 4]);
+  check('two drawbacks, no boons written: row 2 as spell points',
+    [k().casting.left, k().casting.traditionSP, k().casting.spellPoints, pool().max],
+    [2, 4, 9 + cha + 4, 9 + cha + 4]);
   c.listAdd('conjured.0.tradition.boons', 'Easy Focus');
-  check('a boon written in the list takes one back', [k().casting.boonSteps, k().casting.boonSP, k().casting.spellPoints], [1, 2, 9 + cha + 2]);
-  c.set('conjured.0.tradition.boonSP', '0');
-  check('the box overrides the default', [k().casting.boonSteps, k().casting.spellPoints], [0, 9 + cha]);
-  c.set('conjured.0.tradition.boonSP', '5');
-  check('and is capped at the boons there are', [k().casting.boonSteps, k().casting.boonSP], [2, 4]);
-  c.set('conjured.0.tradition.boonSP', '');
-  check('blank is the default again', k().casting.boonSteps, 1);
-  // A drawback feat buys off two drawbacks, as on the character's tradition.
-  c.listAdd('conjured.0.tradition.drawbacks', 'Card Casting');
+  check('a boon costs two drawbacks', [k().casting.boons, k().casting.left, k().casting.traditionSP, k().casting.spellPoints],
+    [1, 0, 0, 9 + cha]);
+  c.listAdd('conjured.0.tradition.drawbacks', 'Card Casting x2');
+  check('two more drawbacks: row 2 again', [k().casting.left, k().casting.traditionSP], [2, 4]);
+  // A drawback feat costs two drawbacks too, as on the character's tradition.
   c.listAdd('conjured.0.tradition.boughtOff', 'Rainbow Efficiency [Deck]');
-  check('a drawback feat takes two boons, not one', [k().casting.drawbacks, k().casting.boughtOff, k().casting.boons, k().casting.boonSteps], [3, 1, 1, 0]);
+  check('so does a drawback feat', [k().casting.drawbacks, k().casting.boughtOff, k().casting.left, k().casting.traditionSP], [4, 1, 0, 0]);
   c.listRemove('conjured.0.tradition.boughtOff', 0);
+  check('and gives them back when removed', [k().casting.left, k().casting.traditionSP], [2, 4]);
   c.listRemove('conjured.0.tradition.drawbacks', 2);
-  check('and gives them back when removed', k().casting.boons, 2);
   check('a picture is kept by address', (c.set('conjured.0.image', 'https://example.test/orb.png'), c.toJSON().conjured[0].image), 'https://example.test/orb.png');
   // Back to a bare tradition for the checks below.
   c.listRemove('conjured.0.tradition.boons', 0);
@@ -1809,7 +1806,7 @@ console.log('companions -- a casting conjured companion keeps its own spell poin
 
   // Its own casting tradition: a name, and drawbacks and boons as prose.
   check('a companion starts with no tradition: natural casting', c.data.conjured[0].tradition,
-    { name: '', drawbacks: [], boughtOff: [], boons: [], boonSP: '' });
+    { name: '', drawbacks: [], boughtOff: [], boons: [] });
   const chaBefore = k().scores.cha.total;
   c.set('conjured.0.tradition.name', 'Fey Magic');
   c.listAdd('conjured.0.tradition.drawbacks', 'Verbal Casting');
@@ -1822,10 +1819,12 @@ console.log('companions -- a casting conjured companion keeps its own spell poin
   const saved = JSON.parse(JSON.stringify(c.toJSON()));
   check('saved and reopened, tradition and all',
     new Character(saved).data.conjured[0].tradition,
-    { name: 'Fey Magic', drawbacks: ['Verbal Casting'], boughtOff: [], boons: ['Easy Focus {conjured.cha.score += 2}'], boonSP: '' });
+    { name: 'Fey Magic', drawbacks: ['Verbal Casting'], boughtOff: [], boons: ['Easy Focus {conjured.cha.score += 2}'] });
   delete saved.conjured[0].tradition;
   check('a companion saved before traditions grows an empty one',
-    new Character(saved).data.conjured[0].tradition, { name: '', drawbacks: [], boughtOff: [], boons: [], boonSP: '' });
+    new Character(saved).data.conjured[0].tradition, { name: '', drawbacks: [], boughtOff: [], boons: [] });
+  saved.conjured[0].tradition = { name: '', drawbacks: ['Verbal Casting'], boughtOff: [], boons: [], boonSP: '0' };
+  check('an old split box is dropped on load', 'boonSP' in new Character(saved).data.conjured[0].tradition, false);
   c.set('conjured.0.archetypes.mage', false);
   c.setItem('conjured.0.talents', 0, 'name', 'Not yet chosen');
   check('the tradition goes quiet when the companion stops casting', k().scores.cha.total, chaBefore);
@@ -3033,7 +3032,7 @@ console.log('caster-level bonuses wait for casting; spell points count classes t
   check('at 7th it has two levels: casting unlocks and every bonus lands',
     [m().castingUnlocked, m().globalCL, m().clWaiting, inc().levelWaiting], [true, 2 + 4 + 2 + 1, 0, 0]);
   check('spell points are the two levels it has, not the five planned, plus Int once though both slots say Int',
-    m().classSP.find((x) => x.name === 'Incanter').sp, 2 + 2);
+    m().classSP.map((x) => [x.name, x.sp]), [['Incanter', 2], ['Casting modifier', 2]]);
 }
 
 console.log('a blended twin: no guessed casting type, one level count, a second score that shows');
@@ -3056,7 +3055,8 @@ console.log('a blended twin: no guessed casting type, one level count, a second 
   c.setItem('training.magic.classes', m().classes.indexOf(twin()), 'classLevelsOverride', 2);
   check('an override typed on the twin gives way to the owner\'s', twin().classLevelsCurrent, 6);
   c.setItem('training.magic.classes', m().classes.indexOf(twin()), 'mod2', 'Cha');
-  check('its second score adds to its spell points', m().classSP.find((x) => x.name === 'Monk').sp, 6 + 2 + 1);
+  check('its second score adds to its casting modifier', m().classSP.map((x) => [x.name, x.sp]),
+    [['Monk', 6], ['Casting modifier', 2 + 1]]);
   const html = combatPanels.renderMagicPanel(c);
   check('and has a field in the blended panel', html.includes(`data-item="training.magic.classes|${m().classes.indexOf(twin())}|mod2"`), true);
 }
@@ -3277,7 +3277,7 @@ console.log('a bonus raises the essence capacity');
   check('and it goes with the bonuses', [k().totalCap, k().capForwarded, k().overCap], [3, 0, ['Gloves']]);
 }
 
-console.log('the Veilweaving sphere gives essence capacity by character level');
+console.log('a veilweaver has essence capacity by character level');
 {
   const c = new Character(blankDocument({ name: 'Weaver', level: 3 }));
   c.data.classes = [
@@ -3287,19 +3287,20 @@ console.log('the Veilweaving sphere gives essence capacity by character level');
   c.recompute();
   const k = () => c.data.akashic.calc;
   const row = () => c.data.akashic.classes[0];
-  check('without the sphere there is no capacity', [k().sphereCap, k().totalCap], [0, 0]);
+  check('a named veilweaving class has the base capacity without the sphere', [k().baseCap, k().totalCap, row().totalCap], [1, 1, 1]);
+  c.setItem('akashic.classes', 0, 'name', '');
+  check('with no class and no sphere there is no capacity', k().totalCap, 0);
+  c.setItem('akashic.classes', 0, 'name', 'Wizard');
 
   c.listAdd('training.magic.classes', {
     name: 'Wizard', type: 'High', talentsPerLevel: null, mod1: 'Int', mod2: null, classLevelsOverride: 3,
     levels: Array.from({ length: 20 }, (_, i) => ({ level: i + 1, talent: i === 0 ? 'Veilweaving Sphere' : null, sphere: i === 0 ? 'Veilweaving' : null, notes: null })),
   });
   check('with it, 1 at 3rd level, on the class row too',
-    [k().sphereCap, k().totalCap, row().totalCap, c.scope().essence.cap], [1, 1, 1, 1]);
+    [k().baseCap, k().totalCap, row().totalCap, c.scope().essence.cap], [1, 1, 1, 1]);
   check('a row with no class takes nothing from it', c.data.akashic.classes[1].totalCap, 0);
-  check('the class row says where its cap comes from',
-    subsystemPanels.akashicPanel(c, {}).includes('data-tip="The Veilweaving sphere gives a capacity of 1, plus 1 per 6 character levels."'), true);
   check('1 more at 6th, 12th and 18th level, and no more past 20th',
-    [1, 5, 6, 11, 12, 17, 18, 20, 25].map((level) => { c.set('identity.level', level); return k().sphereCap; }),
+    [1, 5, 6, 11, 12, 17, 18, 20, 25].map((level) => { c.set('identity.level', level); return k().baseCap; }),
     [1, 1, 2, 2, 3, 3, 4, 4, 4]);
 
   c.set('identity.level', 12);
@@ -3312,7 +3313,7 @@ console.log('the Veilweaving sphere gives essence capacity by character level');
   c.setItem('training.magic.classes.0.levels', 2, 'talent', 'Capacity Increase');
   c.setItem('training.magic.classes.0.levels', 2, 'sphere', 'Veilweaving');
   c.setItem('training.magic.classes.0.levels', 2, 'notes', '{essence.cap += 1}');
-  check('a talent raises it', [k().sphereCap, k().capForwarded, k().totalCap], [3, 1, 4]);
+  check('a talent raises it', [k().baseCap, k().capForwarded, k().totalCap], [3, 1, 4]);
   check('reopening keeps it, and saves no cap of its own',
     (() => {
       const saved = JSON.parse(JSON.stringify(c.toJSON()));
@@ -4167,7 +4168,7 @@ console.log('the training class picker offers the Planner’s classes');
   const c = new Character(blankDocument({ name: 'Planned' }));
   c.set('identity.level', 3);
   c.setProgressionClass(1, 0, 'Incanter');
-  check('a class only on the Planner can be picked', trainingPanels.classNames(c).includes('Incanter'), true);
+  check('a class only on the Planner can be picked', classSelectUi.classNames(c).includes('Incanter'), true);
 }
 
 console.log('a training side is in use by one rule');
@@ -6608,12 +6609,17 @@ console.log('spheres training reproduces the sheet');
   check('angou drawbacks (x2 counts double)', m.drawbackCount, 8);
   check('angou bought off', m.boughtOffCount, 1);
   check('angou effective', m.effectiveDrawbacks, 6);
-  check('angou SP tier', m.spTier, 5);
-  check('angou boons -- every effective drawback is one', m.boons, 6);
-  // Two casting classes, not the workbook's three: its Wizard block has no
-  // Wizard levels, and a class not taken is not a casting class.
-  check('angou tradition SP (2 casting classes)', m.traditionSP, 8);
-  check('angou total SP', m.totalSP, 79);
+  // Five of the six on Expanded Essence Pool, the sixth as spell points at
+  // his 20 levels in casting classes: row 1, 1 + 20/6 = 4, for each of his
+  // two spell pools (he casts on both gestalt sides). The workbook's 12 was
+  // 4 x 3, counting a Wizard block with no levels.
+  check('angou tradition SP (row 1 at 20 casting levels, two pools)', m.traditionSP, 8);
+  // 20 Legendary Monk and 20 Incanter levels, and the casting modifier once
+  // per spell pool: his best, Wis +16, for each of the two. (The workbook
+  // added each class's own, so the Incanter's Con +15.)
+  check('angou class SP lines', m.classSP.map((x) => [x.name, x.sp]),
+    [['Legendary Monk', 20], ['Incanter', 20], ['Wizard', 0], ['Casting modifier × 2', 32]]);
+  check('angou total SP', m.totalSP, 80);
 
   // Bryva: the other internally-consistent workbook.
   const b = new Character(load('bryva'));
@@ -6640,8 +6646,8 @@ console.log('spheres training reproduces the sheet');
   const sp0 = c.data.training.magic.totalSP;
   c.listAdd('training.magic.tradition.boughtOff', 'Somatic Casting');
   check('buying off a drawback costs 2 effective', c.data.training.magic.effectiveDrawbacks, 4);
-  check('which drops the boons with it', c.data.training.magic.boons, 4);
-  check('and the tradition SP', c.data.training.magic.totalSP, sp0 - 8);
+  check('all four left go to Expanded Essence Pool', c.data.training.magic.essenceDrawbacks, 4);
+  check('so the tradition SP is gone', c.data.training.magic.totalSP, sp0 - 8);
   c.listRemove('training.magic.tradition.boughtOff', 1);
   check('restored', c.data.training.magic.totalSP, sp0);
 }
@@ -7682,11 +7688,11 @@ console.log('training values reach the formula scope');
   const c = new Character(load('angou'));
   const scope = c.scope();
   check('caster.level', scope.caster.level, 20);
-  check('caster.sp', scope.caster.sp, 79);
+  check('caster.sp', scope.caster.sp, 80);
   check('practitioner.dc', scope.practitioner.dc, 36);
   check('unarmed.talents', scope.unarmed.talents, 19);
   const t = c.addTracker({ name: 'SP Pool', maxFormula: 'caster.sp' });
-  check('tracker can read SP', t.max, 79);
+  check('tracker can read SP', t.max, 80);
 }
 
 console.log('gestalt classes drive save bases');
@@ -7828,19 +7834,23 @@ console.log('drawback feats header is not a drawback feat');
 
 console.log('advanced magic training');
 {
-  // Saburo imports with AMT already on — his Wizard dip alone gives CL 1, and
-  // the low-caster floor is what brings him to his sheet's cached CL 4.
+  // Saburo imports with AMT already on. His Wizard dip at 2nd is a
+  // High-Caster level; at his other eight levels the better gestalt side is
+  // a class AMT makes a Low-Caster.
   const s = new Character(load('saburo'));   // level 9
-  check('saburo imports with AMT on', s.data.training.magic.amt, true);
-  check('AMT floors CL at low-caster', s.data.training.magic.globalCL, Math.floor(9 * 0.5));
-  check('which matches his sheet cache', s.data.training.magic.globalCL, s.data.training.magic.sheet.totalCL);
+  const m = () => s.data.training.magic;
+  check('saburo imports with AMT on', m().amt, true);
+  check('the Wizard level and eight Low-Caster levels', m().globalCL, 1 + Math.floor(8 * 0.5));
+  check('his sheet cached 4, half of nine, leaving the Wizard level out', m().sheet.totalCL, 4);
+  check('every level counts for MSB', [m().msb, m().msd], [9, 20]);
   s.set('training.magic.mythicAmt', true);
-  check('mythic AMT upgrades to mid-caster', s.data.training.magic.globalCL, Math.floor(9 * 0.75));
+  check('mythic AMT makes them Mid-Casters', m().globalCL, 1 + Math.floor(8 * 0.75));
+  check('for caster level only', m().msb, 9);
   s.set('training.magic.mythicAmt', false);
   s.set('training.magic.amt', false);
-  check('without AMT only the Wizard dip counts', s.data.training.magic.globalCL, 1);
+  check('without AMT only the Wizard dip counts', [m().globalCL, m().msb], [1, 1]);
   s.set('training.magic.amt', true);
-  check('restored', s.data.training.magic.globalCL, 4);
+  check('restored', m().globalCL, 5);
 }
 
 console.log('mythic tier, HP, tradition and stat picks');
@@ -8995,8 +9005,8 @@ console.log('wealth -- the wallet in mana, the offering owed, and the ledger');
   // Session mana and the month roll over.
   c.set('wealth.sessionMana', 301);
   check('half the session mana is owed, rounded down', c.wealthView(today).expected.oath, 1425 + 150);
-  check('material casting is charged against the caster level, not the character level', [c.casterLevel, c.data.identity.level], [4, 9]);
-  check('a whole month costs 10 a caster level', c.wealthView(new Date(2026, 8, 2)).expected.casting, MATERIAL_CASTING_PER_LEVEL * 4);
+  check('material casting is charged against the caster level, not the character level', [c.casterLevel, c.data.identity.level], [5, 9]);
+  check('a whole month costs 10 a caster level', c.wealthView(new Date(2026, 8, 2)).expected.casting, MATERIAL_CASTING_PER_LEVEL * 5);
   check('and the day before it does not', c.wealthView(new Date(2026, 8, 1)).expected.casting, 0);
   check('the day the next month is counted', [c.wealthView(today).nextMonth, c.wealthView(new Date(2026, 8, 2)).nextMonth], ['2026-09-02', '2026-10-02']);
   c.set('wealth.sessionMana', 0);
@@ -11763,7 +11773,7 @@ console.log('blended training -- one class, one pool, two progressions');
   // None of the per-side numbers move: they are still computed off the block
   // sitting on that side, which is why the pair is kept rather than merged.
   check('caster level unmoved', a.data.training.magic.globalCL, 20);
-  check('spell points unmoved', a.data.training.magic.totalSP, 79);
+  check('spell points unmoved', a.data.training.magic.totalSP, 80);
   check('practitioner DC unmoved', a.data.training.combat.practitionerDC, 36);
   check('bryva too', [new Character(load('bryva')).blendedClasses().map((p) => p.name)],
     [['Blacksmith']]);
@@ -12036,30 +12046,22 @@ console.log('blended guile training -- a pool that reaches skill talents, and a 
     [lay().toggles, lay().focus], [false, 'any']);
 }
 
-console.log('tradition boons -- one pool of steps, split between points and essence');
+console.log('tradition essence on the Akashic tab -- the Essence Boon cell');
 {
-  // Every effective drawback is a boon, and they are one pool on one ladder:
-  // step n is worth what it adds to the n-1 below it, and the ladder tops out
-  // at five, so a sixth step adds nothing.
+  // The tradition's own rules are in tradition-rules.test.mjs. Angou's six
+  // drawbacks left: five on Expanded Essence Pool (row 5 at 20 levels in
+  // casting classes, 20 essence), one as spell points (row 1, 4), each for
+  // both of his spell pools.
   const c = new Character(load('angou'));
   const m = () => c.data.training.magic;
-  check('six effective drawbacks are six boons', [m().effectiveDrawbacks, m().boons], [6, 6]);
-  check('worth the ladder, which caps at five steps', m().boonPoints, 20);
-  check('split by default the way the sheets were written -- the ones past the '
-    + 'fifth as points, the rest as essence',
-  m().traditionPools.map((p) => [p.label, p.spSteps, p.sp, p.essenceSteps, p.essence]),
-  [['Boons 6', 1, 8, 5, 16]]);
-  // His sheet cached 12 and 83: it counted a Wizard block he has no levels
-  // in as a third casting class.
-  check("which is 4 short of the 12 tradition SP his sheet cached, and of its total",
-    [m().traditionSP, m().totalSP, m().sheet.totalSP], [8, 79, 83]);
-  // His workbook reads the ladder twice -- 20 as the Akashic tab's Essence Boon
-  // *and* 4 x 3 classes as spell points, 32 points from a 20-point ladder. One
-  // pool can only read it once, so the essence is 4 short of what he wrote.
+  check('his tradition: 8 spell points and 40 essence', [m().traditionSP, m().traditionEssence], [8, 40]);
+  // His sheet cached 12 and 83: 4 spell points for each of three casting
+  // classes, one of them a Wizard block with no levels.
+  check('the workbook counted the spell points three times', [m().totalSP, m().sheet.totalSP], [80, 83]);
   check('the essence reaches the akashic tab',
-    [c.data.akashic.calc.traditionBoon, c.data.akashic.calc.sources], [16, 16]);
-  check('and the shortfall against his typed pool is flagged, not hidden',
-    c.data.akashic.calc.sourcesShort, 16 - c.data.akashic.calc.pool);
+    [c.data.akashic.calc.traditionBoon, c.data.akashic.calc.sources], [40, 40]);
+  check('and passes the 20 his typed pool holds',
+    [c.data.akashic.calc.sourcesShort, c.data.akashic.calc.pool], [20, 20]);
   {
     // The Essence Boon cell: blank is the tradition's essence, and a number or
     // a formula typed there stands instead. The workbook's own 20 never
@@ -12067,13 +12069,13 @@ console.log('tradition boons -- one pool of steps, split between points and esse
     const k = () => c.data.akashic.calc;
     check("the workbook's own figure is cleared", [c.data.akashic.essence.boon, k().boonAuto], [0, true]);
     c.set('akashic.essence.boon', 30);
-    check("a typed boon stands in place of the tradition's", [k().typed.boon.value, k().sources, k().traditionBoon], [30, 30, 16]);
+    check("a typed boon stands in place of the tradition's", [k().typed.boon.value, k().sources, k().traditionBoon], [30, 30, 40]);
     const again = new Character(JSON.parse(JSON.stringify(c.toJSON())));
     check('and is kept on reopen', [again.data.akashic.essence.boon, again.data.akashic.calc.sources], [30, 30]);
     c.set('akashic.essence.boon', 'level * 2 + 1');
     check('or a formula', [k().typed.boon.value, k().sources], [c.data.identity.level * 2 + 1, c.data.identity.level * 2 + 1]);
     c.set('akashic.essence.boon', null);
-    check("blank is the tradition's again", [k().typed.boon.value, k().sources], [16, 16]);
+    check("blank is the tradition's again", [k().typed.boon.value, k().sources], [40, 40]);
   }
   {
     // A casting class's caster level takes a formula: a prestige class that
@@ -12097,42 +12099,6 @@ console.log('tradition boons -- one pool of steps, split between points and esse
     check('its own caster level in the box is the Planner’s count', settled(), [want, want, want, want]);
     v.setItem('vancian.classes', at, 'casterLevelOverride', 'min(level, vancian.cl + 2)');
     check('and so is every class’s, where this one is the highest', settled(), [want, want, want, want]);
-  }
-
-  // The split moves a step at a time, and the halves always add back up.
-  c.set('training.magic.tradition.boonSP', 6);
-  check('all of it as spell points, multiplied per casting class',
-    [m().traditionSP, m().traditionEssence], [40, 0]);
-  c.set('training.magic.tradition.boonSP', 0);
-  check('all of it as essence, unmultiplied', [m().traditionSP, m().traditionEssence], [0, 20]);
-  c.set('training.magic.tradition.boonSP', 3);
-  const p = () => m().traditionPools[0];
-  check('a middling split splits the steps, not the points',
-    [p().spSteps, p().essenceSteps], [3, 3]);
-  check('and the two halves still come to the ladder',
-    p().sp / m().castingClassCount + p().essence, m().boonPoints);
-  c.set('training.magic.tradition.boonSP', 1);
-  check('restored', [m().totalSP, m().traditionEssence], [79, 16]);
-
-  // Buying a drawback off drops the count for a moment. The split is clamped
-  // to what is left, but the number the player wrote survives the dip.
-  c.set('training.magic.tradition.boonSP', 5);
-  check('five of six as spell points', m().traditionSP, 40);
-  c.listAdd('training.magic.tradition.boughtOff', 'Somatic Casting');
-  check('buying one off leaves four to split, and clamps to them',
-    [m().boons, m().traditionPools[0].spSteps, m().traditionSP], [4, 4, 28]);
-  c.listRemove('training.magic.tradition.boughtOff', 1);
-  check('and the fifth comes back when the boon does',
-    [m().boons, m().traditionPools[0].spSteps, m().traditionSP], [6, 5, 40]);
-  c.set('training.magic.tradition.boonSP', 1);
-
-  for (const [id, boons, sp, essence] of [
-    ['angou', 6, 8, 16], ['narockro', 6, 2, 9], ['saburo', 8, 5, 4],
-    ['nico', 4, 0, 11], ['bryva', 0, 0, 0],
-  ]) {
-    const x = new Character(load(id)).data.training.magic;
-    check(`${id}: ${boons} boons -> ${sp} SP and ${essence} essence`,
-      [x.boons, x.traditionSP, x.traditionEssence], [boons, sp, essence]);
   }
 }
 
@@ -14593,7 +14559,7 @@ console.log('\nthe sphere tables -- a place to send a bonus');
   drop = note('Athletic focus {sphere.athletics.bab += 3} and {sphere.athletics.dc += 2}.');
   check('a combat sphere takes an attack bonus and a DC bonus',
     [combat().babForwarded, combat().attack, combat().dcForwarded, combat().dc],
-    [3, Math.min(before.attack + 3, 8), 2, before.cdc + 2]);
+    [3, before.attack + 3, 2, before.cdc + 2]);
   drop();
 
   // Guile: the DC lands after the skills; the ranks land before them and
@@ -14673,10 +14639,11 @@ console.log('\ncaster levels -- spheres.*, vancian.* and manifester.* take a bon
   let drop = note('Orange prism {spheres.cl += 2}, and {spheres.msb += 1}.');
   check('a Spheres CL bonus lands beside the typed one',
     [m().clForwarded, m().clBonus, m().globalCL], [2, 1, before.cl + 2]);
-  check('and carries into the DC, concentration and every sphere',
-    [m().globalDC, m().concentration, dark().cl],
-    [before.dc + Math.floor((before.cl + 2) / 2) - Math.floor(before.cl / 2), before.conc + 2, before.dark + 2]);
-  check('MSB takes one too, and MSD follows it', [m().msb, m().msd], [before.msb + 1, before.msd + 1]);
+  check('and carries into the DC and every sphere',
+    [m().globalDC, dark().cl],
+    [before.dc + Math.floor((before.cl + 2) / 2) - Math.floor(before.cl / 2), before.dark + 2]);
+  check('MSB takes one too, and MSD and concentration follow it',
+    [m().msb, m().msd, m().concentration], [before.msb + 1, before.msd + 1, before.conc + 1]);
   check('the scope reads the new number', [c.scope().spheres.cl, c.scope().caster.level],
     [before.cl + 2, before.cl + 2]);
   const again = new Character(JSON.parse(JSON.stringify(c.toJSON())));

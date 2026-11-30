@@ -20,6 +20,7 @@ import { foldButton, isCollapsed } from './folds.js';
 // import without this one; panels have always reached them through here.
 export { foldButton, isCollapsed, isOpen } from './folds.js';
 import { CUSTOM_BONUS_TYPE, fmt, isCustomBonusType } from '../rules.js';
+import { OWN_CHOICE_LABEL } from './search-list.js';
 import { hasView, prose } from './prose.js';
 
 /**
@@ -89,7 +90,9 @@ export function itemBox(list, i, field, value) {
  * The list ends in "Custom…", which stores a type called Custom; a type the
  * table does not know is drawn as text, to be renamed. Two bonuses of one
  * custom type do not stack, as with any named type. Emptied, the cell is the
- * list again.
+ * list again. With a mouse or keyboard the list opens as a search list
+ * (ui/search-list.js), where a name typed that is not a type is offered as
+ * the player's own.
  */
 export function bonusTypeCell(list, i, field, value, options, blank = '\u2014', attrs = '') {
   if (isCustomBonusType(value)) {
@@ -97,7 +100,24 @@ export function bonusTypeCell(list, i, field, value, options, blank = '\u2014', 
       placeholder="type" aria-label="Bonus type"
       title="A bonus type of your own. Two bonuses of the same type do not stack. Clear it to pick from the list.">`;
   }
-  return itemSelect(list, i, field, value, [...options, [CUSTOM_BONUS_TYPE, 'Custom\u2026', 'A bonus type of your own']], blank, null, { attrs });
+  return itemSelect(list, i, field, value, [...options, OWN_TYPE_CHOICE], blank, null,
+    { attrs: `data-search="own"${attrs ? ` ${attrs}` : ''}` });
+}
+
+/** The choice that ends every bonus type list: a type of the player's own. */
+const OWN_TYPE_CHOICE = [CUSTOM_BONUS_TYPE, OWN_CHOICE_LABEL, 'A bonus type of your own'];
+
+/**
+ * A bonus type picker that is not a field, such as the one that adds a
+ * column on the Stats tab: it shows `prompt` until a type is picked, and its
+ * `change` handler reads the type. `options` and the search list are as in
+ * bonusTypeCell, so a name typed that is not a type is offered as the
+ * player's own, and a touch screen picks "Custom\u2026" for one.
+ */
+export function bonusTypePicker(attrs, options, prompt) {
+  const opts = [...options, OWN_TYPE_CHOICE].map(([v, label, hint]) => `<option value="${esc(v)}"${
+    hint ? ` title="${esc(hint)}"` : ''}>${esc(label)}</option>`).join('');
+  return `<select data-search="own" ${attrs}><option value="" disabled selected>${esc(prompt)}</option>${opts}</select>`;
 }
 
 /**
@@ -146,7 +166,8 @@ export function itemExpr(list, i, field, obj, { width = '5rem', placeholder = ''
 }
 
 /**
- * Options are `value`, `[value, label]` or `[value, label, tooltip]`.
+ * Options are `value`, `[value, label]` or `[value, label, tooltip]`, or
+ * `{ group, options }` for a heading with options of those shapes under it.
  *
  * `abOf` colours a picker whose choices are not themselves ability names:
  * given a choice, it answers which ability that choice runs on. Each option
@@ -154,16 +175,22 @@ export function itemExpr(list, i, field, obj, { width = '5rem', placeholder = ''
  * repaint from the option it lands on.
  */
 export function itemSelect(list, i, field, value, options, blank = '—', abOf = null, { kind = 'text', attrs = '' } = {}) {
-  const pairs = options.map((o) => (Array.isArray(o) ? o : [o, o]));
-  const ab = picksAbility(pairs.map(([v]) => v));
-  if (value && !pairs.some(([v]) => String(v) === String(value))) {
+  const pairOf = (o) => (Array.isArray(o) ? o : [o, o]);
+  // `{ group, options }` draws its options under a heading; an empty group is left out.
+  const groups = options.filter((o) => o && typeof o === 'object' && !Array.isArray(o));
+  const pairs = options.filter((o) => !groups.includes(o)).map(pairOf);
+  const grouped = groups.map((g) => ({ label: String(g.group || ''), pairs: (g.options || []).map(pairOf) }))
+    .filter((g) => g.pairs.length);
+  const every = [...pairs, ...grouped.flatMap((g) => g.pairs)];
+  const ab = picksAbility(every.map(([v]) => v));
+  if (value && !every.some(([v]) => String(v) === String(value))) {
     pairs.push([value, `${value} *`]);
   }
   const mark = (v) => (abOf ? abKeyAttr(abOf(v)) : abAttr(ab, v));
-  const opts = (blank === null ? pairs : [['', blank], ...pairs])
-    .map(([v, label, hint]) => `<option value="${esc(v)}"${hint ? ` title="${esc(hint)}"` : ''}${mark(v)}${
-      String(value ?? '') === String(v) ? ' selected' : ''}>${esc(label)}</option>`)
-    .join('');
+  const option = ([v, label, hint]) => `<option value="${esc(v)}"${hint ? ` title="${esc(hint)}"` : ''}${mark(v)}${
+    String(value ?? '') === String(v) ? ' selected' : ''}>${esc(label)}</option>`;
+  const opts = (blank === null ? pairs : [['', blank], ...pairs]).map(option).join('')
+    + grouped.map((g) => `<optgroup label="${esc(g.label)}">${g.pairs.map(option).join('')}</optgroup>`).join('');
   return `<select data-item="${list}|${i}|${field}" data-kind="${kind}"${mark(value)}${attrs ? ` ${attrs}` : ''}>${opts}</select>`;
 }
 
@@ -493,6 +520,19 @@ export function editLine(label, path, value) {
   return `<div class="statline">
       <span class="label">${esc(label)}</span>
       <span class="value"><input type="number" value="${Number(value) || 0}" data-set="${path}" style="width:4.2rem" aria-label="${esc(label)}"></span>
+    </div>`;
+}
+
+/**
+ * The same line for a number that may be written as a formula. The model puts
+ * a formula's answer in `value` and a bad formula's message in `error`.
+ */
+export function exprLine(label, path, raw, { value = null, error = null } = {}) {
+  return `<div class="statline">
+      <span class="label">${esc(label)}</span>
+      <span class="value">${exprField(`data-set="${path}" aria-label="${esc(label)}"`, raw, {
+    width: '4.2rem', placeholder: '0', value, error,
+  })}</span>
     </div>`;
 }
 

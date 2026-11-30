@@ -61,7 +61,7 @@ for (const id of fixtureIds()) {
     ['mythicTier', 'trials'], ['advancement', 'xp'], ['advancement', 'milestones'], ['mythicTrialRate', 3], ['currency', 'Gold'], ['altTraining', false], ['antiheroes', true],
     ['maxLevel', 6], ['maxLevel', 25], ['maxTier', 5], ['maxTier', 12], ['gestalt', false], ['hitPoints', 'average'], ['hitPoints', 'rolled'],
     ['abpLadder', 'core'], ['craftSpeed', 'multiply'], ['mythicLadder', 'core'], ['mythicFeats', 'even'], ['mythicFeats', 'every'], ['mythicFeatEvery', 3], ['pastColossal', true], ['minLevel', 1], ['minLevel', 8], ['maxLevel', 60],
-    ['skillSystem', 'background'], ['backgroundUse', 'floating'], ['backgroundRanks', 3], ['agingEffects', true], ['vmc', true], ['archetypePackages', true], ['occupations', true], ['traits', 2], ['drawbackTraits', 1], ['mythicFloorLevels', 3]]) {
+    ['skillSystem', 'background'], ['backgroundUse', 'floating'], ['backgroundRanks', 3], ['agingEffects', true], ['vmc', true], ['archetypePackages', true], ['occupations', true], ['traditionPerClass', true], ['traits', 2], ['drawbackTraits', 1], ['mythicFloorLevels', 3]]) {
     const m = new Character(loadCharacter(id));
     const before = numbers(m);
     // A coin for money moves the wallet into the coin purse, where it stays.
@@ -724,6 +724,7 @@ console.log('\nthe highest level and tier');
   m.set('campaign.mythicLevels.11', 20);
   check('given a level, the tier comes', m.data.identity.mythicTier, 11);
   m.set('campaign.mythicTier', 'trials');
+  m.set('campaign.mythicTrialRate', 1);
   m.set('mythic.trials', 30);
   for (let i = 0; i < 20; i++) tierUp(m);
   check('trials stop at the highest tier', [m.data.identity.mythicTier, trialProgress(m.data).next], [12, null]);
@@ -960,6 +961,7 @@ console.log('\na lowest mythic tier by level');
   check('a tier for every three levels', [c.data.identity.mythicTier, mythicTierFloor(c.data)], [3, 3]);
   const p = trialProgress(c.data);
   check('the next tier still takes its trials', [p.tier, p.next, p.ready], [3, 4, false]);
+  c.set('campaign.mythicTrialRate', 1);
   c.set('mythic.trials', 4);
   check('and Tier up goes on from the lowest tier', [trialProgress(c.data).ready, tierUp(c), c.data.identity.mythicTier], [true, true, 4]);
   c.set('identity.level', 15);
@@ -986,6 +988,7 @@ console.log('emptying the Tier box under trials keeps the tier');
   const c = new Character(blankDocument({ id: 'zz-trialbox', name: 'Trials', level: 10 }));
   c.set('campaign.mythic', true);
   c.set('campaign.mythicTier', 'trials');
+  c.set('campaign.mythicTrialRate', 1);
   c.set('mythic.trials', 6);
   c.set('mythic.trialTier', 2);
   check('six trials at one a tier, taken to tier 2', [c.data.identity.mythicTier, c.data.mythic.trialTier], [2, 2]);

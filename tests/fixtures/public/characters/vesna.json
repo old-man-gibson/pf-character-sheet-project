@@ -3547,16 +3547,43 @@
    "msb": 0,
    "msd": 11,
    "concentration": 0,
+   "traditionResults": [
+    {
+     "extra": -1,
+     "covers": [],
+     "waiting": "",
+     "drawbackCount": 0,
+     "boughtOffCount": 0,
+     "effectiveDrawbacks": 0,
+     "castingLevels": 0,
+     "traditionLevels": {
+      "sp": [],
+      "essence": []
+     },
+     "essenceDrawbacksNum": null,
+     "essenceDrawbacksError": null,
+     "essenceDrawbacks": 0,
+     "spDrawbacks": 0,
+     "unusedDrawbacks": 0,
+     "traditionSP": 0,
+     "traditionEssence": 0
+    }
+   ],
    "drawbackCount": 0,
    "boughtOffCount": 0,
    "effectiveDrawbacks": 0,
-   "spTier": 0,
-   "boons": 0,
-   "traditionPools": [],
-   "boonPoints": 0,
+   "castingLevels": 0,
+   "traditionLevels": {
+    "sp": [],
+    "essence": []
+   },
+   "essenceDrawbacksNum": null,
+   "essenceDrawbacksError": null,
+   "essenceDrawbacks": 0,
+   "spDrawbacks": 0,
+   "unusedDrawbacks": 0,
    "traditionSP": 0,
    "traditionEssence": 0,
-   "castingClassCount": 0,
    "classSP": [],
    "totalSP": 0,
    "spOnEssence": 0,
@@ -5413,8 +5440,7 @@
     "name": "",
     "drawbacks": [],
     "boughtOff": [],
-    "boons": [],
-    "boonSP": ""
+    "boons": []
    },
    "dr": "",
    "resistances": "",
@@ -6080,7 +6106,8 @@
   "blank-cmd-deflection",
   "typed-ac-reach",
   "ac-penalty-cmd",
-  "blank-hp-other"
+  "blank-hp-other",
+  "tradition-essence-split"
  ],
  "log": [
   {

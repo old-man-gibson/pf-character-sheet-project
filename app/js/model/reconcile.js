@@ -10,8 +10,8 @@
  */
 
 import {
-  AC_BONUS_TYPES, BUFF_MOD_KEYS, DERIVED, ESSENCE_SOURCES, FORWARD_BY_DERIVED, SAVE_BONUS_TYPES, bonusColumnName, diceString,
-  flatFootedLoss, skillLabel,
+  ABILITIES, ABILITY_COLUMN_TABLES, ABILITY_LABELS, AC_BONUS_TYPES, BUFF_MOD_KEYS, abilityColumnName, abilityColumns, DERIVED, ESSENCE_SOURCES, FORWARD_BY_DERIVED, SAVE_BONUS_TYPES, bonusColumnName, diceString,
+  MAGIC_BONUS_BOXES, flatFootedLoss, skillLabel,
 } from '../rules.js';
 import {
   COMPANION_KINDS, COMPANION_LABELS, PLAIN_NUMBER, companionFormulaBoxes, companionHeading,
@@ -22,6 +22,7 @@ import { contextualNote } from '../formula-format.js';
 import { applyMythic, refreshAbilities } from './abilities.js';
 import { applyCorrections } from './corrections.js';
 import { TRAINING_SIDES } from './spheres.js';
+import { castingTraditions } from './traditions.js';
 import { emit } from './events.js';
 import { markUndo } from './undo.js';
 import { applyGestalt } from './progression.js';
@@ -162,6 +163,8 @@ export function describeSource(path, d = null) {
     case 'tradition': return `${a} tradition`;
     case 'drawback': return `${a} drawback`;
     case 'boughtOff': return `${a} drawback bought off`;
+    case 'tradDrawback': return `casting tradition ${Number(a) + 2} drawback`;
+    case 'tradBoon': return `casting tradition ${Number(a) + 2} boon`;
     case 'veil': return parts[3] === 'name' ? 'a veil’s name' : 'a veil’s description';
     case 'spellNote': return `prepared spell ${nth(a)}, its note`;
     case 'sessionCard': return `session card ${nth(a)}, its ${b === 'note' ? 'notes' : b}`;
@@ -469,6 +472,16 @@ export const FORMULA_FIELDS = [
     },
   },
   {
+    // A cell of a column the player added to one of the ability tables.
+    key: 'abilityCell', source: 'player', where: 'the Stats tab',
+    collect: (model) => ABILITY_COLUMN_TABLES.flatMap((table) => abilityColumns(model.data, table)
+      .flatMap((col, i) => ABILITIES.filter((ab) => stringFormula(col?.[ab])).map((ab) => ({
+        id: `ability-${table}-${i}-${ab}`, place: `abilityCell:${table}:${i}:${ab}`,
+        name: `${ABILITY_LABELS[ab]}: ${abilityColumnName(col)}${table === 'temporary' ? ' (temporary)' : ''}`,
+        formula: col[ab], value: col.resolved?.[ab], error: col.errors?.[ab],
+      })))),
+  },
+  {
     key: 'speed', source: 'player',
     collect: (model) => (model.data.identity?.speeds || []).flatMap((sp, i) => (stringFormula(sp.bonus) ? [{
       id: `speed-${i}`, place: `speed:${i}`, name: `${sp.type || `Speed ${i + 1}`} bonus`,
@@ -505,6 +518,34 @@ export const FORMULA_FIELDS = [
             formula: row[field], value: row[`${field}Num`], error: row[`${field}Error`],
           };
         })));
+    },
+  },
+  {
+    // The casting tradition's drawbacks on Expanded Essence Pool.
+    key: 'essenceDrawbacks', source: 'player', where: 'the Magic Spheres tab',
+    collect: (model) => {
+      // Each tradition in force has its own box; the first keeps its old id.
+      const results = model.data.training?.magic?.traditionResults || [];
+      return castingTraditions(model.data).filter(({ tr }) => stringFormula(tr.essenceDrawbacks)).map(({ tr, extra }) => {
+        const at = results.find((x) => x.extra === extra) || {};
+        return {
+          id: extra < 0 ? 'tradition-essence-drawbacks' : `tradition-essence-drawbacks-${extra + 2}`,
+          place: extra < 0 ? 'essenceDrawbacks' : `essenceDrawbacks:${extra}`,
+          name: extra < 0 ? 'Drawbacks on Expanded Essence Pool' : `Drawbacks on Expanded Essence Pool, tradition ${extra + 2}`,
+          formula: tr.essenceDrawbacks, value: at.essenceDrawbacksNum ?? null, error: at.essenceDrawbacksError ?? null,
+        };
+      });
+    },
+  },
+  {
+    // The typed bonuses on the Casting numbers panel.
+    key: 'magicBonus', source: 'player', where: 'the Magic Spheres tab',
+    collect: (model) => {
+      const m = model.data.training?.magic;
+      return MAGIC_BONUS_BOXES.filter(([key]) => stringFormula(m?.[key])).map(([key, name]) => ({
+        id: `magic-${key}`, place: `magicBonus:${key}`, name,
+        formula: m[key], value: m[`${key}Num`], error: m[`${key}Error`],
+      }));
     },
   },
   {
@@ -573,16 +614,23 @@ export const FORMULA_FIELDS = [
     },
   },
   {
-    // The essence pool and its sources.
+    // The essence pool, its sources, and each class row's essence.
     key: 'essence', source: 'player', where: 'the Akashic tab',
     collect: (model) => {
       const a = model.data.akashic;
-      return [['pool', 'Essence pool'], ...ESSENCE_SOURCES]
-        .filter(([key]) => stringFormula(a?.essence?.[key]))
-        .map(([key, label]) => ({
-          id: `essence-${key}`, place: `essence:${key}`, name: /^essence/i.test(label) ? label : `${label} essence`,
-          formula: a.essence[key], value: a.calc?.typed?.[key]?.value, error: a.calc?.typed?.[key]?.error,
-        }));
+      return [
+        ...[['pool', 'Essence pool'], ...ESSENCE_SOURCES]
+          .filter(([key]) => stringFormula(a?.essence?.[key]))
+          .map(([key, label]) => ({
+            id: `essence-${key}`, place: `essence:${key}`, name: /^essence/i.test(label) ? label : `${label} essence`,
+            formula: a.essence[key], value: a.calc?.typed?.[key]?.value, error: a.calc?.typed?.[key]?.error,
+          })),
+        ...(a?.classes || []).flatMap((c, i) => (c && stringFormula(c.essence) ? [{
+          id: `essence-class-${i}`, place: `essenceClass:${i}`,
+          name: `${String(c.name || 'Veilweaving class').trim()} essence`,
+          formula: c.essence, value: c.essenceNum, error: c.essenceError,
+        }] : [])),
+      ];
     },
   },
   {
@@ -603,6 +651,20 @@ export const FORMULA_FIELDS = [
           formula: m[path], value: m.calc?.other?.[f]?.value, error: m.calc?.other?.[f]?.error,
         }));
       return [...rows, ...other];
+    },
+  },
+  {
+    // The initiator level box and the maneuver DC bonus box.
+    key: 'initiator', source: 'player', where: 'the Maneuvers tab',
+    collect: (model) => {
+      const m = model.data.maneuvers;
+      const init = m?.calc?.initiator || {};
+      return [
+        ['initiatorLevelOverride', 'Initiator level', init.base, init.levelError],
+        ['dcBonus', 'Maneuver DC bonus', init.dcBonus?.value, init.dcBonus?.error],
+      ].filter(([field]) => stringFormula(m?.[field])).map(([field, name, value, error]) => ({
+        id: `initiator-${field}`, place: `initiator:${field}`, name, formula: m[field], value, error,
+      }));
     },
   },
   {
@@ -632,12 +694,22 @@ export const FORMULA_FIELDS = [
     }),
   },
   {
+    // A manifesting class's manifester level, and the level its power points
+    // are read at.
     key: 'manifesterLevel', source: 'player', where: 'the Psionics tab',
-    collect: (model) => (model.data.psionics?.classes || []).flatMap((c, i) => (stringFormula(c.manifesterLevelOverride) ? [{
-      id: `psionic-${i}-manifester-level`, place: `manifesterLevel:${i}`,
-      name: `${String(c.name || 'Manifesting class').trim()} manifester level`,
-      formula: c.manifesterLevelOverride, value: c.manifesterLevelBase, error: c.manifesterLevelError,
-    }] : [])),
+    collect: (model) => (model.data.psionics?.classes || []).flatMap((c, i) => {
+      const name = String(c.name || 'Manifesting class').trim();
+      return [
+        ...(stringFormula(c.manifesterLevelOverride) ? [{
+          id: `psionic-${i}-manifester-level`, place: `manifesterLevel:${i}`, name: `${name} manifester level`,
+          formula: c.manifesterLevelOverride, value: c.manifesterLevelBase, error: c.manifesterLevelError,
+        }] : []),
+        ...(stringFormula(c.pointsLevelOverride) ? [{
+          id: `psionic-${i}-points-level`, place: `psionicPointsLevel:${i}`, name: `${name} power points level`,
+          formula: c.pointsLevelOverride, value: c.pointsLevel, error: c.pointsLevelError,
+        }] : []),
+      ];
+    }),
   },
   {
     // A buff's six dials and its extra bonuses, each a number or a rule.

@@ -6,23 +6,66 @@
  */
 
 import {
-  ESSENCE_SOURCES, KHESHIG_VEILS, essenceInvested, sphereEssenceCapacity, statMod, tempEssence, tempEssenceCost,
-  veilDC,
+  ESSENCE_SOURCES, KHESHIG_VEILS, baseEssenceCapacity, essenceInvested, maxEssenceConversion, statMod, tempEssence,
+  tempEssenceCost, veilDC, weavesVeils,
 } from '../../rules.js';
 import { sheetReader } from '../document.js';
 import { classPresence, tableSpelling } from '../progression.js';
 import { forwarded, scopeIfFormulas } from '../scope.js';
-import { sphereTalent, sphereTalentKnowledge } from '../spheres.js';
+import { sameSphere, sphereTalent, sphereTalentKnowledge } from '../spheres.js';
 import { closestName, evaluateAmount, normalizeName, slug, splitTags } from '../util.js';
 
 // The level and the two DCs are worked out now; what a player pins is kept
 // in the `…Override` beside each (see applyVeilweaving).
 export const AKASHIC_DERIVED = [
   'calc', 'veilweaving', 'baseDC', 'steadyVeilDC',
-  { path: 'classes', keys: ['totalCap', 'level', 'levelAuto', 'modAbility', 'modValue'] },
+  {
+    path: 'classes',
+    keys: ['totalCap', 'level', 'levelAuto', 'modAbility', 'modValue',
+      'essenceLevel', 'essenceTable', 'essenceAuto', 'essenceNum', 'essenceError'],
+  },
   { path: 'slots', list: 'veils', keys: ['dc'] },
   { path: 'kheshig', list: 'veils', keys: ['dc'] },
 ];
+
+/**
+ * Each veilweaving class's essence by class level, from the Essence column of
+ * the class tables the loaded packs carry (extension-runtime.js reads them).
+ * A class row's blank Essence cell takes its figure from here.
+ */
+let CLASS_ESSENCE = new Map();
+
+/** Register the essence tables: `[{ name, essence: [20 numbers or null] }]`. */
+export function setClassEssenceTables(list) {
+  CLASS_ESSENCE = new Map();
+  for (const t of Array.isArray(list) ? list : []) {
+    const key = normalizeName(t?.name);
+    if (!key || !Array.isArray(t.essence)) continue;
+    CLASS_ESSENCE.set(key, {
+      name: String(t.name).trim(),
+      essence: t.essence.slice(0, 20).map((v) => (v === null || v === undefined || v === '' ? null : Number(v) || 0)),
+    });
+  }
+}
+
+/** One class's essence table by name, however it is capitalized, or null. */
+export function classEssenceTable(name) {
+  return CLASS_ESSENCE.get(normalizeName(name)) || null;
+}
+
+/**
+ * The essence a table gives at a class level: that level's entry, or the last
+ * one before it where the table has none (a prestige class's ten rows, a
+ * "—"), and 0 below the first.
+ */
+export function essenceAtLevel(essence, level) {
+  const list = Array.isArray(essence) ? essence : [];
+  for (let l = Math.min(Math.floor(Number(level) || 0), list.length); l >= 1; l--) {
+    const v = list[l - 1];
+    if (v !== null && v !== undefined && v !== '') return Number(v) || 0;
+  }
+  return 0;
+}
 
 /**
  * The Veilweaving sphere's (tradition) talents, and the class list each opens.
@@ -350,10 +393,15 @@ function applyVeilweaving(model, a) {
 
   for (const c of a.classes || []) {
     const named = !!String(c?.name ?? '').trim();
-    const auto = !named ? 0 : sphere ? combined : levelsOf([tableClass(c.name)]);
+    const own = named ? levelsOf([tableClass(c.name)]) : 0;
+    const auto = !named ? 0 : sphere ? combined : own;
     if (c.levelOverride === undefined) c.levelOverride = pin(c.level, auto, named);
     c.levelAuto = auto;
     c.level = c.levelOverride == null ? auto : Number(c.levelOverride) || 0;
+    // The class's essence is a class feature, read at the class's own levels:
+    // the sphere's combined count is a veilweaving level, not a class level.
+    // A typed level pins this too.
+    c.essenceLevel = c.levelOverride == null ? own : c.level;
     const ability = c.mod || (sphere && named ? caster(c.name)?.mod1 : null) || null;
     c.modAbility = ability;
     c.modValue = ability ? statMod(d, ability, null) : 0;
@@ -390,17 +438,20 @@ export function recomputeAkashic(model) {
 
   applyVeilweaving(model, a);
   const base = Number(a.baseDC) || 0;
-  // The Veilweaving sphere gives a capacity by character level, and a class
-  // row reads it when its own Ess. is lower. A bonus sent to `essence.cap`
+  // Every veilweaver has a capacity of 1 + 1 per 6 character levels, and a
+  // class row reads it when its own Ess. is lower. With the Veilweaving
+  // sphere it is the character's capacity even with no class row. Two rows
+  // (or two gestalt sides) take the better one. A bonus sent to `essence.cap`
   // ({essence.cap += 1} in a Capacity Increase talent) adds to the best of
   // them, and the veils are checked against the raised figure.
-  const sphereCap = a.veilweaving?.sphere ? sphereEssenceCapacity(model.data.identity?.level) : 0;
+  const baseCap = baseEssenceCapacity(model.data.identity?.level);
   const capForwarded = forwarded(model, 'essence.cap');
   for (const c of a.classes || []) {
     const own = Number(c.essenceCap) || 0;
-    c.totalCap = (String(c?.name ?? '').trim() ? Math.max(own, sphereCap) : own) + (Number(c.bonusCap) || 0);
+    c.totalCap = (String(c?.name ?? '').trim() ? Math.max(own, baseCap) : own) + (Number(c.bonusCap) || 0);
   }
-  const cap = (a.classes || []).reduce((m, c) => Math.max(m, c.totalCap), sphereCap) + capForwarded;
+  const cap = (a.classes || []).reduce((m, c) => Math.max(m, c.totalCap), a.veilweaving?.sphere ? baseCap : 0)
+    + capForwarded;
 
   const over = [];
   for (const holder of [...(a.slots || []), ...(a.kheshig || [])]) {
@@ -412,7 +463,10 @@ export function recomputeAkashic(model) {
     }
   }
 
-  // The pool and its sources, each a number or a formula.
+  // Each class row's essence, then the pool and its other sources, each a
+  // number or a formula. The class rows come first, so a pool cell reading
+  // `class.<name>.essence` gets this recompute's figure.
+  const classEssence = classEssences(model, a);
   const radiantDawn = radiantDawnEssence(model);
   const typed = essenceCells(model, a.essence, radiantDawn.essence);
 
@@ -425,13 +479,15 @@ export function recomputeAkashic(model) {
   if (model.oldBoonCell && traditionBoon && typeof a.essence?.boon === 'number') a.essence.boon = 0;
   const boonAuto = essenceCellBlank(a.essence?.boon);
   if (boonAuto) typed.boon = { value: traditionBoon, error: null };
-  const sources = ESSENCE_SOURCES.reduce((t, [key]) => t + typed[key].value, 0);
+  // The class rows' essence adds in with the rest: the essence of two
+  // gestalt veilweaving classes adds.
+  const sources = classEssence + ESSENCE_SOURCES.reduce((t, [key]) => t + typed[key].value, 0);
   // A blank or 0 Pool is the sources added up, for a character who weaves
   // veils: a named veilweaving class or the Veilweaving sphere. (A tradition's
   // boons count essence for any sphere caster.) A typed pool is checked
   // against the sources. A bonus sent to `essence.pool` ({essence.pool += 1}
   // on a feat) adds to either.
-  const weaves = !!a.veilweaving?.sphere || (a.classes || []).some((c) => String(c?.name ?? '').trim());
+  const weaves = weavesVeils(model.data);
   const poolAuto = essenceCellBlank(a.essence?.pool);
   if (poolAuto) typed.pool = { value: weaves ? sources : 0, error: null };
   const typedPool = typed.pool.value;
@@ -445,9 +501,20 @@ export function recomputeAkashic(model) {
   // It rides on top of the daily pool rather than inside it -- the pool is
   // what the veilweaving classes grant -- and the points it costs come off
   // the caster's own total, which #recomputeTraining has already worked out.
+  //
+  // It is the sphere's alone, and capped by the Maximum Essence Conversion at
+  // the sphere's caster level. The Essence Boon counts toward that cap (on
+  // its own it may pass it). Asking for more, or for any without the sphere,
+  // is flagged rather than clamped: the number typed is kept.
   const temp = tempEssence(a);
   const spSpent = tempEssenceCost(a);
-  const spPool = Number(model.data.training?.magic?.totalSP) || 0;
+  const magic = model.data.training?.magic;
+  const spPool = Number(magic?.totalSP) || 0;
+  const sphere = !!a.veilweaving?.sphere;
+  const veilweavingCL = sphere
+    ? Number((magic?.sphereRows || []).find((r) => sameSphere(r.sphere, 'Veilweaving'))?.cl ?? magic?.globalCL) || 0
+    : 0;
+  const conversionMax = sphere ? Math.max(0, maxEssenceConversion(veilweavingCL) - Math.max(0, typed.boon.value)) : 0;
 
   // A (tradition) talent hands over a whole class's veil list, so the veil
   // catalogue narrows by it exactly as it does for someone with levels in
@@ -458,13 +525,14 @@ export function recomputeAkashic(model) {
     base,
     traditions,
     totalCap: cap,
-    sphereCap,
+    baseCap,
     capForwarded,
     pool,
     poolAuto,
     weaves,
     poolForwarded,
     sources,
+    classEssence,
     traditionBoon,
     boonAuto,
     // What each pool cell came to ({ value, error }), and what the Radiant
@@ -478,6 +546,10 @@ export function recomputeAkashic(model) {
     spSpent,
     spPool,
     spShort: Math.max(0, spSpent - spPool),
+    veilweavingCL,
+    conversionMax,
+    tempWithoutSphere: !sphere && temp > 0,
+    tempOver: sphere ? Math.max(0, temp - conversionMax) : 0,
     total: pool + temp,
     used,
     free: pool + temp - used,
@@ -531,6 +603,42 @@ function essenceCells(model, essence = {}, radiantDawn = 0) {
     key === 'radiantDawn' && essenceCellBlank(essence?.[key])
       ? { value: radiantDawn, error: null }
       : evaluateAmount(essence?.[key], own)]));
+}
+
+/**
+ * Each class row's essence, added up. A blank cell is the Essence column of
+ * the class's table at the row's essence level (applyVeilweaving), from a
+ * loaded pack or, on a published sheet, the copy it carries (`cited`); 0 when
+ * neither has one. A number or a formula typed in the cell stands instead, 0
+ * included. In the cell's formula `class.<name>.essence` reads 0, and the pool
+ * totals too, for the reason essenceCells gives.
+ */
+function classEssences(model, a) {
+  const rows = a.classes || [];
+  const scope = scopeIfFormulas(model, rows.map((c) => c?.essence));
+  const own = scope && {
+    ...scope,
+    essence: { ...scope.essence, pool: 0, total: 0, free: 0 },
+    class: Object.fromEntries(Object.entries(scope.class || {}).map(([k, v]) => [k, { ...v, essence: 0 }])),
+  };
+  let total = 0;
+  for (const c of rows) {
+    const named = !!String(c?.name ?? '').trim();
+    const table = named ? classEssenceTable(c.name)?.essence : null;
+    const cited = named && !table && Array.isArray(c.cited?.essence) ? c.cited.essence : null;
+    c.essenceTable = !!(table || cited);
+    c.essenceAuto = c.essenceTable ? essenceAtLevel(table || cited, c.essenceLevel) : 0;
+    if (c.essence === null || c.essence === undefined || (typeof c.essence === 'string' && c.essence.trim() === '')) {
+      c.essenceNum = c.essenceAuto;
+      c.essenceError = null;
+    } else {
+      const worked = evaluateAmount(c.essence, own);
+      c.essenceNum = worked.value;
+      c.essenceError = worked.error;
+    }
+    total += c.essenceNum;
+  }
+  return total;
 }
 
 /**

@@ -36,6 +36,7 @@
  */
 import { COMPANION_KINDS } from '../companions.js';
 import { manipulationFoldKey } from '../model/subsystems/cardcasting.js';
+import { EXTRA_TRADITIONS, traditionFold } from '../model/traditions.js';
 
 /** A training side's tab: the sphere systems are named for what they train. */
 const SIDE_TABS = { combat: 'martial', magic: 'magic', guile: 'guile' };
@@ -347,6 +348,11 @@ function placeOf(model, ref) {
         ? trainingPlace(model, a, `training.magic.tradition.${head === 'drawback' ? 'drawbacks' : 'boughtOff'}`,
           b, 'self', (s) => `${s}-tradition`)
         : (SIDE_TABS[a] ? { tab: SIDE_TABS[a] } : null);
+    // An extra casting tradition's drawback or boon: `tradDrawback:<extra>:<i>`.
+    case 'tradDrawback':
+    case 'tradBoon':
+      return trainingPlace(model, 'magic', `${EXTRA_TRADITIONS}.${a}.${head === 'tradDrawback' ? 'drawbacks' : 'boughtOff'}`,
+        b, 'self', () => traditionFold(Number(a)));
     // A veil, numbered across the chakra slots and then the kheshig's. A slot
     // folds under its name; a veil the catalogue knows shows its words until
     // Edit is pressed.
@@ -398,6 +404,11 @@ function placeOf(model, ref) {
     case 'skillRanks': return skillPlace(a, 'rankSources.bought');
     case 'skillMisc': return skillPlace(a, 'offset');
     case 'skillBudget': return { tab: 'skills', sel: [set('skillBudget.bonusPerLevel')] };
+    case 'essenceDrawbacks':
+      return a === undefined
+        ? { tab: 'magic', sel: [set('training.magic.tradition.essenceDrawbacks')], ...folded(['magic-tradition']) }
+        : { tab: 'magic', sel: [set(`${EXTRA_TRADITIONS}.${a}.essenceDrawbacks`)], ...folded([traditionFold(Number(a))]) };
+    case 'magicBonus': return { tab: 'magic', sel: [set(`training.magic.${a}`)], ...folded(['magic-globals']) };
     case 'weaponMisc': return weaponPlace(model, a, 'miscDamage');
     // The Other columns, the hit-point parts and the language slots are all on
     // the Overview's full page, beside the totals they belong to, in the
@@ -424,12 +435,18 @@ function placeOf(model, ref) {
     }
     // A save's or the AC's typed-bonus cell on the Stats tab: `statCell:<path>`.
     case 'statCell': return { tab: 'stats', sel: [set(ref.slice('statCell:'.length))] };
+    // A cell of a column the player added to an ability table:
+    // `abilityCell:<table>:<column>:<ability>`.
+    case 'abilityCell': return { tab: 'stats', sel: [item(`abilityColumns.${a}`, b, c), attr('data-ab', c)] };
     case 'vancianConcentration': return { tab: 'vancian', sel: [set(`vancian.classes.${a}.concentration`)] };
     case 'vancianCasterLevel': return { tab: 'vancian', sel: [set(`vancian.classes.${a}.casterLevelOverride`)] };
     case 'manifesterLevel': return { tab: 'psionics', sel: [set(`psionics.classes.${a}.manifesterLevelOverride`)] };
+    case 'psionicPointsLevel': return { tab: 'psionics', sel: [set(`psionics.classes.${a}.pointsLevelOverride`)] };
+    case 'essenceClass': return { tab: 'akashic', sel: [item('akashic.classes', a, 'essence')] };
     case 'deckManipulations': return deckPlace(set('cardcasting.manipulationsAvailable'), ['deck-manipulations']);
     case 'essence': return { tab: 'akashic', sel: [set(`akashic.essence.${a}`)] };
     case 'maneuverCount': return { tab: 'maneuvers', sel: [a === 'other' ? set(`maneuvers.${b}`) : item('maneuvers.sources', a, b)] };
+    case 'initiator': return { tab: 'maneuvers', sel: [set(`maneuvers.${a}`)] };
     // A companion's number-or-formula box or a movement row's bonus:
     // `companionCell:<kind>:<index>:<path>`, the index as the audit found it,
     // and a box on a list row as `<list>.<row>.<field>`: a movement row's

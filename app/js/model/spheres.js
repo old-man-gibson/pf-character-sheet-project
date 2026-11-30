@@ -10,14 +10,15 @@
 import {
   CASTING_TYPES, COMBAT_SPHERES, EXPERTISE_CUSTOM, EXPERTISE_TIERS, GUILE_SPHERES, MAGIC_SPHERES,
   RANKS_PER_TALENT, SPHERE_SKILL_RANKS, TALENTS_TO_TYPE, TALENT_RATES, TRACK_SPHERE_SIDES,
-  PRACTITIONER_TYPES, TYPE_RATES, TYPE_TO_TALENTS, boonStep, drawbackWeight, isBasePick, normalizeTalentTracks,
-  expertiseTalents, isGuileSphere, ladderGrants, parseLadderRule, spBoonPoints, sphereSide, sphereSkillLabel, sphereSkillRequirement, sphereSkillSpheres,
-  statMod, tempEssenceCost, trackCount, DEFAULT_TALENT_TRACKS,
+  MAGIC_BONUS_BOXES, PRACTITIONER_TYPES, TRADITION_ROWS, TYPE_RATES, TYPE_TO_TALENTS, drawbackWeight, isBasePick, normalizeTalentTracks,
+  expertiseTalents, isGuileSphere, ladderGrants, parseLadderRule, sphereSide, sphereSkillLabel, sphereSkillRequirement, sphereSkillSpheres,
+  casterLevelTotal, spellPools, statMod, tempEssenceCost, trackCount, traditionLevels, traditionSpend, weavesVeils, DEFAULT_TALENT_TRACKS,
 } from '../rules.js';
 import { isBackgroundSkill } from '../rules.js';
 import { campaignRules, freeBackgroundSkills } from './campaign.js';
+import { castingTraditions } from './traditions.js';
 import { emit } from './events.js';
-import { classGainsAt, ownLevelCount } from './progression.js';
+import { classGainsAt, classPresentAt, ownLevelCount, plannerTrack, tableSpelling } from './progression.js';
 import { forwarded, lazyScope } from './scope.js';
 import { recomputeUnarmed } from './stats/attacks.js';
 import { altTrainingFor, altTrainingTalents, grantCount } from './subsystems/alt-training.js';
@@ -26,7 +27,7 @@ import { techniqueTalents } from './subsystems/techniques.js';
 import { veilGrantedSpheres, veilsNamedIn } from './subsystems/akashic.js';
 import { markUndo, rowLabel } from './undo.js';
 import {
-  classForwardKey, evaluateAmount, isPinned, normalizeName, splitTags, packRows, packWords, slug, sphereForwardKey,
+  classForwardKey, evaluateAmount, isFormulaText, isPinned, normalizeName, splitTags, packRows, packWords, slug, sphereForwardKey,
 } from './util.js';
 import { isAhead, rowLevel } from './feats.js';
 
@@ -1825,18 +1826,67 @@ export function recomputeTraining(model) {
     // A class still to come on the Planner is not a casting class yet: it
     // lends no casting modifier, no spell points, and does not count toward
     // the tradition's spell points per casting class. With none taken (casting
-    // from Advanced Magic Training alone) the modifier falls back to the
-    // classes named, since that is the only casting ability written down.
+    // from Advanced Magic Training alone) the modifier is the ability picked
+    // for it, else the classes named, the only casting ability written down.
     // A class with no casting type picked -- a blended half not yet set --
     // has no casting progression, so it is not a casting class either.
     const casts = (x) => (TYPE_RATES[x.effectiveType] ?? 0) > 0;
     const acquired = casters.filter((x) => (x.classLevelsCurrent ?? 0) > 0 && casts(x));
-    const bestMod = Math.max(0, ...(acquired.length ? acquired : casters).map((x) => mod(x.mod1)));
+    // Two blocks may name one class -- a workbook's level 21-40 page names a
+    // class again -- and they are still that one class: its levels and its
+    // spell points count once. The lead block is the first that is not from
+    // that page.
+    const classKey = (name) => String(name ?? '').trim().toLowerCase();
+    const leadBlock = (x) => x === (casters.find((y) => classKey(y.name) === classKey(x.name) && !y.extended)
+      || casters.find((y) => classKey(y.name) === classKey(x.name)));
+    // Casting from Advanced Magic Training with no casting class: no class
+    // names the casting ability, so the player picks it (`amtAbility`).
+    const amt = !!(m.amt || m.mythicAmt);
+    m.amtAlone = amt && !acquired.length;
+    const bestMod = m.amtAlone && m.amtAbility
+      ? Math.max(0, mod(m.amtAbility))
+      : Math.max(0, ...(acquired.length ? acquired : casters).map((x) => mod(x.mod1)));
 
-    // Advanced Magic Training grants casting to non-casting classes:
-    // Low-Caster progression, or Mid-Caster with the mythic version.
-    const amtFloor = m.mythicAmt ? Math.floor(level * 0.75)
-      : m.amt ? Math.floor(level * 0.5) : 0;
+    // The classes at each character level, read once for caster level, MSB,
+    // the spell pools and the tradition: the casting classes there (one block
+    // each), the other classes on the Classes table there (classPresentAt,
+    // which reads an empty Planner as hit dice and BAB do), and the side each
+    // is on. Advanced Magic Training treats those others as Low-Casters for
+    // caster level, MSB and MSD, and Mythic AMT as Mid-Casters for caster
+    // level. A name not on the Classes table is no class (a workbook's "Class
+    // 4" on a track not taken up), but every level has one, so a level with
+    // none is one class.
+    //
+    // A side is a gestalt track (plannerTrack), and holds one class a level;
+    // a class no Planner row names is a side of its own. Without gestalt
+    // every class is on one side, one class a level.
+    const gestalt = campaignRules(c).gestalt;
+    const amtRate = m.mythicAmt ? TYPE_RATES.Mid : TYPE_RATES.Low;
+    const leads = acquired.filter(leadBlock);
+    const sideOf = (name) => {
+      if (!gestalt) return 0;
+      const track = plannerTrack(model, name);
+      return track >= 0 ? track : `own:${classKey(name)}`;
+    };
+    const castingRows = new Set(leads.map((x) => tableSpelling(model, x.name)).filter(Boolean));
+    const otherRows = [...new Set((c.classes || []).map((x) => x?.name).filter((x) => x && !castingRows.has(x)))];
+    const atLevel = [];
+    for (let l = 1; l <= level; l++) {
+      const casting = leads.filter((x) => classGainsAt(model, x.name, l, x.classLevelsOverride ?? null) > 0);
+      const sides = new Map(casting.map((x) => [sideOf(x.name), 'casting']));
+      const others = [];
+      for (const name of otherRows) {
+        const side = sideOf(name);
+        if (sides.has(side) || !classPresentAt(model, name, l)) continue;
+        sides.set(side, 'other');
+        others.push(classKey(name));
+      }
+      if (!sides.size) {
+        sides.set(0, 'other');
+        others.push('');
+      }
+      atLevel.push({ casting, others, sides });
+    }
     // A class counting as levels higher counts here: caster level and magic
     // skill bonus are read off the class level, so a rule that raises one
     // raises the other. Deliberately not the talent budget or the spell
@@ -1850,12 +1900,15 @@ export function recomputeTraining(model) {
     // Only a class the character has at the current level: a bonus to a class
     // still to come on the Planner waits (`levelWaiting`) until its first
     // level arrives, as `classLevelCount` does for every other system.
-    const effectiveLevels = (x) => {
+    const extraLevels = (x) => {
       const own = x.classLevelsCurrent ?? 0;
       const bonus = forwarded(model, classForwardKey(x.name));
       x.levelWaiting = own ? 0 : bonus;
-      return own + (own ? bonus : 0);
+      return own ? bonus : 0;
     };
+    const extra = casters.map((x) => ({ x, levels: extraLevels(x) }))
+      .filter(({ x, levels }) => levels && leads.includes(x))
+      .map(({ x, levels }) => ({ key: classKey(x.name), rate: TYPE_RATES[x.effectiveType], levels }));
     //
     // A bonus forwarded to `spheres.cl` (and .dc, .msb, .msd) lands beside the
     // typed one in the same line, kept apart so the box goes on saying what was
@@ -1872,118 +1925,188 @@ export function recomputeTraining(model) {
     // Training. Before that, a bonus to caster level -- typed or forwarded --
     // has nothing to raise, so it waits (`clWaiting`) rather than handing a
     // caster level to a character who cannot cast.
-    const baseCL = Math.max(0, amtFloor, ...casters.map(
-      (x) => Math.floor(effectiveLevels(x) * (TYPE_RATES[x.effectiveType] ?? 0)),
-    ));
-    m.castingUnlocked = amtFloor > 0 || acquired.length > 0;
-    const clPlus = (Number(m.clBonus) || 0) + m.clForwarded;
+    //
+    // Caster levels add up across classes, as base attack bonus does
+    // (casterLevelTotal). MSB is the levels in spherecasting classes, each
+    // character level counted once however many gestalt sides have one.
+    const baseCL = casterLevelTotal(atLevel.map((a) => [
+      ...a.casting.map((x) => ({ key: classKey(x.name), rate: TYPE_RATES[x.effectiveType] })),
+      ...(amt ? a.others.map((key) => ({ key: `other:${key}`, rate: amtRate })) : []),
+    ]), { gestalt, extra });
+    const msbLevels = atLevel.filter((a) => a.casting.length || (amt && a.others.length)).length
+      + extra.reduce((t, x) => t + x.levels, 0);
+    m.castingUnlocked = amt || acquired.length > 0;
+    // The typed bonuses take a number or a formula (`floor(level / 4)`). A
+    // formula's answer and any error sit beside it for the box and the
+    // Formulas tab; a number leaves nothing beside it.
+    const magicScope = lazyScope(model);
+    const bonus = Object.fromEntries(MAGIC_BONUS_BOXES.map(([key]) => {
+      if (!isFormulaText(m[key])) {
+        delete m[`${key}Num`];
+        delete m[`${key}Error`];
+        return [key, Number(m[key]) || 0];
+      }
+      const box = evaluateAmount(m[key], magicScope);
+      m[`${key}Num`] = box.value;
+      m[`${key}Error`] = box.error;
+      return [key, box.value];
+    }));
+    const clPlus = bonus.clBonus + m.clForwarded;
     m.clWaiting = m.castingUnlocked ? 0 : clPlus;
     m.globalCL = baseCL + (m.castingUnlocked ? clPlus : 0);
-    m.globalDC = 10 + Math.floor(m.globalCL / 2) + bestMod + (Number(m.dcBonus) || 0)
-      + m.dcForwarded;
-    m.msb = Math.max(0, ...casters.map(effectiveLevels))
-      + (Number(m.msbBonus) || 0) + m.msbForwarded;
-    m.msd = m.msb + 11 + (Number(m.msdBonus) || 0) + m.msdForwarded;
-    m.concentration = m.globalCL + bestMod;
+    m.globalDC = 10 + Math.floor(m.globalCL / 2) + bestMod + bonus.dcBonus + m.dcForwarded;
+    m.msb = msbLevels + bonus.msbBonus + m.msbForwarded;
+    m.msd = m.msb + 11 + bonus.msdBonus + m.msdForwarded;
+    // A spherecaster's concentration check adds MSB, not caster level, to the
+    // casting modifier.
+    m.concentration = m.msb + bestMod;
 
-    // Tradition drawbacks -> spell points and boons.
-    // "x2" entries count double; each drawback feat buys off two drawbacks.
+    // Tradition drawbacks -> boons, spell points and essence.
+    //
+    // "x2" entries count double, and each boon in the list (a drawback feat
+    // taken as a boon included) costs two drawbacks. Of the drawbacks left,
+    // the ones spent on Expanded Essence Pool give essence by their row of
+    // the tradition table and the rest give spell points by theirs. Each
+    // reads its own row at levels in casting classes, so neither is a share
+    // of the other. The spell points are given once per spell pool, which is
+    // twice for a gestalt character casting on both sides, not once per
+    // casting class. Past the fifth row a drawback gives nothing.
+    //
+    // Blank on Expanded Essence Pool is 0: the boon is not taken until the
+    // player types how many drawbacks go on it, and the drawbacks left give
+    // spell points. A number or a formula stands; it is clamped on the way
+    // in, so a count that dips while a boon is added keeps what was written.
+    const isBlank = (v) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
+    const weight = (tr) => (tr.drawbacks || []).reduce((n, d) => n + drawbackWeight(d), 0);
     const tr = m.tradition || {};
-    const drawbacks = (tr.drawbacks || []).reduce((n, d) => n + drawbackWeight(d), 0);
-    const boughtOff = (tr.boughtOff || []).length;
-    const effective = Math.max(0, drawbacks - 2 * boughtOff);
-    m.drawbackCount = drawbacks;
-    m.boughtOffCount = boughtOff;
-    m.effectiveDrawbacks = effective;
-    // Every drawback past what the feats bought off is a boon. The sheet
-    // separated the first five as a "spell-point tier" and the rest as
-    // "boons", but a boon is a boon: they are one count and one ladder.
-    m.spTier = Math.min(5, effective);
-    m.boons = effective;
-
-    // A tradition grants two pools, and each is spent one way or the other.
-    //
-    // The spell-point tier grants the ladder read at the tier itself, which
-    // is where every one of these sheets put its Essence Boon: Angou's 20 at
-    // 20th, Narockro's 11 at 11th, Saburo's 9 at 9th, all exactly the ladder
-    // at tier 5, and Bryva -- the one at tier 0 -- has no Essence Boon at
-    // all. So essence is what this pool defaults to. It is one pool and is
-    // not multiplied.
-    //
-    // Boons past the tier grant spell points instead, per casting class, the
-    // way the sheet totals them: Angou's 1 boon is 4 × 3 classes = the 12 his
-    // workbook cached. Taken a step at a time -- boon n is worth what it adds
-    // on top of the n-1 below it -- so the steps add back up to the ladder
-    // however they are split.
-    const castingClassCount = new Set(acquired.map((x) => x.name)).size;
-
-    /**
-     * A pool, split step by step between the two things it can become.
-     *
-     * The ladder is quoted for a whole number of steps, so one step is worth
-     * what it adds to the step below it -- which keeps any split summing back
-     * to the ladder exactly. Steps are spent from the bottom up: the first
-     * `spSteps` of them are the spell points, the rest are essence.
-     */
-    const poolSplit = (key, label, steps, spSteps) => {
-      const each = Array.from({ length: steps }, (_, i) => boonStep(i + 1, level));
-      const k = Math.max(0, Math.min(steps, Math.floor(Number(spSteps) || 0)));
-      const sum = (xs) => xs.reduce((n, x) => n + x, 0);
-      return {
-        key,
-        label,
-        steps,
-        spSteps: k,
-        essenceSteps: steps - k,
-        points: sum(each),
-        sp: sum(each.slice(0, k)) * castingClassCount,
-        essence: sum(each.slice(k)),
-      };
-    };
-
-    // Carried over from the two-pool shape and its either/or choice.
-    for (const [old, kept] of [['tierUse', 'tierSP'], ['boonUses', 'boonSP']]) {
-      if (tr[old] === undefined) continue;
-      if (tr[kept] === undefined) {
-        tr[kept] = old === 'tierUse'
-          ? (tr[old] === 'sp' ? m.spTier : 0)
-          : tr[old].filter((u) => u !== 'essence').length;
+    // A sheet saved before keeps the split it showed, written into the box
+    // once, against the count at the time: up to five for a character who
+    // weaves veils, or what was left after a split saved as "so many
+    // drawbacks as spell points" before the box existed.
+    if (model.oldEssenceSplit) {
+      model.oldEssenceSplit = false;
+      const left = Math.max(0, weight(tr) - 2 * (tr.boughtOff || []).length);
+      const legacySP = tr.boonSP ?? tr.tierSP ?? null;
+      if (!isBlank(legacySP)) {
+        tr.essenceDrawbacks ??= Math.max(0, Math.min(TRADITION_ROWS, left - (Math.floor(Number(legacySP)) || 0)));
+      } else if (isBlank(tr.essenceDrawbacks) && weavesVeils(c) && left > 0) {
+        tr.essenceDrawbacks = Math.min(TRADITION_ROWS, left);
       }
-      delete tr[old];
     }
-    if (tr.tierSP !== undefined) {
-      if (tr.boonSP === undefined) tr.boonSP = tr.tierSP;
-      delete tr.tierSP;
-    }
+    for (const old of ['boonSP', 'tierSP', 'boonUses', 'tierUse']) delete tr[old];
 
-    // What the player asked for is kept as they wrote it and clamped only on
-    // the way in: buying off a drawback drops the count for a moment, and a
-    // split written back then would be a nought outliving its reason.
+    // Each tradition reads its own casting classes. An extra one (the
+    // campaign rule `traditionPerClass`) reads the class it names, once the
+    // character has a level of it; two naming one class, the first. The
+    // first tradition reads every casting class no extra has, and Advanced
+    // Magic Training's levels.
     //
-    // The default is the split the sheets were written with -- the boons past
-    // the fifth as spell points, everything up to it as essence, which is
-    // where each of these characters' Essence Boon came from.
-    const want = tr.boonSP ?? Math.max(0, m.boons - 5);
-    const boonSP = Math.max(0, Math.min(m.boons, Math.floor(Number(want) || 0)));
-
-    m.traditionPools = m.boons ? [poolSplit('boons', `Boons ${m.boons}`, m.boons, boonSP)] : [];
-    m.boonPoints = spBoonPoints(m.boons, level);
-    m.traditionSP = m.traditionPools.reduce((n, p) => n + p.sp, 0);
-    m.traditionEssence = m.traditionPools.reduce((n, p) => n + p.essence, 0);
-    m.castingClassCount = castingClassCount;
-
-    // A class's spell points are its levels so far plus its casting modifier:
-    // the levels the character has now, not the ones planned (Wizard 1-5,
-    // Fighter 6-10, Wizard 11-20 is 5 wizard levels at 10th), and nothing at
-    // all for a class not taken yet. The same ability in both slots counts
-    // once, as `statMod` reads a slot everywhere else.
-    m.classSP = casters.map((x) => {
-      const own = casts(x) ? x.classLevelsCurrent ?? 0 : 0;
-      return { name: x.name, sp: own ? own + statMod(c, x.mod1, x.mod2) : 0 };
+    // Levels in casting classes are the character levels at which one of
+    // those classes is present, each counted once however many gestalt sides
+    // have one -- as the veilweaving level is counted. Spell points and
+    // essence are counted per spell pool, though: each gestalt side with a
+    // casting class is a pool, and the gestalt rules give each the
+    // tradition's spell points at its own levels (spellPools); the campaign
+    // rules essence the same way. Sides that take turns casting are still
+    // two pools.
+    //
+    // Advanced Magic Training treats the other classes as casting classes
+    // for the first tradition: a side with no casting class at a level counts
+    // its other class there (atLevel), so a gestalt Fighter // Barbarian with
+    // it has two spell pools.
+    const traditions = castingTraditions(c);
+    const sameClass = (a, b) => classKey(a) === classKey(b);
+    const ownerOf = (x) => traditions.find((t) => t.extra >= 0 && sameClass(t.tr.className, x.name)) || traditions[0];
+    m.traditionResults = traditions.map((t) => {
+      const own = acquired.filter((x) => ownerOf(x) === t);
+      const withAmt = t.extra < 0 && amt;
+      const perLevel = atLevel.map((a) => {
+        const here = new Map();
+        for (const x of a.casting) if (ownerOf(x) === t) here.set(sideOf(x.name), 'casting');
+        if (withAmt) for (const [side, kind] of a.sides) if (kind === 'other') here.set(side, 'other');
+        return here;
+      });
+      const castingLevels = perLevel.filter((here) => [...here.values()].includes('casting')).length;
+      const pools = spellPools(perLevel).map((p) => traditionLevels({
+        castingLevels: p.casting, otherLevels: p.other, mythic: withAmt && !!m.mythicAmt,
+      }));
+      const reads = { sp: pools.map((p) => p.sp), essence: pools.map((p) => p.essence) };
+      const drawbacks = weight(t.tr);
+      const boughtOff = (t.tr.boughtOff || []).length;
+      const box = isBlank(t.tr.essenceDrawbacks) ? null : evaluateAmount(t.tr.essenceDrawbacks, magicScope);
+      const spend = traditionSpend({
+        drawbacks,
+        boons: boughtOff,
+        essenceDrawbacks: box ? box.value : 0,
+        spLevels: reads.sp,
+        essenceLevels: reads.essence,
+      });
+      // No tradition until the character casts, and none for a tradition
+      // with no casting class of its own (nor Advanced Magic Training).
+      const live = m.castingUnlocked && (own.length > 0 || withAmt);
+      // Why an extra tradition gives nothing: no class picked, a class
+      // another tradition has, or one with no casting level yet.
+      const named = String(t.tr.className ?? '').trim();
+      const waiting = live || t.extra < 0 ? ''
+        : !named ? 'pick'
+          : acquired.some((x) => sameClass(x.name, named)) ? 'taken' : 'none';
+      return {
+        extra: t.extra,
+        covers: own.filter(leadBlock).map((x) => x.name),
+        waiting,
+        drawbackCount: drawbacks,
+        boughtOffCount: boughtOff,
+        effectiveDrawbacks: Math.max(0, drawbacks - 2 * boughtOff),
+        castingLevels,
+        traditionLevels: reads,
+        essenceDrawbacksNum: box ? box.value : null,
+        essenceDrawbacksError: box?.error || null,
+        essenceDrawbacks: spend.essenceDrawbacks,
+        spDrawbacks: spend.spDrawbacks,
+        unusedDrawbacks: spend.unused,
+        traditionSP: live ? spend.sp : 0,
+        traditionEssence: live ? spend.essence : 0,
+      };
     });
+    // The first tradition's figures sit on the side, where they always have;
+    // the spell points and essence are every tradition's, added together.
+    // Essence goes into the one pool on the Akashic tab.
+    const first = m.traditionResults[0];
+    for (const key of ['drawbackCount', 'boughtOffCount', 'effectiveDrawbacks', 'castingLevels', 'traditionLevels',
+      'essenceDrawbacksNum', 'essenceDrawbacksError', 'essenceDrawbacks', 'spDrawbacks', 'unusedDrawbacks']) m[key] = first[key];
+    m.traditionSP = m.traditionResults.reduce((n, x) => n + x.traditionSP, 0);
+    m.traditionEssence = m.traditionResults.reduce((n, x) => n + x.traditionEssence, 0);
+    for (const old of ['spTier', 'boons', 'traditionPools', 'boonPoints', 'castingClassCount', 'essenceDrawbacksAuto']) delete m[old];
+
+    // A class's spell points are its levels so far: the levels the character
+    // has now, not the ones planned (Wizard 1-5, Fighter 6-10, Wizard 11-20 is
+    // 5 wizard levels at 10th), and nothing at all for a class not taken yet.
+    // A class with two blocks is counted once, off its lead block.
+    //
+    // The casting modifier is added once per spell pool, not once per class:
+    // a multiclass caster adds the levels of every casting class to one pool,
+    // and a gestalt caster works out each side's pool with its own modifier
+    // (sideOf, as the tradition counts them). It is the best casting class's
+    // modifier, as the DC's is; the same ability in both slots counts once,
+    // as `statMod` reads a slot everywhere else. Each pool is at least 1, as
+    // every casting class says, so a low modifier takes a pool no lower.
+    m.classSP = casters.filter(leadBlock).map((x) => ({ name: x.name, sp: casts(x) ? x.classLevelsCurrent ?? 0 : 0 }));
+    if (leads.length) {
+      const cam = Math.max(...leads.map((x) => statMod(c, x.mod1, x.mod2)));
+      const poolLevels = new Map();
+      for (const x of leads) poolLevels.set(sideOf(x.name), (poolLevels.get(sideOf(x.name)) || 0) + (x.classLevelsCurrent ?? 0));
+      const pools = poolLevels.size;
+      const sp = [...poolLevels.values()].reduce((n, levels) => n + Math.max(1, levels + cam) - levels, 0);
+      m.classSP.push({ name: pools > 1 ? `Casting modifier × ${pools}` : 'Casting modifier', sp });
+    }
+    // Advanced Magic Training with no level in a casting class: the pool is
+    // the casting modifier, at least 1, added once however many gestalt sides
+    // it counts for the tradition. With a casting class, AMT adds no casting
+    // modifier of its own.
+    if (amt && !acquired.length) m.classSP.push({ name: 'Advanced Magic Training', sp: Math.max(1, bestMod) });
     // A bonus sent to `spheres.sp` lands beside Bonus SP.
     m.totalSP = m.classSP.reduce((s, x) => s + x.sp, 0)
-      + (Number(m.bonusSP) || 0) + forwarded(model, 'spheres.sp') + m.traditionSP;
+      + bonus.bonusSP + forwarded(model, 'spheres.sp') + m.traditionSP;
 
     // Points condensed into temporary essence on the Akashic tab are spent
     // for the day: they are held against the pool here so what is left reads
@@ -2170,14 +2293,13 @@ export function setSphereBonus(model, sideKey, sphere, field, value) {
 
 /**
  * Per-sphere attack/DC rows, one for every sphere on the table -- see
- * sphereTableNames. Runs after skills because two spheres (Alchemy,
- * Beastmastery) key off skill ranks instead of BAB.
+ * sphereTableNames. Runs after skills because some talents in two spheres
+ * (Alchemy, Beastmastery) work out their DC from skill ranks instead of BAB.
  */
 export function recomputeSphereRows(model) {
   const t = model.data.training;
   if (!t) return;
   const c = model.data;
-  const level = Number(c.identity.level) || 0;
   const bab = Number(c.attack.bab) || 0;
   // The stored row for a sphere, or the blank one the table shows for it.
   const rowsOf = (sideKey, blank) => {
@@ -2203,18 +2325,31 @@ export function recomputeSphereRows(model) {
   if (t.combat) {
     const dcBase = t.combat.practitionerDC;
     const bestMod = dcBase - 10 - Math.floor(bab / 2);
-    t.combat.sphereRows = rowsOf('combat', { rankBonus: 0, dcBonus: 0 }).map((row) => {
-      let attackBase = bab;
-      let dc = dcBase;
-      if (row.sphere === 'Alchemy') {
-        const r = ranksOf('Craft', /alchem/i);
-        attackBase = r;
-        dc = 10 + Math.floor(r / 2) + bestMod;
-      } else if (row.sphere === 'Beastmastery') {
-        const r = Math.max(ranksOf('Handle Animal'), ranksOf('Ride'));
-        attackBase = r;
-        dc = 10 + Math.floor(ranksOf('Handle Animal') / 2) + bestMod;
+    // Every combat sphere's BAB and DC is the character's. Two spheres put
+    // skill ranks in place of BAB for some DCs only: Alchemy's formulae and
+    // poison use Craft (alchemy) ranks, and Beastmastery's (handle animal)
+    // and (ride) talents use those ranks. Their other talents use the
+    // sphere's DC like any other. Every Beastmastery practitioner has one of
+    // its two packages; where the sheet can see which (the sphere skill rows
+    // have worked that out), only that one's DC shows, and both show where it
+    // cannot.
+    const packageState = (skill) => (model.trainingSkillRanks || [])
+      .find((r) => r.skill === skill)?.state || 'unknown';
+    const skillDCsOf = (sphere) => {
+      if (sphere === 'Alchemy') {
+        return [{ label: 'Formulae and poison', skill: 'Craft (alchemy)', ranks: ranksOf('Craft', /alchem/i) }];
       }
+      if (sphere === 'Beastmastery') {
+        const both = [
+          { label: '(handle animal) talents', skill: 'Handle Animal', ranks: ranksOf('Handle Animal') },
+          { label: '(ride) talents', skill: 'Ride', ranks: ranksOf('Ride') },
+        ];
+        const taken = both.filter((d) => packageState(d.skill) !== 'unmet');
+        return taken.length ? taken : both;
+      }
+      return [];
+    };
+    t.combat.sphereRows = rowsOf('combat', { rankBonus: 0, dcBonus: 0 }).map((row) => {
       const rank = amount(row.rankBonus);
       const dcPlus = amount(row.dcBonus);
       // A bonus forwarded here from elsewhere on the sheet is kept beside
@@ -2223,6 +2358,11 @@ export function recomputeSphereRows(model) {
       const key = sphereForwardKey(row.sphere);
       const babForwarded = key ? forwarded(model, `${key}.bab`) : 0;
       const dcForwarded = key ? forwarded(model, `${key}.dc`) : 0;
+      // A sphere's DC+ and forwarded DC raise every DC it has.
+      const dcAdded = dcPlus.value + dcForwarded;
+      const skillDCs = skillDCsOf(row.sphere).map((d) => ({
+        ...d, dc: 10 + Math.floor(d.ranks / 2) + bestMod + dcAdded,
+      }));
       return {
         ...row,
         talents: talentsIn(t.combat.tally, row.sphere),
@@ -2232,8 +2372,11 @@ export function recomputeSphereRows(model) {
         dcBonusError: dcPlus.error,
         babForwarded,
         dcForwarded,
-        attack: Math.min(Math.floor(attackBase + rank.value + babForwarded), level),
-        dc: dc + dcPlus.value + dcForwarded,
+        // No ceiling: a BAB+ or a forwarded bonus adds even where the base
+        // already equals the character's level.
+        attack: Math.floor(bab + rank.value + babForwarded),
+        dc: dcBase + dcAdded,
+        ...(skillDCs.length ? { skillDCs } : {}),
       };
     });
   }
