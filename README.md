@@ -307,3 +307,6 @@ Inc. and Paizo products, visit [paizo.com](https://paizo.com).
 
 Pathfinder is a registered trademark of Paizo Inc. Other product names are trademarks of their
 owners. This project is not affiliated with any game publisher.
+
+Open Game Content is used under the Open Game License 1.0a. The full text is in
+[app/ogl.html](app/ogl.html).

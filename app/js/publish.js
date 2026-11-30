@@ -69,6 +69,13 @@ const carry = (report, kind) => {
 };
 
 /**
+ * Every veil the character has shaped: the chakra slots and the Kheshig's
+ * bound veils alike. The Kheshig's used to leave without their text.
+ */
+const shapedVeils = (doc) => [...(doc?.akashic?.slots || []), ...(doc?.akashic?.kheshig || [])]
+  .flatMap((slot) => slot?.veils || []);
+
+/**
  * Fill in every veil the character has shaped.
  *
  * `veilDetails` answers with the player's own description where they wrote
@@ -76,20 +83,16 @@ const carry = (report, kind) => {
  * described is left exactly as it was.
  */
 function publishVeils(doc, report) {
-  // The chakra slots and the Kheshig's bound veils alike: both are veils the
-  // character has shaped, and the Kheshig's used to leave without their text.
-  for (const slot of [...(doc.akashic?.slots || []), ...(doc.akashic?.kheshig || [])]) {
-    for (const veil of slot.veils || []) {
-      if (!veil?.name) continue;
-      const details = veilDetails(veil);
-      if (!details.mine && details.desc) veil.desc = details.desc;
-      for (const field of VEIL_CITATION) {
-        if (details[field] && !veil[field]) veil[field] = details[field];
-      }
-      if (String(veil.desc ?? '').trim()) carry(report, 'veil');
-      else if (details.known) report.blank.push(`veil: ${veil.name}`);
-      else report.unknown.push(`veil: ${veil.name}`);
+  for (const veil of shapedVeils(doc)) {
+    if (!veil?.name) continue;
+    const details = veilDetails(veil);
+    if (!details.mine && details.desc) veil.desc = details.desc;
+    for (const field of VEIL_CITATION) {
+      if (details[field] && !veil[field]) veil[field] = details[field];
     }
+    if (String(veil.desc ?? '').trim()) carry(report, 'veil');
+    else if (details.known) report.blank.push(`veil: ${veil.name}`);
+    else report.unknown.push(`veil: ${veil.name}`);
   }
 }
 
@@ -137,6 +140,21 @@ function publishManeuvers(doc, report) {
 }
 
 /**
+ * The feat, spell and power rows the sheet displays, each as
+ * `[kind, row, details reader]`: the feat groups, the granted feats, the
+ * prepared spells and each manifesting class's powers.
+ */
+function catalogueRows(doc) {
+  const granted = doc?.grantedFeats || {};
+  return [
+    ...(doc?.featGroups || []).flatMap((g) => (g?.entries || []).map((r) => ['feat', r, featDetails])),
+    ...[granted.drawback, granted.specialty, ...(granted.others || [])].map((r) => ['feat', r, featDetails]),
+    ...(doc?.vancian?.prepared || []).map((r) => ['spell', r, spellDetails]),
+    ...(doc?.psionics?.classes || []).flatMap((c) => (c?.powers || []).map((r) => ['power', r, powerDetails])),
+  ];
+}
+
+/**
  * Fill in every feat, spell and power the character lists, and no others.
  *
  * These keep the player's own writing (`detail`, `note`) apart from the
@@ -144,19 +162,11 @@ function publishManeuvers(doc, report) {
  * `catalogueFace`), and a feat's is behind its mark unless the player filled
  * the note from it. So the pack's words travel as `cited` on the row -- never
  * into the player's fields -- and the sheet reads `cited` only where no pack
- * answers for the name. The rows are the ones the
- * sheet displays: the feat groups, the granted feats, the prepared spells and
- * each manifesting class's powers.
+ * answers for the name. The rows are the ones the sheet displays
+ * (`catalogueRows`).
  */
 function publishCatalogueRows(doc, report) {
-  const granted = doc.grantedFeats || {};
-  const rows = [
-    ...(doc.featGroups || []).flatMap((g) => (g?.entries || []).map((r) => ['feat', r, featDetails])),
-    ...[granted.drawback, granted.specialty, ...(granted.others || [])].map((r) => ['feat', r, featDetails]),
-    ...(doc.vancian?.prepared || []).map((r) => ['spell', r, spellDetails]),
-    ...(doc.psionics?.classes || []).flatMap((c) => (c?.powers || []).map((r) => ['power', r, powerDetails])),
-  ];
-  for (const [kind, row, read] of rows) {
+  for (const [kind, row, read] of catalogueRows(doc)) {
     if (!row || typeof row !== 'object' || !String(row.name ?? '').trim()) continue;
     const details = read(row);
     if (details.entry) {
@@ -357,4 +367,31 @@ export function describePublish(report) {
   if (textless) parts.push(say(textless, 'entry has no text in its pack', 'entries have no text in their packs'));
   if (report.unknown.length) parts.push(say(report.unknown.length, 'entry was not found in any pack', 'entries were not found in any pack'));
   return parts.join(' ');
+}
+
+/** A page reference at the end of a source ("p. 46", ", pgs. 4–7"). */
+const PAGE_REF = /,?\s*\b(?:p|pp|pg|pgs|page|pages)\.?\s*\d+(?:\s*[-–,]\s*\d+)*/gi;
+
+/**
+ * The sources of the pack text a published document includes, one line per
+ * book, sorted. Page references are dropped, so the entries from one book
+ * make one line. The published page lists these as the copyright notices of
+ * its Open Game Content. Entries whose pack gave no source are not listed.
+ */
+export function citedSources(doc) {
+  const seen = new Map();
+  const add = (raw) => {
+    const line = String(raw ?? '').replace(PAGE_REF, '').replace(/\s+/g, ' ').trim();
+    if (line && !seen.has(line.toLowerCase())) seen.set(line.toLowerCase(), line);
+  };
+  for (const veil of shapedVeils(doc)) add(veil?.source);
+  for (const [, row] of catalogueRows(doc)) add(row?.cited?.source);
+  for (const m of doc?.cardcasting?.manipulations || []) add(m?.cited?.source);
+  for (const kind of COMPANION_KINDS) {
+    for (const b of doc?.[kind] || []) {
+      for (const a of Object.values(b?.citedArchetypes || {})) add(a?.source);
+      for (const a of Object.values(b?.citedAbilities || {})) add(a?.source);
+    }
+  }
+  return [...seen.values()].sort((a, b) => a.localeCompare(b));
 }

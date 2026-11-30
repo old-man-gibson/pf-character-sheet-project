@@ -89,6 +89,7 @@ export function setCardcastingTables(doc) {
     repeat: !!m.repeat,
     max: Number(m.max) || 0,
     text: String(m.text || ''),
+    source: String(m.source || ''),
   }));
 }
 

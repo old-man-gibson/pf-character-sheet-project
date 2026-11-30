@@ -6,7 +6,9 @@
  * The first paragraph is the notice Paizo's Community Use Policy requires,
  * word for word with "This website" as the project name
  * (paizo.com/licenses/communityuse). The policy also requires contact
- * details where people can see them, and allows donations.
+ * details where people can see them, and allows donations. The Open Game
+ * License line links the full license text (ogl.html), which the license asks
+ * for wherever its content is shared.
  */
 import { esc } from './html-escape.js';
 
@@ -15,6 +17,9 @@ export const DONATE_URL = '';
 
 /** Where people can reach the maintainer. */
 export const CONTACT_URL = 'https://github.com/old-man-gibson/pf-character-sheet-project/issues';
+
+/** The full license text, beside index.html and published.html. */
+const OGL_URL = 'ogl.html';
 
 const link = (href, text) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>`;
 
@@ -28,6 +33,7 @@ export function legalHtml() {
       + ` Inc. and Paizo products, visit ${link('https://paizo.com', 'paizo.com')}.`,
     'Pathfinder is a registered trademark of Paizo Inc. Other product names are trademarks of their'
       + ' owners. This website is not affiliated with any game publisher.',
+    `Open Game Content is used under the ${link(OGL_URL, 'Open Game License 1.0a')}.`,
     'This website is provided as is, without warranty of any kind.',
     `Contact: ${link(CONTACT_URL, 'GitHub issues')}.`,
   ].map((p) => `<p>${p}</p>`).join('');

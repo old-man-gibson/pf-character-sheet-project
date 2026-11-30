@@ -54,6 +54,7 @@
     border-top: 1px solid #2c313b; color: #9aa3b2; font-size: 0.78rem;
   }
   footer.legal p { margin: 0 0 6px; }
+  footer.legal ul { margin: 0 0 12px; padding-left: 1.2rem; }
   footer.legal a { color: #b9c2d0; }
   footer.legal a[hidden] { display: none; }
   @media (prefers-color-scheme: light) {
@@ -81,6 +82,10 @@
 </div>
 
 <footer class="legal">
+  <div id="sources" hidden>
+    <p>Pack text on this sheet is Open Game Content. Sources:</p>
+    <ul id="sourceList"></ul>
+  </div>
   <div id="legalText"></div>
   <p><a id="donate" target="_blank" rel="noopener" hidden>Donate</a></p>
 </footer>
@@ -88,6 +93,7 @@
 <script type="module">
 import './js/sheet-element.js';
 import { legalHtml, showDonate } from './js/site-notice.js';
+import { citedSources } from './js/publish.js';
 
 document.getElementById('legalText').innerHTML = legalHtml();
 showDonate(document.getElementById('donate'));
@@ -179,6 +185,16 @@ if (payload?.doc) {
   sheet.setAttribute('hotkeys', 'off');
   document.getElementById('wrap').append(sheet);
   sheet.character = payload.doc;
+  // The copyright notices of the Open Game Content this sheet includes.
+  const sources = citedSources(payload.doc);
+  if (sources.length) {
+    document.getElementById('sourceList').replaceChildren(...sources.map((s) => {
+      const li = document.createElement('li');
+      li.textContent = s;
+      return li;
+    }));
+    document.getElementById('sources').hidden = false;
+  }
 } else if (key) {
   fail('That preview has already been opened. Press “Preview published” again to make a new one.');
 }
