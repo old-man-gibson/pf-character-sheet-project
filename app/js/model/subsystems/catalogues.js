@@ -255,10 +255,10 @@ export function spellsAvailable({ classes = [], level = null } = {}) {
  * Psionic powers and kineticist wild talents share this one.
  *
  * They are not the same thing -- a power has a discipline and costs power
- * points, a wild talent has an element and costs burn -- but they are picked
- * the same way, off the same tab, out of the same books. `kind` keeps them
- * apart for anything that needs them apart, and `fields` shows whichever set
- * the entry actually has.
+ * points, a wild talent has an element and costs burn -- but they come out of
+ * the same books in the same shape. `kind` keeps them apart: a manifesting
+ * class's power cells offer only powers, and a wild talent is picked from its
+ * class column's menu. `fields` shows whichever set the entry actually has.
  */
 const POWERS = catalogue({
   key: 'powers',
@@ -307,9 +307,23 @@ export function powerClasses() {
     .sort((a, b) => a.localeCompare(b));
 }
 
+/**
+ * The psion's six discipline lists, by the name a power list gives each: a
+ * psion's own powers beside the general Psion list. "Kineticist" here is the
+ * psychokinesis specialist, not the class of that name.
+ */
+const PSION_DISCIPLINE_LISTS = ['egoist', 'kineticist', 'nomad', 'seer', 'shaper', 'telepath'];
+
+/** The power lists a manifesting class reads, its own first, lower-cased. */
+export function powerListsFor(className) {
+  const name = lower(className);
+  if (!name) return [];
+  return name === 'psion' ? [name, ...PSION_DISCIPLINE_LISTS] : [name];
+}
+
 /** Narrowed the way spells are, and additionally by `kind` where one is asked for. */
 export function powersAvailable({ classes = [], level = null, kind = null } = {}) {
-  const want = (Array.isArray(classes) ? classes : [classes]).map(lower).filter(Boolean);
+  const want = uniqueBy((Array.isArray(classes) ? classes : [classes]).flatMap(powerListsFor), (s) => s);
   const lvl = Number.isFinite(Number(level)) && level !== null && level !== '' ? Number(level) : null;
   const only = lower(kind);
   const anyClassKnown = want.length > 0 && POWERS.list().some((p) => p.classes.length);
