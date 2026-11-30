@@ -1358,7 +1358,7 @@ function vancianPreparedPanel(model, v, ctx = {}) {
           <td>${itemText(list, i, 'name', r.name, 'Spell', { list: SPELL_LIST_ID })}</td>
           <td>${r.name ? noteCell(
     prose(model, `data-item="${list}|${i}|note"`, r.note, 1, 'grow'),
-    spellDetails(r), model.data.uiPrefs?.collapsed || {}, `${list}|${i}`, ctx,
+    spellDetails(r), model.data.uiPrefs?.collapsed || {}, `${list}|${i}`, ctx, { note: r.note },
   ) : ''}</td>
           <td class="num">${r.name ? itemNum(list, i, 'uses', r.uses) : ''}</td>
           <td class="spendcell">${r.name ? slotSpend({
@@ -1717,7 +1717,7 @@ function manifestingClassPanel(model, c, i, ctx = {}) {
           <td>${itemSelect(list, wi, 'level', w.level, levels)}</td>
           <td>${w.name ? noteCell(
     prose(model, `data-item="${list}|${wi}|note"`, w.note, 1, 'grow'),
-    powerDetails(w), model.data.uiPrefs?.collapsed || {}, `${list}|${wi}`, ctx,
+    powerDetails(w), model.data.uiPrefs?.collapsed || {}, `${list}|${wi}`, ctx, { note: w.note },
   ) : ''}</td>
           ${rowRemove(list, wi)}
         </tr>`).join('')}

@@ -367,6 +367,14 @@ console.log('the pickers render');
   ok('and says it is shut', f.includes('aria-expanded="false"'));
   ok('while the other still says it is open', f.includes('aria-expanded="true"'));
   ok('the player\'s own note is untouched by folding', f.includes('my own note'));
+  // Folded with nothing written, the row reads a line of the pack's text.
+  ok('a folded row with no note shows a line of the pack\'s text',
+    /class="notepeek"[^>]*data-collapse="catref:vancian\.prepared\|0"[^>]*>A geyser of acid erupts from the ground\.</.test(f.replace(/\s+/g, ' ')));
+  const foldedNote = vancianPanel(new Character({
+    ...doc,
+    uiPrefs: { ...(doc.uiPrefs || {}), collapsed: { 'catref:vancian.prepared|1': true } },
+  }));
+  ok('one with a note keeps the note', !foldedNote.includes('notepeek') && foldedNote.includes('my own note'));
 
   // A row whose spell no pack carries gets no caret and no wrapper at all.
   const lone = new Character({
