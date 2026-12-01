@@ -228,8 +228,8 @@ export function campaignPanel(model, ctx = {}) {
       rolled: 'Full die at 1st level, then rolled per level on the <strong>Hit points</strong> panel. Unrolled levels use the average.',
     }[rules.hitPoints]),
           row('tempHpStack', 'Temporary hit points', check('tempHpStack', 'Temporary hit points stack'),
-    rules.tempHpStack ? 'Temporary hit points from different sources add together.'
-      : 'Only the highest amount of temporary hit points applies.'))}
+    rules.tempHpStack ? 'Temporary hit points from different sources stack.'
+      : 'Temporary hit points do not stack.'))}
         ${group('Classes and skills',
           row('gestalt', 'Gestalt', check('gestalt', 'Gestalt'),
     'Each level advances two classes; base saves and BAB use the better of the two. Off: one class per level.'),
