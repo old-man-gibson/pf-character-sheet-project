@@ -33,7 +33,7 @@
  */
 import { esc } from '../html-escape.js';
 import { campaignRules } from '../model/campaign.js';
-import { KIN_PER_BONUS, KIN_PER_RANK } from '../tongues-kin.js';
+import { KIN_PER_BONUS, KIN_PER_RANK, KIN_UNTRAINED } from '../tongues-kin.js';
 
 /**
  * The font files a script is drawn with, by the script's name in tongues.js:
@@ -114,7 +114,7 @@ export function speaker(model) {
 
 /**
  * How the character reads a language near one of its own, where the campaign
- * has that (model/campaign.js, `relatedTongues`): `{ gaps, wrong, bonus }`
+ * has that (model/campaign.js, `relatedTongues`): `{ gaps, wrong, bonus, start }`
  * for the engine, the bonus from its Linguistics ranks and an ability's
  * bonus as the campaign counts them. Null where the campaign has not.
  */
@@ -128,7 +128,8 @@ export function relatedReading(model) {
   const by = rules.relatedBy;
   const bonus = (by === 'linguistics' || by === 'both' ? ranks * KIN_PER_RANK : 0)
     + (by === 'ability' || by === 'both' ? ability * KIN_PER_BONUS : 0);
-  return { gaps: rules.relatedGaps, wrong: rules.relatedMisheard, bonus };
+  // Where learning counts, a character with none starts from part of the share.
+  return { gaps: rules.relatedGaps, wrong: rules.relatedMisheard, bonus, start: by === 'none' ? 1 : KIN_UNTRAINED };
 }
 
 /** The panel's part: the button that opens the dialog. */

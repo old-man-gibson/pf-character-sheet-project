@@ -34,10 +34,15 @@ export const KIN = Object.freeze({
 });
 
 /** The most of a relative's line anyone makes out, whatever their learning: never all of it. */
-export const KIN_MOST = 95;
+export const KIN_MOST = 90;
 /** What each rank of Linguistics, and each point of an ability's bonus, adds to a share. */
 export const KIN_PER_RANK = 2;
 export const KIN_PER_BONUS = 2;
+/**
+ * Where learning counts, how much of a pair's share someone with none of it starts from:
+ * a few words for nothing, and the rest to be worked for.
+ */
+export const KIN_UNTRAINED = 0.5;
 /** Of the words not made out, how many in a hundred are taken for another word, where that may happen. */
 export const KIN_MISHEARD = 34;
 

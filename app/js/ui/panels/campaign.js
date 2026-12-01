@@ -189,9 +189,9 @@ export function campaignPanel(model, ctx = {}) {
     ? ` ${ruleSelect('relatedAbility', rules.relatedAbility, Object.entries(abilityName), 'Which ability', relatedOff)}` : ''}`;
   const relatedHint = {
     none: 'Each pair of related languages has a fixed share of words understood.',
-    linguistics: `Each Linguistics rank adds ${KIN_PER_RANK} words in a hundred, up to ${KIN_MOST}.`,
-    ability: `Each point of ${abilityName[rules.relatedAbility]} bonus adds ${KIN_PER_BONUS} words in a hundred, up to ${KIN_MOST}.`,
-    both: `Each Linguistics rank adds ${KIN_PER_RANK} words in a hundred and each point of ${abilityName[rules.relatedAbility]} bonus ${KIN_PER_BONUS}, up to ${KIN_MOST}.`,
+    linguistics: `A character starts at half the pair's share. Each Linguistics rank adds ${KIN_PER_RANK} words in a hundred, up to ${KIN_MOST}.`,
+    ability: `A character starts at half the pair's share. Each point of ${abilityName[rules.relatedAbility]} bonus adds ${KIN_PER_BONUS} words in a hundred, up to ${KIN_MOST}.`,
+    both: `A character starts at half the pair's share. Each Linguistics rank adds ${KIN_PER_RANK} words in a hundred and each point of ${abilityName[rules.relatedAbility]} bonus ${KIN_PER_BONUS}, up to ${KIN_MOST}.`,
   }[rules.relatedBy];
 
   return collapsible(model, CAMPAIGN_PANEL_ID, `<section class="panel span2 campaign" id="${CAMPAIGN_PANEL_ID}">

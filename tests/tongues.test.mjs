@@ -497,6 +497,13 @@ console.log('\nrelated languages: partly understood, where a campaign has it');
       check(`${pair}: and does add`, better.filter((w) => w === LOST).length < gaps, true);
       const most = words(listen(said.script, { ...who, related: { gaps: true, bonus: 500 } }).english);
       check(`${pair}: never all of it`, most.includes(LOST), true);
+      // Where learning counts, half the share for none of it, and ten ranks' worth brings most of it back.
+      const lost = (r) => words(listen(said.script, { ...who, related: { gaps: true, ...r } }).english).map((w) => w === LOST);
+      const [half, ten] = [lost({ start: 0.5 }), lost({ start: 0.5, bonus: 20 })];
+      const halfShare = 100 - (half.filter(Boolean).length * 100) / half.length;
+      check(`${pair}: untrained, about half of it (${Math.round(halfShare)} of ${to[spoken] / 2})`, Math.abs(halfShare - to[spoken] / 2) < 10, true);
+      check(`${pair}: untrained hears nothing the whole share does not`, half.filter((gone, i) => !gone && theirs[i] === LOST), []);
+      check(`${pair}: and ten ranks add to it`, [ten.filter((gone, i) => gone && !half[i]), ten.filter(Boolean).length < half.filter(Boolean).length], [[], true]);
       // Without gaps the word stands as heard; misheard ones are words, and unmarked.
       const heard = listen(said.script, { ...who, related: {} });
       check(`${pair}: no gaps, the same words missed`, [heard.english.includes(LOST), heard.missed], [false, gaps]);
@@ -514,7 +521,7 @@ console.log('\nrelated languages: partly understood, where a campaign has it');
   }
   const under = speak(line, 'undercommon');
   check('a dwarf in Undercommon hears the Dwarven', listen(under.script, { known: ['Dwarven'], related: { gaps: true, bonus: 10 } }).english,
-    '‹?› dwarves ‹?› ‹?› gold ‹?› ‹?› mountain, ‹?› ‹?› ‹?› ‹?› sell ‹?› ‹?› ‹?› ‹?› betray ‹?› ‹?›.');
+    '‹?› dwarves guard ‹?› gold ‹?› ‹?› mountain, ‹?› ‹?› ‹?› not sell ‹?› ‹?› ‹?› ‹?› betray ‹?› ‹?›.');
   const both = words(listen(under.script, { known: ['Dwarven', 'Elven'], related: { gaps: true } }).english);
   const [dwarf, elf] = ['Dwarven', 'Elven'].map((l) => words(listen(under.script, { known: [l], related: { gaps: true } }).english));
   check('two relatives: what either makes out', both.map((w) => w === LOST), dwarf.map((w, i) => w === LOST && elf[i] === LOST));

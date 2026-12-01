@@ -2399,7 +2399,8 @@ const friends = new Map();
  * chance: everyone with the same languages and the same learning reads the
  * same broken line, and more learning only ever adds words to it.
  *
- * The share is the pair's own with `bonus` on it, and falls on the words the
+ * The share is the pair's own, or the part of it `start` says (1, all of it,
+ * unless a campaign has learning count), with `bonus` on it, and falls on the words the
  * two languages really have in common first: where one comes of the other,
  * the words it took from it, and the rest only when those are not enough to
  * make the share up. So a dwarf listening to Undercommon catches the Dwarven
@@ -2410,10 +2411,10 @@ const friends = new Map();
  * the listener's own language that sounds most like it, and nothing in the
  * line says which.
  */
-function related(lang, vias, { gaps = false, wrong = false, bonus = 0 } = {}) {
+function related(lang, vias, { gaps = false, wrong = false, bonus = 0, start = 1 } = {}) {
   const spoken = prepare(lang);
   const through = vias.map((via) => {
-    const share = Math.min(KIN_MOST, kinship(via.id, lang.id) + Math.max(0, Number(bonus) || 0));
+    const share = Math.min(KIN_MOST, kinship(via.id, lang.id) * start + Math.max(0, Number(bonus) || 0));
     // The words the two have in common, and how much of the language they are.
     const down = (lang.from || []).find((f) => f.language === via.id);
     const up = (via.from || []).find((f) => f.language === lang.id);
@@ -2468,7 +2469,7 @@ function related(lang, vias, { gaps = false, wrong = false, bonus = 0 } = {}) {
  * those, and no language was named, the id is null. Someone who does not follow it gets no English at all: the line is all
  * they have.
  *
- * Unless the listener has `related` (`{ gaps, wrong, bonus }`, a campaign's
+ * Unless the listener has `related` (`{ gaps, wrong, bonus, start }`, a campaign's
  * choice) and one of their languages is near the one spoken. Then they are
  * still not said to understand it, but the answer is `partly` so, with the
  * English as far as they make it out (see `related`, above), `through`, the
