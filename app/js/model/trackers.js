@@ -16,6 +16,7 @@ import { forwarded, scopeIfFormulas } from './scope.js';
 import { markUndo, rowLabel } from './undo.js';
 import { campaignRules, heroPointsInPlay, mythicTierOf } from './campaign.js';
 import { evaluateAmount, slug, trackerForwardKey } from './util.js';
+import { grantTempHp } from './stats/defenses.js';
 
 /**
  * Mythic Power is the one tracker every character carries -- granted at tier 1
@@ -629,6 +630,12 @@ export function switchBuff(model, b, on) {
     if (b.lasts === 'after' && length) b.held = true;
   }
   model.recompute();
+  // Turning it on grants its temporary hit points at once; the turns renew them.
+  const temp = b.on ? Math.max(0, Number(b.turnTempHpNum) || 0) : 0;
+  if (temp) {
+    grantTempHp(model, temp, { had: Number(b.tempGiven) || 0 });
+    b.tempGiven = temp;
+  }
 }
 
 /** The buff a card's step names. A name two buffs share names neither. */

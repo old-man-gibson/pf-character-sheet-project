@@ -137,6 +137,23 @@ const hpTo = (m, current) => { m.hpState; m.set('hp.current', current); };
   assert.equal(m.hpState.temp, 6);
   m.set('hp.temp', 0);
 
+  // Turning a buff on grants its temporary hit points at once, from a card's step too.
+  m.set('buffs', [{ name: 'Berserking', on: false, lasts: 'time', duration: '1', unit: 'rounds', turnTempHp: '40' }]);
+  m.set('session', { ...sessionState(m), cards: [
+    { id: 'rage', title: 'Rage', type: 'free', steps: [{ id: 's1', after: '', when: 'then', target: 'buff:Berserking' }] },
+  ] });
+  assert.equal(useSessionAction(m, sessionState(m).cards[0]), '');
+  assert.equal(m.data.buffs[0].on, true);
+  assert.equal(m.hpState.temp, 40);
+  m.undo();
+  assert.equal(m.hpState.temp, 0, 'Undo takes the Use back');
+  assert.equal(useSessionAction(m, sessionState(m).cards[0]), '');
+  advanceTurn(m, false);
+  advanceTurn(m, true);
+  assert.equal(m.data.buffs[0].on, false, 'its one round ran out');
+  assert.equal(m.hpState.temp, 0, 'and its temporary hit points went with it');
+  m.set('buffs', []);
+
   // A broken formula is the buff's error and gives nothing.
   m.set('buffs', [{ name: 'Broken', on: true, turnHeal: 'level +' }]);
   assert.ok(m.data.buffs[0].turnHealError);
