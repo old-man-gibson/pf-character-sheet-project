@@ -18,7 +18,7 @@ export function routineEditor(model, owner, ref) {
   const steps = stepsOf(owner), targets = chainTargets(model);
   const ids = new Set(steps.map(s => s.id));
   const groups = [...new Set(targets.map(t => t.group))];
-  const select = (step, field, options, label) => `<select aria-label="${label}" data-step-owner="${ref}" data-step-id="${esc(step.id)}" data-step-field="${field}">${options}</select>`;
+  const select = (step, field, options, label) => `<select aria-label="${label}"${field === 'target' ? ' data-search' : ''} data-step-owner="${ref}" data-step-id="${esc(step.id)}" data-step-field="${field}">${options}</select>`;
   const input = (step, field, label, placeholder = '') => `<label>${label} <input data-step-owner="${ref}" data-step-id="${esc(step.id)}" data-step-field="${field}" value="${esc(String(step[field] ?? ''))}" ${placeholder ? `placeholder="${esc(placeholder)}"` : ''}></label>`;
   const check = (step, field, label) => `<label><input type="checkbox" data-step-owner="${ref}" data-step-id="${esc(step.id)}" data-step-field="${field}" ${step[field] ? 'checked' : ''}> ${label}</label>`;
   const options = (list, value) => list.map(([k, l]) => `<option value="${esc(k)}" ${k === (value || '') ? 'selected' : ''}>${esc(l)}</option>`).join('');

@@ -9,8 +9,9 @@ const MANEUVER_ACTION_TYPES = { 'full-round': 'full', standard: 'standard', move
 export const maneuverActionType = action => MANEUVER_ACTION_TYPES[String(action || '').trim().toLowerCase().replace(/\s+action$/, '')] || '';
 import { executeChainAction } from './session-chains.js';
 import { actionFeatures } from './action-features.js';
-import { endedText, tickBuffRounds } from './trackers.js';
-import { applyDamage } from './stats/defenses.js';
+import { clampTracker, endedText, tickBuffRounds } from './trackers.js';
+import { applyDamage, applyHealing, grantTempHp } from './stats/defenses.js';
+import { reachedClassFeatures } from './progression.js';
 
 export const ACTION_TYPES = [['standard', 'Standard'], ['move', 'Movement'], ['swift', 'Swift'],
   ['immediate', 'Immediate'], ['aoo', 'Attacks of opportunity'], ['full', 'Full round'], ['free', 'Free']];
@@ -50,6 +51,54 @@ function resourceCost(model, card) {
   const amount = Math.floor(Number(evaluateFormula(String(card.cost ?? '1'), model.scope())));
   if (!Number.isFinite(amount) || amount < 0) throw new Error('Resource cost must be zero or a positive number');
   return { tracker, amount };
+}
+
+// A whole amount from one of a card's gain boxes; `blank` when it is empty.
+function gainAmount(model, raw, label, blank = 0) {
+  if (String(raw ?? '').trim() === '') return blank;
+  let amount;
+  try { amount = Math.floor(Number(evaluateFormula(String(raw), model.scope()))); } catch (e) { throw new Error(`${label}: ${e.message}`); }
+  if (!Number.isFinite(amount) || amount < 0) throw new Error(`${label} must be zero or a positive number`);
+  return amount;
+}
+
+/**
+ * What one card gives when it is used: a resource back, hit points healed
+ * and temporary hit points. The mirror of its cost.
+ */
+export function cardGains(model, card) {
+  let resource = null;
+  if (card.gain) {
+    const tracker = model.trackers.find(t => t.id === card.gain);
+    if (!tracker) throw new Error('The gained resource no longer exists');
+    resource = { tracker, amount: gainAmount(model, card.gainAmount, 'Resource gained', 1) };
+  }
+  return { resource, heal: gainAmount(model, card.heal, 'Healing'), temp: gainAmount(model, card.tempHp, 'Temporary hit points') };
+}
+
+/**
+ * Give what a Use or a turn gains, inside the caller's play action. A
+ * resource comes back no further than full, healing stops at the maximum,
+ * and temporary hit points do not stack: the higher amount stays.
+ */
+export function applyGains(model, { resources = [], heal = 0, temp = 0 } = {}) {
+  for (const { tracker, amount } of resources) tracker.current = clampTracker(tracker, Number(tracker.current) - amount);
+  if (heal) applyHealing(model, heal);
+  if (temp) grantTempHp(model, temp);
+}
+
+/**
+ * What the ticked buffs give at one end of a turn (`at` is 'start' or
+ * 'end'): their healing summed, and the best of their temporary hit points.
+ */
+export function buffTurnGains(model, at) {
+  let heal = 0, temp = 0;
+  for (const b of model.data.buffs || []) {
+    if (!b?.on || (b.turnAt === 'end' ? 'end' : 'start') !== at) continue;
+    heal += Math.max(0, Number(b.turnHealNum) || 0);
+    temp = Math.max(temp, Number(b.turnTempHpNum) || 0);
+  }
+  return { heal, temp };
 }
 
 // Build a transaction before touching either actions or resources. A failed Use
@@ -93,7 +142,18 @@ export function planAction(model, card, state = sessionState(model), budget = ac
       // a matter of how the tracker looks, and + and − spend through it too.
       if (tracker.rangeError || Number(tracker.current) + amount > Number(tracker.max)) throw new Error(`Not enough ${tracker.name}`);
     }
-    return { next, costs, error: '' };
+    // What the Use gives, worked out here so a broken amount stops it whole.
+    const gains = { resources: [], heal: 0, temp: 0 };
+    for (const one of [card, ...steps]) {
+      const gain = cardGains(model, one);
+      if (gain.resource) {
+        const same = gains.resources.find(g => g.tracker === gain.resource.tracker);
+        if (same) same.amount += gain.resource.amount; else gains.resources.push(gain.resource);
+      }
+      gains.heal += gain.heal;
+      gains.temp = Math.max(gains.temp, gain.temp);
+    }
+    return { next, costs, gains, error: '' };
   } catch (e) { return { error: e.message }; }
 }
 
@@ -113,12 +173,16 @@ export function advanceTurn(model, start) {
     .filter(Boolean).join(', '), () => {
     let ended = [];
     if (bleed) applyDamage(model, bleed);
+    // A buff ticked when the turn ends gives its end-of-turn amounts; one
+    // still ticked once the round has passed gives its start-of-turn ones.
+    if (!start) applyGains(model, buffTurnGains(model, 'end'));
     if (start) {
       state.turn = count(state.turn) + 1;
       state.spent = { swift: count(state.pendingSwift), immediate: count(state.pendingSwift) };
       state.pendingSwift = 0;
       state.onTurn = true;
       ({ ended } = tickBuffRounds(model));
+      applyGains(model, buffTurnGains(model, 'start'));
     } else {
       state.onTurn = false;
       // An immediate taken on your turn uses that turn's swift. After the
@@ -139,6 +203,14 @@ export function sessionShortcuts(model) {
     if (typeof name !== 'string' || !name.trim()) return;
     out.push({ key: `${kind}:${name}`, title: name, note: typeof note === 'string' ? note : '', kind, ...extra });
   };
+  // A feature named on the Progression ladder, at a level the character has
+  // reached, with what the class's notes say of it. One already defined as an
+  // action above is that one.
+  const defined = new Set(out.map(x => x.title.trim().toLowerCase()));
+  for (const f of reachedClassFeatures(model)) {
+    if (defined.has(f.title.toLowerCase())) continue;
+    out.push({ key: `feature:${f.title}`, title: f.title, note: f.note, kind: 'class feature', detail: f.className });
+  }
   // Attack rows that share a name (a workbook's "Alt Melee" variants of one
   // weapon) are told apart by attack type, and rows of the same name and type
   // by their order among themselves -- the smallest set position can affect.

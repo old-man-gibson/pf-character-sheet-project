@@ -1,5 +1,5 @@
 import { actionFeatures, effectiveAction } from './action-features.js';
-import { sessionState, planAction, sessionShortcuts } from './session.js';
+import { sessionState, planAction, sessionShortcuts, applyGains } from './session.js';
 
 /*
  * A routine is the steps a card or class feature brings after its own. A
@@ -158,6 +158,7 @@ export function executeChainAction(model, raw, pendingId = null) {
   return model.play(card.title || SPEND_NAMES[card.type] || card.type || 'action', () => {
     if (group) next.cards = next.cards.map(c=>c.id===group.id?{...c,selectedId:card.id}:c);
     for (const {tracker,amount} of plan.costs) tracker.current = Number(tracker.current)+amount;
+    applyGains(model, plan.gains);
     model.set('session',next);
     return '';
   });

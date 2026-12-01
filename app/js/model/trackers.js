@@ -8,7 +8,7 @@
  * step with the tier.
  */
 
-import { BUFF_MOD_KEYS } from '../rules.js';
+import { BUFF_MOD_KEYS, BUFF_TURN_KEYS } from '../rules.js';
 import { companionById, companionEntries, companionHeading } from '../companions.js';
 import { evaluateFormula } from '../formula.js';
 import { isDefaultStyle, normalizeStyle, resolveZones } from '../tracker-style.js';
@@ -621,7 +621,7 @@ export function recomputeBuffs(model) {
   // The dials feed the size the scope reads, so it is built here, and only
   // when a dial or a bonus row is written as a formula.
   const scope = scopeIfFormulas(model, buffs.flatMap((b) => (b && typeof b === 'object'
-    ? [...BUFF_MOD_KEYS.map(([key]) => b[key]), ...(Array.isArray(b.bonuses) ? b.bonuses.map((r) => r?.value) : [])]
+    ? [...BUFF_MOD_KEYS.map(([key]) => b[key]), ...BUFF_TURN_KEYS.map(([key]) => b[key]), ...(Array.isArray(b.bonuses) ? b.bonuses.map((r) => r?.value) : [])]
     : [])));
   for (const b of buffs) {
     if (!b || typeof b !== 'object') continue;
@@ -636,6 +636,12 @@ export function recomputeBuffs(model) {
     };
     for (const [key] of BUFF_MOD_KEYS) {
       b[`${key}Num`] = resolve(b[key], key, (e) => { b[`${key}Error`] = e; });
+    }
+    // The each-turn amounts, kept only on a buff that has them, so a buff
+    // without any saves as it always did.
+    for (const [key, label] of BUFF_TURN_KEYS) {
+      if (String(b[key] ?? '').trim() === '') { delete b[`${key}Num`]; delete b[`${key}Error`]; continue; }
+      b[`${key}Num`] = Math.max(0, resolve(b[key], label, (e) => { b[`${key}Error`] = e; }));
     }
     // The extra bonuses: [target, value] rows pointed at anything the six
     // dials do not cover. Values take formulas exactly as the dials do.

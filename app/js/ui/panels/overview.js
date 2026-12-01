@@ -118,7 +118,7 @@ import { loadLine, weaponsPanel, wealthPanel } from './gear.js';
 import { playLogPanel } from '../play-log.js';
 import {
   ABILITIES, ABILITY_LABELS, ALT_ATTACK_OF, ATTACK_MODES, ATTACK_MODE_KEY,
-  ATTACK_MODE_LABELS, BONUS_TYPES, BUFF_MOD_KEYS, BUFF_TARGETS, CONDITIONS, CONDITION_CATS, GAME_SYSTEMS,
+  ATTACK_MODE_LABELS, BONUS_TYPES, BUFF_MOD_KEYS, BUFF_TARGETS, BUFF_TURN_KEYS, CONDITIONS, CONDITION_CATS, GAME_SYSTEMS,
   SIZE_MODIFIERS, WEAPON_GROUPS, WEAPON_FAMILIARITY, WEAPON_HANDEDNESS,
   ARMOR_PROFICIENCIES, SHIELD_PROFICIENCIES, attackModeTotal, castingNoun,
   conditionInfo, conditionTotals, fmt, prepStyle, skillConditionDelta, skillLabel, statModDelta,
@@ -492,8 +492,12 @@ function buffsPanel(model, ctx) {
             : row.target === 'sizeStacking' ? `${signed(v)} size (stacks)`
               : `${fmt(v)} ${targetLabels.get(row.target) || row.target}`);
       }
-      const out = bits.join(' · ') || 'no numbers yet';
-      return typeName(b) && bits.length ? `${out} (${typeName(b)})` : out;
+      const typed = bits.length;
+      // What it gives each turn is not a bonus, so it sits outside the type.
+      const turn = [b.turnHealNum ? `heal ${b.turnHealNum}` : '', b.turnTempHpNum ? `${b.turnTempHpNum} temporary hit points` : '']
+        .filter(Boolean).join(', ');
+      const out = bits.join(' · ') || (turn ? '' : 'no numbers yet');
+      return [typeName(b) && typed ? `${out} (${typeName(b)})` : out, turn && `${turn} each turn`].filter(Boolean).join(' · ');
     };
     const dial = (b, i, [key, label]) => `<label class="fld"><span>${label}</span>
       ${itemExpr(list, i, key, b, { width: '100%', placeholder: '0, or a formula' })}</label>`;
@@ -538,6 +542,8 @@ function buffsPanel(model, ctx) {
     'title="Typed bonuses do not stack with another of the same type: only the largest counts. Untyped, dodge and circumstance stack."')}</label>
           <label class="fld"><span>Rounds left</span>${itemNum(list, i, 'rounds', b.rounds)}</label>
           ${BUFF_MOD_KEYS.map((k) => dial(b, i, k)).join('')}
+          ${BUFF_TURN_KEYS.map((k) => dial(b, i, k)).join('')}
+          <label class="fld"><span>Each turn at</span>${itemSelect(list, i, 'turnAt', b.turnAt === 'end' ? 'end' : 'start', [['start', 'Start of turn'], ['end', 'End of turn']], null)}</label>
         </div>
         ${BUFF_MOD_KEYS.filter(([key]) => typeof b[key] === 'string' && b[key].trim() !== '')
     .map(([key, label]) => formulaMeta(model, label.toLowerCase(), b[key])).join('')}
@@ -550,6 +556,8 @@ function buffsPanel(model, ctx) {
           (such as a cloak of resistance or worn armor). Penalties always count. Rounds left drops by
           one on Next turn or Next round, and the buff turns off when it runs out. Leave it at 0 for a
           buff that lasts until unticked.</p>
+        <p class="hint">Healing and temporary hit points each turn apply on the session board's Next
+          turn or End turn while the buff is ticked. Temporary hit points do not stack.</p>
         <p class="hint">Extra bonuses cover stats the dials do not. An ability score bonus also
           changes everything based on that modifier. <em>Size</em> has three types, which stack
           with each other; within one type only the largest counts. <em>True</em> changes the size
