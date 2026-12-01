@@ -57,6 +57,8 @@ check('put back', [inflect('city', 's'), inflect('stop', 'past'), inflect('make'
 check('only an ending that goes back on is taken off', analyse('photos', (w) => w === 'photo'), null);
 check('the list is the roots, not their forms', ['guards', 'guarded', 'went', 'hoping'].filter((w) => LIST.includes(w)), []);
 check('and has no word twice', new Set(LIST).size, LIST.length);
+check('what is said when a roll fails is in it', ['damn', 'hell', 'shit', 'fuck', 'bastard', 'bollocks', 'whoreson', 'knave'].filter((w) => !stem(w)), []);
+check('with its forms', [stem('fucking'), stem('bastards')], [{ root: 'fuck', ending: 'prog' }, { root: 'bastard', ending: 's' }]);
 
 for (const lang of ALL) {
   console.log(`${lang.name}: words`);
