@@ -1,0 +1,14 @@
+{
+  "extensions": [
+    {
+      "id": "vancian-casting-tables",
+      "name": "Vancian casting tables",
+      "file": "vancian-casting-tables.json"
+    },
+    {
+      "id": "psionic-manifesting-tables",
+      "name": "Psionic manifesting tables",
+      "file": "psionic-manifesting-tables.json"
+    }
+  ]
+}

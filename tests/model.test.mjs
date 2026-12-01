@@ -115,19 +115,18 @@ const check = (label, actual, expected) => {
  * load: every extension pack this checkout has, merged, through the same
  * registrars the page uses.
  *
- * Both folders, the way the app reads them. `data/extensions/` is what ships
- * and holds structure only; `private/extensions/` is the git-ignored one, and
- * since 2026-09-02 it is where the two packs carrying *rules prose* live --
- * deck manipulations and the Alternate Training techniques. A fresh clone has
- * only the first, so the handful of checks that read a technique's ladder
- * stand down there, the same way the ones naming a real character do.
+ * The test packs (the Wizard casting table and the power-point curves), then
+ * `private/extensions/`, the git-ignored folder the app also reads. The app
+ * ships no packs. A fresh clone has only the test packs, so the handful of
+ * checks that read a technique's ladder stand down there, the same way the
+ * ones naming a real character do.
  */
 const packFolder = (dir) => {
   if (!existsSync(`${dir}/index.json`)) return [];
   return JSON.parse(readFileSync(`${dir}/index.json`, 'utf8'))
     .extensions.map((e) => JSON.parse(readFileSync(`${dir}/${e.file}`, 'utf8')));
 };
-const packs = [...packFolder('data/extensions'), ...packFolder('private/extensions')];
+const packs = [...packFolder('tests/fixtures/public/packs'), ...packFolder('private/extensions')];
 /** Whether this checkout has the techniques to read a ladder off. */
 const hasAltTraining = packs.some((p) => (p?.provides?.altTraining?.techniques || []).length);
 const merged = mergeTables(packs);

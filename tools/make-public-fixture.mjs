@@ -35,10 +35,12 @@ const CREATED_AT_UTC = `${CREATED_AT}.000Z`;
 
 // The shared tables have to be registered before any character is built, exactly
 // as the app does on load: the casting and manifesting blocks below are read
-// against them, and without them the fixture would bake in empty ones.
-const index = JSON.parse(readFileSync(join('data', 'extensions', 'index.json'), 'utf8'));
+// against them, and without them the fixture would bake in empty ones. The app
+// ships no packs, so the tables come from the test packs beside the fixture.
+const PACKS_DIR = join('tests', 'fixtures', 'public', 'packs');
+const index = JSON.parse(readFileSync(join(PACKS_DIR, 'index.json'), 'utf8'));
 const packs = index.extensions
-  .map((e) => JSON.parse(readFileSync(join('data', 'extensions', e.file), 'utf8')));
+  .map((e) => JSON.parse(readFileSync(join(PACKS_DIR, e.file), 'utf8')));
 // Read as the app reads a fetched pack, then registered as it does.
 registerPacks(packs.map(normalizeExtension));
 

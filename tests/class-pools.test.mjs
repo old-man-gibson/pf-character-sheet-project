@@ -197,7 +197,7 @@ console.log('a published sheet cites the essence table for a reader with no pack
 setClassEssenceTables([]);
 
 // ---------------------------------------------------------------- psionics
-setPsionicTables(JSON.parse(readFileSync('data/extensions/psionic-manifesting-tables.json', 'utf8')).provides.psionics);
+setPsionicTables(JSON.parse(readFileSync('tests/fixtures/public/packs/psionic-manifesting-tables.json', 'utf8')).provides.psionics);
 
 /** A level-14 character with Int 18 and no Planner levels of any manifesting class. */
 function template() {

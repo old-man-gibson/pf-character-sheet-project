@@ -65,7 +65,7 @@ export function castingTable(name) {
 /* ------------------------------------------------------------------ *
  * The shared power-point table.
  *
- * Five curves of power points per manifester level, from the manifesting-tables extension pack (`data/extensions/psionic-manifesting-tables.json`)
+ * Five curves of power points per manifester level, from the manifesting-tables extension pack (`psionic-manifesting-tables`)
  * (tools/psionic_ref.py). A manifesting class does not name a row here: it names
  * the **total it reaches at level 20**, which is what the workbook's PP@20
  * dropdown offered and what its HLOOKUP searched for. The thirteen class names
