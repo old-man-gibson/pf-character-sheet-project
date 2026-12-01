@@ -113,8 +113,10 @@ const set = (s) => s.split(' ').map((x) => (x === '_' ? '' : x));
  * And a few are stranger. `morae` is a list of whole syllables a word is made
  * of, where a script has a sign for each. An ending may be `echo`: the end of
  * the word said again. `joiner` grows the words of a thought together, and
- * `spacing` sets a script's letters apart and its words further. A language
- * with a `cipher` has no words at all (see `scramble`).
+ * `spacing` sets a script's letters apart and its words further; such a script
+ * may also `spell` what it has no word for, so that nothing in a line is left
+ * in our letters. A language with a `cipher` has no words at all (see
+ * `scramble`).
  */
 export const LANGUAGES = {
   dwarven: {
@@ -726,7 +728,17 @@ export const LANGUAGES = {
       y: '−•−−', z: '−−••',
     },
     spacing: { letter: ' ', word: ' / ' },
-    stops: {},
+    // Nothing is left in our letters. A name or a word the dictionary lacks is
+    // tapped out letter by letter behind a mark that says so, and numbers and
+    // stops have taps of their own.
+    spell: {
+      name: '•−•−',
+      word: '••−−',
+      digits: ['−−−−−', '•−−−−', '••−−−', '•••−−', '••••−', '•••••', '−••••', '−−•••', '−−−••', '−−−−•'],
+      marks: { "'": '•−−−−•' },
+    },
+    stops: { '.': '•−•−•−', ',': '−−••−−', '?': '••−−••', '!': '−•−•−−', ';': '−•−•−•', ':': '−−−•••',
+      '"': '•−••−•', '(': '−•−−•', ')': '−•−−•−' },
   },
 
   protean: {
@@ -1135,11 +1147,33 @@ export function speak(text, language, { names = [], seed } = {}) {
   }
 
   const unknown = [];
+  const between = lang.spacing ? lang.spacing.word : (lang.joiner || ' ');
+  /** A word, or a name, spelled out sign by sign behind the mark that says it is. */
+  const spelled = (mark, text) => [mark, ...[...text.toLowerCase()]
+    .map((c) => lang.letters[c] ?? lang.spell.digits[c] ?? lang.spell.marks[c]).filter(Boolean)].join(lang.spacing.letter);
+  /** One word as `[in our letters, in the script's]`. */
   const one = (part) => {
     const owned = part.endsWith("'s");
     const w = owned ? part.slice(0, -2) : part;
-    if (!stem(w, lang) && !unknown.includes(w)) unknown.push(w);
-    return owned ? inflect(lang, word(w, lang), 'poss') : word(w, lang);
+    const tail = owned ? inflect(lang, 'x', 'poss').slice(1) : '';
+    if (!stem(w, lang)) {
+      // Not in the dictionary. Where the script can spell it, it comes back all the same.
+      if (lang.spell) return [word(w, lang) + tail, spelled(lang.spell.word, w) + (tail ? between + write(tail, lang) : '')];
+      if (!unknown.includes(w)) unknown.push(w);
+    }
+    const said = owned ? inflect(lang, word(w, lang), 'poss') : word(w, lang);
+    return [said, write(said, lang)];
+  };
+  /** What stands between words, where a script taps its numbers and stops too. */
+  const tapped = (gap) => {
+    if (!gap) return '';
+    const signs = [];
+    // A hyphen joins, as the language's own joiner does; curled quotes are quotes.
+    for (const m of gap.replace(/-/g, ' ').replace(/[\u201c\u201d]/g, '"').matchAll(/\d+|\S/g)) {
+      if (/\d/.test(m[0])) signs.push([...m[0]].map((d) => lang.spell.digits[d]).join(lang.spacing.letter));
+      else signs.push(lang.stops[m[0]] ?? m[0]);
+    }
+    return between + signs.map((sign) => sign + between).join('');
   };
 
   let roman = '';
@@ -1155,7 +1189,8 @@ export function speak(text, language, { names = [], seed } = {}) {
       const grown = lang.joiner && /^[ \t-]+$/.test(gap) && roman !== '';
       roman += grown ? lang.joiner : gap;
       let written = grown ? lang.joiner : gap.replace(/[.,]/g, (c) => lang.stops[c] ?? c);
-      if (lang.spacing) written = grown ? lang.spacing.word : written.replace(/[ \t]+/g, lang.spacing.word);
+      if (lang.spell) written = tapped(gap);
+      else if (lang.spacing) written = grown ? lang.spacing.word : written.replace(/[ \t]+/g, lang.spacing.word);
       script += written;
       continue;
     }
@@ -1167,11 +1202,12 @@ export function speak(text, language, { names = [], seed } = {}) {
       // In our letters the ending is set off, or "Valerosul" would be a name of its own.
       const off = !tailRoman || tailRoman.startsWith("'") ? '' : (lang.joiner ? "'" : '-');
       roman += bare + off + tailRoman;
-      script += bare + (tailRoman && lang.spacing ? ' ' : '') + write(tailRoman, lang);
+      if (lang.spell) script += spelled(lang.spell.name, bare) + (tailRoman ? between + write(tailRoman, lang) : '');
+      else script += bare + (tailRoman && lang.spacing ? ' ' : '') + write(tailRoman, lang);
       carry = false;
       continue;
     }
-    const said = unclip(p.word).map(one).filter(Boolean);
+    const said = unclip(p.word).map(one).filter(([ours]) => ours);
     if (!said.length) {
       swallow = true;
       carry = carry || (p.opening && capital(p.word));
@@ -1179,10 +1215,12 @@ export function speak(text, language, { names = [], seed } = {}) {
     }
     const big = carry || (p.opening && capital(p.word));
     carry = false;
-    const joined = said.join(lang.joiner || ' ');
+    const joined = said.map(([ours]) => ours).join(lang.joiner || ' ');
     roman += big ? capitalise(joined) : joined;
-    script += said.map((s) => write(s, lang)).join(lang.spacing ? lang.spacing.word : (lang.joiner || ' '));
+    script += said.map(([, theirs]) => theirs).join(between);
   }
+  // A line of taps neither opens nor closes on the stroke that parts its words.
+  if (lang.spell) script = script.replace(/^[ /]+|[ /]+$/g, '');
   return { roman: roman.trimEnd(), script: script.trimEnd(), unknown };
 }
 
@@ -1249,13 +1287,33 @@ export function hear(text, language) {
     return token;
   };
 
+  // Where a script spells what it has no word for: its signs back to our letters, numbers and stops.
+  const spell = lang.spell && {
+    letter: new Map(Object.entries(lang.letters).map(([ours, theirs]) => [theirs, ours])),
+    digit: new Map(lang.spell.digits.map((sign, n) => [sign, String(n)])),
+    mark: new Map(Object.entries(lang.spell.marks).map(([ours, theirs]) => [theirs, ours])),
+    stop: new Map(Object.entries(lang.stops).map(([ours, theirs]) => [theirs, ours])),
+  };
+  /** A spelled token as what it spells: a stop, a number, a name or a word; null when it is none. */
+  const unspell = (token) => {
+    const signs = token.split(lang.spacing.letter);
+    if (signs.length === 1 && spell.stop.has(token)) return { stop: spell.stop.get(token) };
+    if (signs.every((sign) => spell.digit.has(sign))) return { text: signs.map((sign) => spell.digit.get(sign)).join('') };
+    const [mark, ...rest] = signs;
+    if (mark !== lang.spell.name && mark !== lang.spell.word) return null;
+    const text = rest.map((sign) => spell.letter.get(sign) ?? spell.digit.get(sign) ?? spell.mark.get(sign) ?? '').join('');
+    return { text: mark === lang.spell.name ? capitalise(text) : text, name: true };
+  };
+
   let out = '';
   let name = false;    // the last thing heard was a name, as written
+  let glue = false;    // the last thing heard opens something, and takes no space after it
   for (const p of pieces(source, pattern)) {
     if (p.gap !== undefined) {
-      let gap = [...p.gap].map((c) => stops[c] ?? c).join('');
+      let gap = lang.spell ? p.gap : [...p.gap].map((c) => stops[c] ?? c).join('');
       if (lang.spacing) gap = gap.replace(/ ?\/ ?/g, ' ');
-      out += gap;
+      out += glue ? gap.replace(/^ +/, '') : gap;
+      glue = false;
       continue;
     }
     const token = p.word.replace(/’/g, "'");
@@ -1263,6 +1321,16 @@ export function hear(text, language) {
     if (lang.spacing && name && token === script(owned)) { out = `${out.trimEnd()}'s`; name = false; continue; }
     const whole = find(token.toLowerCase()) ?? ofName(token);
     if (whole !== null) { out += whole; name = false; continue; }
+    const spelt = spell && [...token].every((c) => own.has(c) || c === lang.spacing.letter) ? unspell(token) : null;
+    if (spelt) {
+      // A stop closes up to the word before it, as ours do.
+      // and what opens a quotation or a bracket closes up to the word after it.
+      const opens = spelt.stop === '(' || (spelt.stop === '"' && (out.match(/"/g) || []).length % 2 === 0);
+      if (opens) { out += spelt.stop; glue = true; } else if (spelt.stop) out = out.trimEnd() + spelt.stop;
+      else out += spelt.text;
+      name = !!spelt.name;
+      continue;
+    }
     const named = /^[A-Za-z]+$/.test(token);
     if (!named && token.includes('-')) {
       // Words joined: each is looked for on its own.

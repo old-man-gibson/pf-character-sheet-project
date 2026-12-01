@@ -249,6 +249,21 @@ check('and a stroke between words', speak('hunt spore', 'vegepygmy').script.incl
 check('taps are read back', hear(speak('They hunt, and we will not.', 'vegepygmy').script).english, 'They hunt, and we will not.');
 check("a name's possessive, in taps", hear(speak("It is Valeros's spore", 'vegepygmy').script).english, "It is Valeros's spore");
 
+console.log('Vegepygmy: nothing is left in our letters');
+const tale = '"Run!" said Kyra; the tiefling\'s 12 xyzzyish spores are D\'ziriak\'s (not ours): why?';
+const beat = speak(tale, 'vegepygmy');
+check('a line is taps and nothing else', /^[•− /]+$/.test(beat.script), true);
+check('and comes back with its names, numbers and stops', hear(beat.script).english,
+  '"Run!" said Kyra; tiefling\'s 12 xyzzyish spores are D\'ziriak\'s (not ours): why?');
+check('so no word is lost, listed or not', beat.unknown, []);
+check('a name is spelled behind a mark', speak('I saw Kyra', 'vegepygmy').script.endsWith('•−•− −•− −•−− •−• •−'), true);
+check('a word nobody listed behind another', speak('xyzzyish', 'vegepygmy').script.startsWith('••−− −••− '), true);
+check('neither mark is a letter', ['•−•−', '••−−'].filter((m) => Object.values(LANGUAGES.vegepygmy.letters).includes(m)), []);
+check('a number has its own taps', speak('3', 'vegepygmy').script, '•••−−');
+check('a line does not open or close on a stroke', /^[ /]|[ /]$/.test(speak('The spore.', 'vegepygmy').script), false);
+check('what it sounds like still has the name in it', beat.roman.includes('Kyra'), true);
+check('Treant, written in letters, keeps a name as it is', speak('I saw Kyra', 'treant').script.includes('Kyra'), true);
+
 console.log('Treant and Vegepygmy grow a thought together');
 for (const id of ['treant', 'vegepygmy']) {
   const there = speak('They will not sell it, and we guard gold.', id);
