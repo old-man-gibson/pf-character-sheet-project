@@ -20,18 +20,9 @@
  *
  * Bundled packs come from an `index.json` in `data/extensions/` (what the
  * repository ships, exactly as `data/characters/index.json` lists characters --
- * and the published engine ships neither) or in `private/extensions/`, the
- * folder git ignores.
- *
- * TODO (1.0): `data/extensions/` ships empty. What is in it today is four
- * packs of pure structure -- disciplines, casting and manifesting tables,
- * ingredients: names, levels and numbers, and no rules text in any of them,
- * which `tests/extensions.test.mjs` checks rather than trusts. Structure is
- * still somebody's table, so at a release they move to `private/extensions/`
- * and are handed out as files, legibly, to whoever owns the book. See
- * `docs/todo.md`; the two packs that carried actual prose went that way on
- * 2026-09-02 and are the worked example. Either way they are fetched into memory and never
- * stored. Local packs -- the ones a player imports -- are stored, in this
+ * and both lists are empty in the repository) or in `private/extensions/`, the
+ * folder git ignores. Players import the packs they use. Bundled packs are
+ * fetched into memory and never stored. Local packs -- the ones a player imports -- are stored, in this
  * browser only: IndexedDB where there is one and localStorage where there is
  * not (see `pack-storage.js`), alongside the imported characters.
  *

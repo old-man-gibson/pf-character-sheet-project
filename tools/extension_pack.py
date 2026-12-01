@@ -2,8 +2,8 @@
 
 The reference tools (maneuvers_ref.py, vancian_ref.py, psionic_ref.py) used
 to write bare table files under data/. The engine reads those tables from
-extension packs now -- one JSON document per pack under data/extensions/,
-listed in data/extensions/index.json -- so each tool wraps its table in a pack
+extension packs now -- one JSON document per pack, listed in the index.json
+beside it (private/extensions/ by default) -- so each tool wraps its table in a pack
 here. An existing pack's header (name, author, description, source, license)
 is kept and its revision bumped, so re-running a tool updates the table
 without losing what somebody wrote about it.

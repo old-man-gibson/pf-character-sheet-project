@@ -375,7 +375,7 @@ export function techniqueExport(t, stats, { characterName = '' } = {}) {
  * scale with the chef's level, and some strengthen each other (a Red Meat
  * entree adds to the Strength a side of Apples grants; Rice makes the recipe
  * count as three levels higher). The ingredient list and every effect's
- * formula live in the Iron Chef extension pack (`data/extensions/iron-chef-ingredients.json`) -- shared rules, not character data --
+ * formula live in the Iron Chef extension pack (`iron-chef-ingredients`) -- shared rules, not character data --
  * so any character can show the tab and cook with a chef's level typed in.
  * The character's own tab keeps the dish it last built.
  *

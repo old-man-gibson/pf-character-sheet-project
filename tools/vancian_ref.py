@@ -1,6 +1,6 @@
 """Build the shared casting table from a workbook's vancianRef tab.
 
-    python tools/vancian_ref.py <workbook.xlsx> [-o data/extensions/vancian-casting-tables.json]
+    python tools/vancian_ref.py <workbook.xlsx> [-o private/extensions/vancian-casting-tables.json]
 
 The tab is a reference table, not character data: it is the same in every
 workbook of a given template revision, so it is extracted once into a file every
@@ -178,7 +178,7 @@ def reachability(grid, classes, columns, dropdown, lookup):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workbook", help="any workbook built on the campaign template")
-    parser.add_argument("-o", "--out", default="data/extensions/vancian-casting-tables.json")
+    parser.add_argument("-o", "--out", default="private/extensions/vancian-casting-tables.json")
     args = parser.parse_args()
 
     classes, reach = read_tables(args.workbook)

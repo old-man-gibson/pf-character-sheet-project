@@ -1,6 +1,6 @@
 """Build the shared power-point table from a workbook's psionicRef tab.
 
-    python tools/psionic_ref.py <workbook.xlsx> [-o data/extensions/psionic-manifesting-tables.json]
+    python tools/psionic_ref.py <workbook.xlsx> [-o private/extensions/psionic-manifesting-tables.json]
 
 The tab is a reference table, not character data, and it is the same in every
 workbook, so it is extracted once into a file every character shares.
@@ -110,7 +110,7 @@ def read_tables(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workbook", help="any workbook built on the campaign template")
-    parser.add_argument("-o", "--out", default="data/extensions/psionic-manifesting-tables.json")
+    parser.add_argument("-o", "--out", default="private/extensions/psionic-manifesting-tables.json")
     args = parser.parse_args()
 
     curves, classes, power_levels = read_tables(args.workbook)
