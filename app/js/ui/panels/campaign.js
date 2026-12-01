@@ -8,7 +8,7 @@
  * the sheet.
  *
  * The rows are grouped by what they change (abilities, levels, classes, hero
- * points, mythic, gear), each group under its own heading.
+ * points, mythic, gear, languages), each group under its own heading.
  *
  * Two rules carry a ladder (how a level or a tier is earned), folded under
  * the row: a box per step, blank uses the default, a number overrides it.
@@ -23,6 +23,7 @@ import {
   MAX_TIER, TIER_CEILING, XP_TRACKS, campaignChanges, campaignRules, followsShared, mythicFeatTiers,
 } from '../../model/campaign.js';
 import { MAX_LEVEL, MYTHIC_TIER_LEVEL, coreTrialsForTier } from '../../rules.js';
+import { KIN_MOST, KIN_PER_BONUS, KIN_PER_RANK } from '../../tongues-kin.js';
 
 /** The anchor the ⋯ menu and the search scroll to. */
 export const CAMPAIGN_PANEL_ID = 'campaign-rules';
@@ -178,6 +179,21 @@ export function campaignPanel(model, ctx = {}) {
   const featHint = !featTiers.length ? 'No tier grants a mythic feat.'
     : `A mythic feat at tier${featTiers.length > 1 ? 's' : ''} ${featList}.`;
 
+  /* What raises how much of a related language a character makes out. */
+  const relatedOff = !rules.relatedTongues;
+  const byAbility = rules.relatedBy === 'ability' || rules.relatedBy === 'both';
+  const abilityName = { int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+  const relatedControl = `${ruleSelect('relatedBy', rules.relatedBy, [
+    ['none', 'Nothing'], ['linguistics', 'Linguistics ranks'], ['ability', 'Ability bonus'], ['both', 'Both'],
+  ], 'What raises understanding of a related language', relatedOff)}${byAbility
+    ? ` ${ruleSelect('relatedAbility', rules.relatedAbility, Object.entries(abilityName), 'Which ability', relatedOff)}` : ''}`;
+  const relatedHint = {
+    none: 'Each pair of related languages has a fixed share of words understood.',
+    linguistics: `A character starts at half the pair's share. Each Linguistics rank adds ${KIN_PER_RANK} words in a hundred, up to ${KIN_MOST}.`,
+    ability: `A character starts at half the pair's share. Each point of ${abilityName[rules.relatedAbility]} bonus adds ${KIN_PER_BONUS} words in a hundred, up to ${KIN_MOST}.`,
+    both: `A character starts at half the pair's share. Each Linguistics rank adds ${KIN_PER_RANK} words in a hundred and each point of ${abilityName[rules.relatedAbility]} bonus ${KIN_PER_BONUS}, up to ${KIN_MOST}.`,
+  }[rules.relatedBy];
+
   return collapsible(model, CAMPAIGN_PANEL_ID, `<section class="panel span2 campaign" id="${CAMPAIGN_PANEL_ID}">
       <h3>Campaign rules
         <span class="badge${changed.size ? ' player' : ' ok'}">${changed.size ? `${changed.size} changed` : 'defaults'}</span>
@@ -296,6 +312,14 @@ export function campaignPanel(model, ctx = {}) {
     `<input type="text" value="${esc(d.campaign?.currency ?? '')}" placeholder="${esc(rules.currency)}" data-set="campaign.currency"
           data-kind="text" aria-label="Currency name" style="width:9rem">`,
     'Name of the campaign currency.'))}
+        ${group('Game Languages',
+          row('relatedTongues', 'Related Language Intelligibility', check('relatedTongues', 'Related Language Intelligibility'),
+    'A character who knows a related language partly understands a line in <strong>Speak and understand</strong>. Off: a language the character lacks is not understood at all.'),
+          row(['relatedBy', 'relatedAbility'], 'Modified by', relatedControl, relatedHint),
+          row('relatedGaps', 'Gaps possible', check('relatedGaps', 'Gaps possible', relatedOff),
+    'A word that is not understood is shown as a gap. Off: it stays as it was heard.'),
+          row('relatedMisheard', 'Misunderstandings possible', check('relatedMisheard', 'Misunderstandings possible', relatedOff),
+    'About a third of the words not understood are read as a similar-sounding wrong word, unmarked.'))}
       </div>
     </section>`);
 }

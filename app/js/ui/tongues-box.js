@@ -32,6 +32,8 @@
  * lose a half-written line.
  */
 import { esc } from '../html-escape.js';
+import { campaignRules } from '../model/campaign.js';
+import { KIN_PER_BONUS, KIN_PER_RANK, KIN_UNTRAINED } from '../tongues-kin.js';
 
 /**
  * The font files a script is drawn with, by the script's name in tongues.js:
@@ -105,7 +107,29 @@ export function speaker(model) {
   const i = model.data.identity || {};
   const known = [...String(i.nativeLanguages || '').split(/[,;]/), ...(i.languages || [])]
     .map((s) => String(s).trim()).filter(Boolean);
-  return { known, understandsAll: i.tongues === 'understand', speaksAll: i.tongues === 'speak' };
+  const who = { known, understandsAll: i.tongues === 'understand', speaksAll: i.tongues === 'speak' };
+  const related = relatedReading(model);
+  return related ? { ...who, related } : who;
+}
+
+/**
+ * How the character reads a language near one of its own, where the campaign
+ * has that (model/campaign.js, `relatedTongues`): `{ gaps, wrong, bonus, start }`
+ * for the engine, the bonus from its Linguistics ranks and an ability's
+ * bonus as the campaign counts them. Null where the campaign has not.
+ */
+export function relatedReading(model) {
+  const c = model.data;
+  const rules = campaignRules(c);
+  if (!rules.relatedTongues) return null;
+  const ranks = (c.skills || []).filter((s) => /^Linguistics\b/i.test(String(s.name || '')))
+    .reduce((t, s) => t + (Number(s.totalRanks) || 0), 0);
+  const ability = Math.max(0, Number(c.abilities?.[rules.relatedAbility]?.totalMod) || 0);
+  const by = rules.relatedBy;
+  const bonus = (by === 'linguistics' || by === 'both' ? ranks * KIN_PER_RANK : 0)
+    + (by === 'ability' || by === 'both' ? ability * KIN_PER_BONUS : 0);
+  // Where learning counts, a character with none starts from part of the share.
+  return { gaps: rules.relatedGaps, wrong: rules.relatedMisheard, bonus, start: by === 'none' ? 1 : KIN_UNTRAINED };
 }
 
 /** The panel's part: the button that opens the dialog. */
@@ -247,6 +271,14 @@ function fill(body, model, T, doc) {
     }
     const name = T.findLanguage(got.language).name;
     if (T.detect(d.heard)) dress($('[data-tongues-in="heard"]'), got.language);
+    if (got.partly) {
+      // Not a language it has, but near one: what it makes out of it. Words taken for others are not counted, or it would say which.
+      put('english', got.english);
+      const lost = got.missed + got.unknown.length;
+      note('hear', `This is ${name}, which this character does not speak. Partly understood through ${T.findLanguage(got.through).name}${
+        lost ? `; ${lost === 1 ? 'one word is' : `${lost} words are`} not understood` : ''}.`);
+      return;
+    }
     if (!got.understood) { put('english', ''); note('hear', `This is ${name}, which this character does not understand.`); return; }
     put('english', got.english);
     note('hear', got.unknown.length ? `From ${name}. ${got.unknown.length === 1 ? 'One word is' : `${got.unknown.length} words are`} not in its dictionary, shown as ${T.LOST}.` : `From ${name}.`);
