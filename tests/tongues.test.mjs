@@ -1,5 +1,5 @@
 /** Tests for the languages of the game: there and back. Run: node tests/tongues.test.mjs */
-import { GRAMMARS, LANGUAGES, LOST, MARKS, alphabet, borrowed, built, detect, findLanguage, follows, guess, hear, listen, made, ready, voices, speak, stem, word, write } from '../app/js/tongues.js';
+import { GRAMMARS, LANGUAGES, LOST, MARKS, alphabet, borrowed, built, detect, forget, findLanguage, follows, guess, hear, listen, made, ready, voices, speak, stem, word, write } from '../app/js/tongues.js';
 import { AFFIXES, ENDINGS, STRONG, analyse, build, inflect, parts, roles, shape } from '../app/js/tongues-english.js';
 import { KINDS, WORDS } from '../app/js/tongues-words.js';
 
@@ -700,6 +700,20 @@ console.log('what a people is like: how set in its ways, how far spread, and who
   const said = (line, id) => speak(line, id).roman.split(' ').length - speak(line, id, { plain: true }).roman.split(' ').length;
   check('Infernal and Celestial say whether they speak up or down', [said('I serve you, my lord.', 'infernal') - said('I serve him.', 'infernal'), said('You will kneel.', 'celestial') - said('He will kneel.', 'celestial')], [1, 1]);
   check('and to a better is not as to a lesser', speak('Rise, my lord.', 'infernal').roman.split(' ').at(-1) !== speak('Rise, you.', 'infernal').roman.split(' ').at(-1), true);
+}
+
+console.log('trying a language another way');
+{
+  const odd = () => STRONG.filter((key) => !word(inflect(...key.split(':')), 'sylvan').includes(word(key.split(':')[0], 'sylvan').slice(1, -1))).length;
+  const was = [word('went', 'sylvan'), speak('The hunters guard the old gate.', 'sylvan').roman];
+  const before = odd();
+  LANGUAGES.sylvan.rigid = 4;
+  check('forgetting what was made', [forget(), made()], [true, []]);
+  check('a language made stiffer keeps more odd forms', odd() > before + 20, true);
+  check('and still reads back', hear(speak('The hunters went home.', 'sylvan').script).english, 'The hunters went home.');
+  LANGUAGES.sylvan.rigid = 2;
+  forget();
+  check('put back, it is as it was', [word('went', 'sylvan'), speak('The hunters guard the old gate.', 'sylvan').roman], was);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

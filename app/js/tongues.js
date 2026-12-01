@@ -2593,6 +2593,17 @@ export function ready(language) {
   return true;
 }
 
+/**
+ * Forget everything that was made: every dictionary, and the affixes, marks
+ * and endings worked out for each language. For trying a language another
+ * way (its `rigid`, its `spread`, whose words it has): change it, forget, and
+ * the next line said in it is said the new way. Nothing else needs this.
+ */
+export function forget() {
+  for (const kept of [prepared, sketched, owned_, affixed, marked, ended, sounded]) kept.clear();
+  return true;
+}
+
 /** The languages whose whole dictionaries are made, by id. */
 export function made() {
   return [...prepared.keys()].map((lang) => lang.id);
