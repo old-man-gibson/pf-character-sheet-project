@@ -13,7 +13,7 @@
 import { esc } from './html-escape.js';
 
 /** The donation page (Ko-fi or similar). While it is empty, every Donate link stays hidden. */
-export const DONATE_URL = '';
+export const DONATE_URL = 'https://ko-fi.com/oldmangibson';
 
 /** Where people can reach the maintainer. */
 export const CONTACT_URL = 'https://github.com/old-man-gibson/pf-character-sheet-project/issues';
