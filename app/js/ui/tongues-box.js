@@ -2,7 +2,7 @@
  * tongues-box.js -- the Languages panel's two boxes: say a line in a language
  * the character has, and read one somebody else said.
  *
- * The engine is tongues.js, and it is not small: a list of twenty thousand
+ * The engine is tongues.js, and it is not small: a list of twenty-five thousand
  * words, and a dictionary made for each language the first time it is used.
  * So nothing of it is loaded until the box is opened, and a sheet nobody
  * opens it on costs nothing. That is also why it is in two parts.

@@ -9,13 +9,13 @@
  * Each language is a dictionary, and nobody wrote it. A language is a small
  * sound profile: the consonants a word may start on, the vowels, the ways a
  * syllable may close. Every word of a list of English (tongues-words.js,
- * some twenty thousand, commonest first) is hashed with the language's name
+ * some twenty-five thousand, commonest first) is hashed with the language's name
  * and the hash picks its syllables, so "sword" is the same Dwarven word in
  * every session and on every machine. The dictionary is made the first time
  * a language is used and read both ways: no two English words share a word,
  * so what was said can be found from what was heard.
  *
- * Four things make the result read as a language and not a cipher:
+ * Five things make the result read as a language and not a cipher:
  *
  *   - The words said most (I, you, not, and, of ...) are set by hand per
  *     language (`words`), since half of any sentence is made of them and they
@@ -24,6 +24,11 @@
  *   - Endings are taken off first and put back in the language's own way
  *     (`endings`): "guard", "guards" and "guarded" share a root, there and
  *     back (tongues-english.js).
+ *   - A word built on another is built on that one's word: "kindness" is
+ *     the language's "kind" with its own -ness, and "unkind" the same with
+ *     its un-, so words that are kin in English are heard to be kin there.
+ *     Where the piece goes is the language's grammar (GRAMMARS); what it is,
+ *     the language's own.
  *   - Names are left alone, so a listener catches "... Valeros ..." in a run
  *     of Infernal, as they would.
  *   - A language may not say a word at all (Dwarven has no "the"). Those do
@@ -42,7 +47,7 @@
  *
  * Nothing here touches the document or the page.
  */
-import { ENDINGS, analyse, inflect as inflectEnglish } from './tongues-english.js';
+import { AFFIXES, ENDINGS, analyse, inflect as inflectEnglish, parts } from './tongues-english.js';
 import { WORDS } from './tongues-words.js';
 
 /* ------------------------------------------------------------------ hash */
@@ -71,6 +76,79 @@ function rng(seed) {
 
 const pick = (list, next) => list[Math.floor(next() * list.length)];
 
+/* -------------------------------------------------------------- grammars */
+
+/**
+ * The grammars. There are forty languages and not forty ways to put a
+ * sentence together: languages that are kin share one, and each is made on
+ * the lines of a language of ours (`like`), from which it takes a handful of
+ * habits and no more. A language names its grammar (`grammar`).
+ *
+ * So far a grammar says how a word is built on another: where each of the
+ * AFFIXES of tongues-english.js goes. One goes behind the word unless it is
+ * named in
+ *
+ *   front    before the word
+ *   wrap     about it, a piece on either side
+ *   within   inside it, after its first vowel
+ *   twice    the word said twice over
+ *   half     its first syllable said twice
+ *   word     a word of the language itself joined on (`un: 'not'`), on the
+ *            side the affix would have gone
+ *
+ * `harmony` gives every affix two forms, and a word takes the one that suits
+ * its last vowel. `soften` has an affix on the front change the sound the
+ * word began on. `long` makes the affixes two syllables and not one.
+ *
+ * What the affixes themselves are is each language's own: made from its
+ * sounds as its words are (`affixes`), or a parent's with the sounds shifted.
+ */
+export const GRAMMARS = {
+  // Dwarven, Giant, Cyclops. "Without" and "full" are words joined on, as -lauss and -fullr were.
+  norse: { like: 'Old Norse', front: 'un mis non', word: { less: 'without', ful: 'full' } },
+  // Elven, Undercommon, Dark Folk. Everything goes behind, and bends to the word's vowels.
+  finnish: { like: 'Finnish', harmony: true },
+  // Infernal, Abyssal, Strix.
+  latin: { like: 'Latin and Greek', front: 'un re dis mis non' },
+  // Orc, Goblin, Gnoll. Everything behind, one after another.
+  turkic: { like: 'Turkish and Mongolian', harmony: true },
+  // Gnome, Halfling. The nearest to English.
+  dutch: { like: 'Dutch', front: 'un re dis mis non' },
+  // Sylvan, Aklo, Druidic. What goes on the front softens what follows it.
+  celtic: { like: 'Welsh and Irish', front: 'un re dis mis non', soften: true },
+  // Treant, Vegepygmy. Long pieces, all behind.
+  inuit: { like: 'Inuktitut', long: true },
+  // Aquan. A thing more so is the thing said again.
+  hawaiian: { like: 'Hawaiian', front: 'un re dis mis non er', twice: 'most', half: 'more' },
+  // Auran. No affixes at all: a word is built by joining another word to it.
+  mandarin: {
+    like: 'Mandarin',
+    front: 'un re dis mis non more most able less',
+    word: {
+      un: 'not', non: 'no', re: 'again', dis: 'off', mis: 'wrong', more: 'more', most: 'most', able: 'can',
+      less: 'without', ness: 'state', ful: 'full', er: 'person', ly: 'way',
+    },
+  },
+  // Ignan. Everything on the front.
+  swahili: { like: 'Swahili', front: AFFIXES.join(' ') },
+  // Terran. Behind, but for the two that make a noun, as nam- and nu- did.
+  sumerian: { like: 'Sumerian', front: 'ness er' },
+  // Celestial, Sphinx, Necril. What makes a noun or an adjective of a word goes about it.
+  semitic: { like: "Arabic, Ge'ez and Egyptian", front: 'un re dis mis non', wrap: 'ness er able' },
+  // Draconic. The same bones, and nothing said shortly.
+  draconic: { like: 'classical Arabic', front: 'un re dis mis non', wrap: 'ness er able ful less', long: true },
+  // Tengu, Samsaran.
+  japanese: { like: 'Japanese and Korean', front: 'un non' },
+  // Nagaji, Vishkanya, Vanaran.
+  indic: { like: 'Sanskrit and Hindi', front: 'un re dis mis non' },
+  // Sasquatch, Rougarou, Catfolk, Boggard, Grippli.
+  salish: { like: 'Salish', front: 'er', twice: 'most', half: 'more' },
+  // Aboleth. A stack on the front; only what names the doer or the state trails behind.
+  navajo: { like: 'Navajo', front: 'un re dis mis non ful less able more most ly' },
+  // D'ziriak. Like nothing of ours: a word is opened and the piece put inside.
+  hive: { like: 'nothing of ours', within: AFFIXES.join(' ') },
+};
+
 /* ------------------------------------------------------------- languages */
 
 /**
@@ -96,6 +174,9 @@ const set = (s) => s.split(' ').map((x) => (x === '_' ? '' : x));
  *              as [after a consonant, after a vowel]
  *   words      the words set by hand, each its own; an empty one is not said
  *              at all, and so does not come back
+ *   grammar    which of the GRAMMARS it follows
+ *   affixes    affixes set by hand in place of the ones made for it, each as
+ *              it is written in `shaped`
  *   letters    our spelling to the script's, longest match first
  *   stops      punctuation the script has its own marks for
  *
@@ -136,6 +217,7 @@ export const LANGUAGES = {
     name: 'Dwarven',
     aliases: ['dwarvish'],
     script: 'Runic',
+    grammar: 'norse',
     initials: set('k kh g d t th b r z m n h l d g b z k dr kr gr br thr sk st _'),
     onsets: set('k g d t b r z m n l d g z r'),
     clusters: set('dr gr kr br zd'),
@@ -180,6 +262,7 @@ export const LANGUAGES = {
     name: 'Elven',
     aliases: ['elvish'],
     script: 'Georgian',
+    grammar: 'finnish',
     initials: set('l n m s th v r f h t d l s n _ _ _ _'),
     onsets: set('l n m s th v r f t d l n r l'),
     clusters: set('lth nd ll nn ss rn lv'),
@@ -224,6 +307,7 @@ export const LANGUAGES = {
     name: 'Infernal',
     aliases: [],
     script: 'Glagolitic',
+    grammar: 'latin',
     initials: set('z x v sh zh k r t ts b g m n s d z x v vr zr kr shk dz _'),
     onsets: set('z x v sh zh k r t ts b g m n s d l'),
     clusters: set('vr zr kr shk xt st zg'),
@@ -268,6 +352,7 @@ export const LANGUAGES = {
     name: 'Abyssal',
     aliases: [],
     script: 'Glagolitic',
+    grammar: 'latin',
     // Infernal's words, worn down: its hisses gone to growls, its vowels darkened.
     from: [{
       language: 'infernal',
@@ -307,6 +392,7 @@ export const LANGUAGES = {
     name: 'Undercommon',
     aliases: [],
     script: 'Old Georgian',
+    grammar: 'finnish',
     // Elven underneath, hushed and darkened, with Dwarven words taken as they are.
     from: [
       {
@@ -352,6 +438,7 @@ export const LANGUAGES = {
     name: 'Orc',
     aliases: ['orcish'],
     script: 'Old Italic',
+    grammar: 'turkic',
     initials: set('g gr k kr z zg r m n b d sh t g k z ur _'),
     onsets: set('g k z r m n b d sh t g z'),
     clusters: set('gr kr zg br dr'),
@@ -385,6 +472,7 @@ export const LANGUAGES = {
     name: 'Goblin',
     aliases: [],
     script: 'Pictures',
+    grammar: 'turkic',
     // Orc said higher and faster: every vowel a step up, every stop a step sharper.
     from: [{
       language: 'orc',
@@ -422,6 +510,7 @@ export const LANGUAGES = {
     name: 'Halfling',
     aliases: [],
     script: 'Shavian',
+    grammar: 'dutch',
     initials: set('p b t d m n l w h f s th k p b t m h _'),
     onsets: set('p b t d m n l w f s k b m l'),
     clusters: set('bl pl mb nd'),
@@ -453,6 +542,7 @@ export const LANGUAGES = {
     name: 'Gnome',
     aliases: ['gnomish'],
     script: 'Deseret',
+    grammar: 'dutch',
     // Halfling with every vowel given a run-up, and endings that take their time.
     from: [{
       language: 'halfling',
@@ -488,6 +578,7 @@ export const LANGUAGES = {
     name: 'Sylvan',
     aliases: [],
     script: 'Coptic',
+    grammar: 'celtic',
     initials: set('l n m s sh f w y r th h t l s f _ _ _'),
     onsets: set('l n m s sh f w y r th t l n'),
     clusters: set('ly ny sy lw'),
@@ -520,6 +611,7 @@ export const LANGUAGES = {
     name: 'Aklo',
     aliases: [],
     script: 'Gothic',
+    grammar: 'celtic',
     // Sylvan from the far side: soft sounds gone hard, bright vowels gone under.
     from: [{
       language: 'sylvan',
@@ -555,6 +647,7 @@ export const LANGUAGES = {
     name: 'Necril',
     aliases: [],
     script: 'Hieroglyphs',
+    grammar: 'semitic',
     initials: set('kh sh h n m r t s k q dj tj n s kh _'),
     onsets: set('kh sh h n m r t s k q dj n t'),
     clusters: set('nkh skh'),
@@ -588,6 +681,7 @@ export const LANGUAGES = {
     name: 'Druidic',
     aliases: [],
     script: 'Ogham',
+    grammar: 'celtic',
     initials: set('b l f s n h d t k m g r d k g _ _'),
     onsets: set('b l f s n d t k m g r l n r'),
     clusters: set('dr gr br ld nd'),
@@ -621,6 +715,7 @@ export const LANGUAGES = {
     name: 'Tengu',
     aliases: [],
     script: 'Katakana',
+    grammar: 'japanese',
     // Whole syllables, not letters: every word is a run of these, sometimes closed with an n.
     morae: set('a i u e o ka ki ku ke ko sa su se so ta te to na ni nu ne no ha hi he ho ma mi mu me mo ra ri ru re ro ga gi gu ge go za zu ze zo da de do ba bi bu be bo pa pi pu pe po shi chi tsu fu ji ya yu yo wa kya kyu kyo sha shu sho cha chu cho ja ju jo rya ryu ryo ka ki ku ko ta to na no ma mo ra ri ru sa so ha ya yo wa'),
     initials: [], onsets: [], clusters: [], nuclei: [],
@@ -665,6 +760,7 @@ export const LANGUAGES = {
     name: "D'ziriak",
     aliases: ['dziriak'],
     script: 'Dots',
+    grammar: 'hive',
     initials: set('z z tz ts k ch kz tk dz r zr t k z _'),
     onsets: set('z k t ts ch r dz z k'),
     clusters: set('kz tk zr tz kt'),
@@ -698,6 +794,7 @@ export const LANGUAGES = {
     name: 'Treant',
     aliases: [],
     script: 'Old Permic',
+    grammar: 'inuit',
     initials: set('b d r l m n h br dr gr w l m b _'),
     onsets: set('b d r l m n w l r m'),
     clusters: set('mb nd rd ld'),
@@ -732,6 +829,7 @@ export const LANGUAGES = {
     name: 'Vegepygmy',
     aliases: [],
     script: 'Taps',
+    grammar: 'inuit',
     initials: set('t t k k d p b tk t k'),
     onsets: set('t k d p b t k'),
     clusters: set('tk kt'),
@@ -779,6 +877,7 @@ export const LANGUAGES = {
     name: 'Aquan',
     aliases: [],
     script: 'Sinhala',
+    grammar: 'hawaiian',
     // Water: nothing hard in it, and hardly a syllable closed.
     initials: set('l w m n sh l w m _ _'),
     onsets: set('l w m n sh l w'),
@@ -815,6 +914,7 @@ export const LANGUAGES = {
     name: 'Auran',
     aliases: [],
     script: 'Ol Chiki',
+    grammar: 'mandarin',
     // Air: breath and hiss, said mostly on the way out.
     initials: set('h s f th wh sh h s f _ _'),
     onsets: set('h s f th l r sh'),
@@ -847,6 +947,7 @@ export const LANGUAGES = {
     name: 'Ignan',
     aliases: [],
     script: 'Carian',
+    grammar: 'swahili',
     // Fire: short, sharp and crackling, every word spat.
     initials: set('k t s ts kr tr sk z ch p k t'),
     onsets: set('k t s ts z ch r p'),
@@ -879,6 +980,7 @@ export const LANGUAGES = {
     name: 'Terran',
     aliases: [],
     script: 'Cuneiform',
+    grammar: 'sumerian',
     // Earth: slow and heavy, one whole syllable set down after another.
     morae: set('ba bi bu da di du ga gi gu ka ki ku la li lu ma me mi mu na ne ni nu ra ri ru sa si su ta te ti tu za zi zu ha hi hu pa pi sha she shu gu du ru mu ga da ba ku zu'),
     initials: [],
@@ -919,6 +1021,7 @@ export const LANGUAGES = {
     name: 'Celestial',
     aliases: [],
     script: 'Ethiopic',
+    grammar: 'semitic',
     // Bright and sonorous. Written a syllable to a sign, a closing consonant with a sign of its own.
     initials: set('l r m n v th s h z sh _ _'),
     onsets: set('l r m n v th s z'),
@@ -962,6 +1065,7 @@ export const LANGUAGES = {
     name: 'Draconic',
     aliases: [],
     script: 'Old South Arabian',
+    grammar: 'draconic',
     // Hard and hissing, with a rasp at the back of the throat.
     initials: set('th x k s v d r z sh kr dr vr th x'),
     onsets: set('th x k s v d r z sh l'),
@@ -997,6 +1101,7 @@ export const LANGUAGES = {
     name: 'Giant',
     aliases: [],
     script: 'Younger Runes',
+    grammar: 'norse',
     // Few sounds, all of them big. Its runes are cousins of the Dwarven ones, and no two are shared.
     initials: set('g gr th thr k b d h m r st _'),
     onsets: set('g th k b d m r l n'),
@@ -1030,6 +1135,7 @@ export const LANGUAGES = {
     name: 'Cyclops',
     aliases: [],
     script: 'Linear A',
+    grammar: 'norse',
     // Giant as it was when it had an empire: the vowels still long, the stops not yet worn soft.
     from: [{
       language: 'giant',
@@ -1065,6 +1171,7 @@ export const LANGUAGES = {
     name: 'Gnoll',
     aliases: [],
     script: 'Lycian',
+    grammar: 'turkic',
     // Yips, snarls and something too like laughing.
     initials: set('y g gn h hr r k n sn y h'),
     onsets: set('y g r k n h'),
@@ -1098,6 +1205,7 @@ export const LANGUAGES = {
     name: 'Aboleth',
     aliases: [],
     script: 'Orbs',
+    grammar: 'navajo',
     // Older than speech, and not made for a mouth. Written in rings and discs: whole, halved,
     // quartered, crossed. They are shapes any device can draw, which its first script was not.
     morae: set('bu bo ba boo buu bao gu go ga goo guu gao lu lo la loo luu lao mu mo ma moo muu mao nu no na noo nuu nao phu pho pha phoo phuu phao thu tho tha thoo thuu thao khu kho kha khoo khuu khao glu glo gla gloo gluu glao blu blo bla bloo bluu blao u o a oo uu ao glu blu gloo bloo uu oo'),
@@ -1135,6 +1243,7 @@ export const LANGUAGES = {
     name: 'Boggard',
     aliases: [],
     script: 'Elbasan',
+    grammar: 'salish',
     // A croak for every word, from somewhere low in the throat.
     initials: set('g gr b bl gl r k d g b _'),
     onsets: set('g b r k d l m'),
@@ -1168,6 +1277,7 @@ export const LANGUAGES = {
     name: 'Grippli',
     aliases: [],
     script: 'Vithkuqi',
+    grammar: 'salish',
     // Boggard up in the trees: the croak gone to a chirp, every sound lighter by a step.
     from: [{
       language: 'boggard',
@@ -1203,6 +1313,7 @@ export const LANGUAGES = {
     name: 'Catfolk',
     aliases: [],
     script: 'Osmanya',
+    grammar: 'salish',
     // Purrs and trills, and a hiss kept for emphasis.
     initials: set('m mr n ny r s f sh p t m n'),
     onsets: set('m n r s f sh p t ny'),
@@ -1236,6 +1347,7 @@ export const LANGUAGES = {
     name: 'Dark Folk',
     aliases: ['darkfolk'],
     script: 'Caucasian Albanian',
+    grammar: 'finnish',
     // Whispered, as if someone might be listening.
     initials: set('s sh kh h th n m v s sh _'),
     onsets: set('s sh kh h th n m v l'),
@@ -1269,6 +1381,7 @@ export const LANGUAGES = {
     name: 'Sphinx',
     aliases: [],
     script: 'Anatolian',
+    grammar: 'semitic',
     // Measured and ancient: a tongue for questions.
     initials: set('kh s r n m t p h q z _'),
     onsets: set('kh s r n m t p h q z'),
@@ -1302,6 +1415,7 @@ export const LANGUAGES = {
     name: 'Strix',
     aliases: [],
     script: 'Linear B',
+    grammar: 'latin',
     // Clipped and shrill, a syllable to a sign.
     morae: set('ka ke ki ko ku pa pe pi po pu ra re ri ro ru sa se si so su ta te ti to tu wa we wi wo za ze zo ki ki ri ri te ke ku ti'),
     initials: [],
@@ -1344,6 +1458,7 @@ export const LANGUAGES = {
     name: 'Samsaran',
     aliases: [],
     script: 'Hangul',
+    grammar: 'japanese',
     // Even and unhurried: the speech of people who have had many lives to practise it.
     initials: set('s n m r h j ch d g b k t p _ _'),
     onsets: set('s n m r h j ch d g b k t p'),
@@ -1384,6 +1499,7 @@ export const LANGUAGES = {
     name: 'Nagaji',
     aliases: [],
     script: 'Brahmi',
+    grammar: 'indic',
     // Long, level and sibilant.
     initials: set('s sh n k t d r v h s sh'),
     onsets: set('s sh n k t d r v h l'),
@@ -1421,6 +1537,7 @@ export const LANGUAGES = {
     name: 'Vishkanya',
     aliases: [],
     script: 'Bengali',
+    grammar: 'indic',
     // Nagaji said softly: the hard stops gone, and the long vowel rounded.
     from: [{
       language: 'nagaji',
@@ -1460,6 +1577,7 @@ export const LANGUAGES = {
     name: 'Vanaran',
     aliases: [],
     script: 'Devanagari',
+    grammar: 'indic',
     // Quick and bouncing, with a hoot in it.
     initials: set('h k v b m n r ch j d p g h k'),
     onsets: set('h k v b m n r ch j d p g l'),
@@ -1497,6 +1615,7 @@ export const LANGUAGES = {
     name: 'Rougarou',
     aliases: [],
     script: 'Old Hungarian',
+    grammar: 'salish',
     // Growled, and drawn out at the end into something near a howl. Written right to left.
     initials: set('r r g gr h w hr l v _'),
     onsets: set('r g h w l v n'),
@@ -1531,6 +1650,7 @@ export const LANGUAGES = {
     name: 'Sasquatch',
     aliases: [],
     script: 'Tifinagh',
+    grammar: 'salish',
     // Hoots, hums and a few low words. Much is said by knocking on things, which this does not write.
     initials: set('h hw m w b g n _'),
     onsets: set('h m w b g n'),
@@ -1614,6 +1734,16 @@ function english() {
   return listed;
 }
 
+let buildings = null;
+/** The words on the list that are built on another: each to `[base, affix]`. */
+function builds() {
+  if (buildings) return buildings;
+  buildings = new Map();
+  const known = (w) => english().has(w);
+  for (const w of english()) { const a = parts(w, known); if (a) buildings.set(w, [a.base, a.affix]); }
+  return buildings;
+}
+
 /**
  * A word of English as a root and the ending it carries: `{ root, ending }`,
  * ending one of '', 's', 'past', 'prog', 'poss'. A word on the list is its
@@ -1671,6 +1801,129 @@ function inflect(lang, word, ending) {
   return word + rule.suffix[/[aeiou]$/.test(word) ? 1 : 0];
 }
 
+/** Where a grammar puts an affix: 'back' unless it says otherwise. */
+function placed(grammar, affix) {
+  if (grammar.word?.[affix]) return 'word';
+  for (const place of ['wrap', 'within', 'twice', 'half', 'front']) {
+    if (grammar[place]?.split(' ').includes(affix)) return place;
+  }
+  return 'back';
+}
+
+/**
+ * A piece for an affix, in the language's sounds: an open syllable for the
+ * front of a word or the inside of one, a whole one for the back. `other` is
+ * the same piece on another vowel, for a grammar whose affixes have two forms.
+ */
+function shaped(lang, key, salt, open, count) {
+  const next = rng(hash(`${lang.id}+${key}${salt ? `:${salt}` : ''}`));
+  let piece = '';
+  let other = '';
+  for (let s = 0; s < count; s++) {
+    if (lang.morae) {
+      const mora = pick(lang.morae, next);
+      piece += mora;
+      other += s === count - 1 ? pick(lang.morae.filter((m) => m !== mora), next) : mora;
+      continue;
+    }
+    const onset = pick(open && s === 0 ? lang.initials : lang.onsets, next) || pick(lang.onsets, next);
+    const nucleus = pick(lang.nuclei, next);
+    const second = pick(lang.nuclei.filter((n) => n !== nucleus), next) ?? nucleus;
+    const coda = open || s < count - 1 ? '' : pick(lang.finals, next);
+    piece += onset + nucleus + coda;
+    other += onset + (s === count - 1 ? second : nucleus) + coda;
+  }
+  return [piece, other];
+}
+
+const affixed = new Map();
+/**
+ * A language's affixes: each of AFFIXES as `{ place, front, back, word }`,
+ * `front` and `back` each a piece in its two forms. Made once, from the
+ * language's sounds alone, so they are the same whatever else has been made.
+ * A language that comes of another has its parent's, shifted as its words
+ * are, where the two share a grammar; and one whose endings are whichever a
+ * word fell into (Abyssal) keeps its own beside them, and a word takes either.
+ */
+function affixes(lang) {
+  let made = affixed.get(lang);
+  if (made) return made;
+  made = new Map();
+  affixed.set(lang, made);
+  const grammar = GRAMMARS[lang.grammar];
+  const from = lang.from?.[0];
+  const parent = from && LANGUAGES[from.language].grammar === lang.grammar ? affixes(LANGUAGES[from.language]) : null;
+  const keys = Object.keys(from?.shifts ?? {}).sort((a, b) => b.length - a.length);
+  const shift = (piece) => (keys.length ? piece.replace(new RegExp(keys.join('|'), 'g'), (m) => from.shifts[m]) : piece);
+  const erratic = Object.values(lang.endings).some(Array.isArray);
+  // What is taken: the endings, and each piece as it is made.
+  const taken = new Set(Object.values(lang.endings).flat()
+    .flatMap((rule) => [rule.prefix && `<${rule.prefix}`, ...(rule.suffix ?? []).map((piece) => `>${piece}`)]).filter(Boolean));
+  const count = grammar.long ? 2 : 1;
+  const fresh = (affix, side) => {
+    for (let salt = 0; ; salt++) {
+      const pair = shaped(lang, `${affix}${side}`, salt, side !== '>', count);
+      if (!pair.some((piece) => taken.has(side + piece))) return pair;
+    }
+  };
+  for (const affix of AFFIXES) {
+    const place = placed(grammar, affix);
+    const entry = { place, word: grammar.word?.[affix] };
+    const sides = place === 'wrap' ? ['<', '>'] : place === 'back' ? ['>'] : ['<'];
+    if (place === 'word') sides[0] = grammar.front?.split(' ').includes(affix) ? '<' : '>';
+    for (const side of sides) {
+      const set = lang.affixes?.[affix]?.[side === '<' ? 0 : 1];
+      const theirs = parent?.get(affix)[side === '<' ? 'front' : 'back'];
+      let pairs = [set ? [set, set] : theirs ? theirs[0].map(shift) : fresh(affix, side)];
+      if (pairs[0].some((piece) => taken.has(side + piece))) pairs = [fresh(affix, side)];
+      else if (theirs && erratic) pairs.push(fresh(affix, side));
+      if (!grammar.harmony) pairs = pairs.map(([piece]) => [piece, piece]);
+      for (const pair of pairs) for (const piece of pair) taken.add(side + piece);
+      entry[side === '<' ? 'front' : 'back'] = pairs;
+    }
+    made.set(affix, entry);
+  }
+  return made;
+}
+
+/** A word's first sound made soft, as a thing on the front of it does in some grammars. */
+const SOFT = { p: 'b', t: 'd', k: 'g', b: 'v', m: 'v', s: 'z', f: 'v' };
+function soften(lang, word) {
+  const first = Object.keys(lang.letters).sort((a, b) => b.length - a.length).find((l) => word.startsWith(l));
+  const soft = first && SOFT[first];
+  return soft && lang.letters[soft] ? soft + word.slice(first.length) : word;
+}
+
+/**
+ * A word built on another the language's way: (its word for kind, ness) is
+ * its word for kindness. `there` is the dictionary so far, for a grammar that
+ * builds with words; one it does not have yet is made up for by a piece.
+ */
+function build(lang, word, affix, there) {
+  const grammar = GRAMMARS[lang.grammar];
+  const { place, front, back, word: english_ } = affixes(lang).get(affix);
+  const start = /^[^aeiou]*[aeiou]+/.exec(word)?.[0] ?? '';
+  // Which of its forms: the one the word's spelling falls to, and of that the one for its last vowel.
+  const form = (pairs) => {
+    const pair = pairs[pairs.length > 1 ? hash(`${word}+${affix}`) % pairs.length : 0];
+    return pair[/[eiy][^aeiou]*$/.test(word) ? 1 : 0];
+  };
+  const before = (piece) => piece + (grammar.soften ? soften(lang, word) : word);
+  switch (place) {
+    case 'twice': return word + word;
+    case 'half': return start + word;
+    case 'within': return start + form(front) + word.slice(start.length);
+    case 'wrap': return form(front) + word + form(back);
+    case 'word': {
+      const joined = there.get(english_);
+      if (front) return before(joined || form(front));
+      return word + (joined || form(back));
+    }
+    case 'front': return before(form(front));
+    default: return word + form(back);
+  }
+}
+
 /**
  * The dictionary: `there`, an English root to the language's; `back`, every
  * form of every word, in our letters and in the script's, to the English
@@ -1678,7 +1931,10 @@ function inflect(lang, word, ending) {
  *
  * Hand-set words go in first and as they stand. Then the list, in order:
  * a word whose spelling, or any form of it, is already something else is
- * spelled again until it is its own.
+ * spelled again until it is its own. A word built on another (`builds`) is
+ * not spelled afresh but built (`build`), the word it is built on going in
+ * before it; `grown` is the roots that were. A built word is a root like any
+ * other once it is in, so it is found again the way every word is.
  */
 function prepare(lang, whole = true) {
   const kept = whole ? prepared : sketched;
@@ -1772,15 +2028,31 @@ function prepare(lang, whole = true) {
   }
   for (const [root, word] of set) if (word) enter(root, word, false);
   // The parents' hand-set words next, so the words said most keep their plain shifted form.
-  const rest = [...parents.flatMap((f) => Object.keys(f.lang.words)), ...SMALL, ...(whole ? english() : [])];
-  for (const root of rest) {
-    if (there.has(root)) continue;
+  // The roots whose words were built on another's, each to `[base, affix]`.
+  const grown = new Map();
+  /** A root that has no word yet is given one. */
+  const place = (root, built) => {
+    if (there.has(root)) return;
+    // A word built on another is that one's word built on the same way, where that is free.
+    if (built) {
+      place(built[0], builds().get(built[0]));
+      const base = there.get(built[0]);
+      const plain = base ? build(lang, base, built[1], there) : '';
+      // Taken already: the same with a syllable on the end, as a parent's word has.
+      for (let salt = 0; plain && salt < 4; salt++) {
+        const word = plain + (salt ? invent(lang, `${root}+`, salt, 1) : '');
+        if (free(word)) { enter(root, word, true); grown.set(root, built); return; }
+      }
+    }
     for (let salt = 0; ; salt++) {
       const word = coin(root, salt);
       if (!word) { there.set(root, ''); break; }
       if (free(word)) { enter(root, word, true); break; }
     }
-  }
+  };
+  // The words said most are never built: they are spelled before anything they could be built on.
+  for (const root of [...parents.flatMap((f) => Object.keys(f.lang.words)), ...SMALL]) place(root);
+  if (whole) for (const root of english()) place(root, builds().get(root));
   const own = alphabet(lang);
   /** Written signs in whatever case the language keeps; `key` settles which, the same every time. */
   const dress = (flat, key) => {
@@ -1812,7 +2084,7 @@ function prepare(lang, whole = true) {
     }
     return out;
   };
-  p = { there, back, script, draw, own, spellOut, spellBack };
+  p = { there, back, grown, script, draw, own, spellOut, spellBack };
   kept.set(lang, p);
   return p;
 }
@@ -1865,6 +2137,19 @@ export function word(english_, language) {
   const a = stem(w, lang);
   if (!a) return stranger(lang, w);
   return inflect(lang, prepare(lang).there.get(a.root), a.ending);
+}
+
+/**
+ * What a word is built on in the language, as `{ base, affix }` in English:
+ * its word for "kindness" is its word for "kind" with its `ness`. Null for a
+ * word that stands alone there, which one built in English still may: where
+ * the built word was already another's, it has a word of its own instead.
+ */
+export function built(english_, language) {
+  const lang = need(language);
+  const a = stem(String(english_).toLowerCase(), lang);
+  const made = a && prepare(lang).grown.get(a.root);
+  return made ? { base: made[0], affix: made[1] } : null;
 }
 
 /** A word in our letters, written in the language's script. */

@@ -1,6 +1,6 @@
 /**
  * tongues-english.js -- just enough English for tongues.js to take a word's
- * ending off and put it back.
+ * ending off and put it back, and to tell a word built on another.
  *
  * "guarded" is `guard` with a past ending, and `guard` with a past ending is
  * "guarded" again. Both directions live here because the second checks the
@@ -9,6 +9,9 @@
  * English come back as it was written -- "hoping" is `hope`, not `hop`,
  * because `hop` would come back as "hopping" -- and a word the rules get
  * wrong ("beginning", "photos") is simply kept whole.
+ *
+ * The same goes for what a word is built with: "kindness" is `kind` with
+ * `ness` because `kind` with `ness` is "kindness" again (`parts`, `build`).
  *
  * Nothing is imported: tools/tongues-words.mjs uses this to make the word
  * list that tongues.js then reads.
@@ -86,7 +89,7 @@ export function inflect(root, ending) {
 function guesses(w) {
   const out = [];
   const add = (root, ending) => { if (root && root.length >= 2) out.push([root, ending]); };
-  if (IRREGULAR[w]) out.push(IRREGULAR[w]);
+  if (Object.hasOwn(IRREGULAR, w)) out.push(IRREGULAR[w]);
   if (w.endsWith('ies')) add(`${w.slice(0, -3)}y`, 's');
   if (w.endsWith('s')) add(w.slice(0, -1), 's');
   if (w.endsWith('es')) add(w.slice(0, -2), 's');
@@ -112,6 +115,123 @@ function guesses(w) {
 export function analyse(word, known) {
   for (const [root, ending] of guesses(word)) {
     if (known(root) && inflect(root, ending) === word) return { root, ending };
+  }
+  return null;
+}
+
+/* --------------------------------------------------------- word-building */
+
+/**
+ * What a word may be built with, besides an ending: "unkind" is `kind` with
+ * `un`, "kindness" is `kind` with `ness`, and "unkindness" is "unkind" with
+ * `ness` in turn. `er` is the one who does a thing (hunter); `more` and
+ * `most` are the -er and -est of comparing (kinder, kindest).
+ */
+export const AFFIXES = ['un', 're', 'dis', 'mis', 'non', 'ness', 'ful', 'less', 'able', 'er', 'more', 'most', 'ly'];
+const FRONT = ['un', 're', 'dis', 'mis', 'non'];
+
+/**
+ * Words that only look built: "number" is not one who numbs. They are kept
+ * whole, as a word the rules get wrong always is. With a stroke and an affix,
+ * it is that one reading alone that is wrong: a diver dives, and is not more
+ * dive.
+ */
+const WHOLE = new Set(`
+  capable miserable portable probable arable amenable parable mutable habitable disable/able
+  better bother brother buffer corner cover dinner ever former inner lesser letter manner master
+  matter mother offer quarter refer server summer center banner beer bitter bugger butter charter
+  copper flower gutter hammer ladder litter meter mutter peer porter render shoulder shower stagger
+  tender tower wander liter chequer badger barber batter beaker bedder bunker canter caper chipper
+  clover cooper courser cower crater dimer fester glower goner grouper halter heather hinder hooter
+  hover hunger jabber knacker lather ledger leer limber manger muster pager patter pepper pester pier
+  ponder primer pucker putter rafter saucer skewer slobber spanner spatter splatter splinter stater
+  supper taper tier titter totter twitter wager waver welter whisker wicker wither luster hunker homer
+  hyper mister
+  business witness wilderness
+  discuss display disease disgust dismiss distort distract distribute discourse dispatch dissect
+  dissection distend distraction distill dismay dissing discord
+  mischief nonplus unless union
+  recent record refuse relate release remain remember repair repeat report request reserve
+  resolution resolve resort restrict reveal reverse reactor refine reflex reliability repetition
+  reside resign restrain retail retire retract revenue revise revision revolt reward rebate rebuff
+  recant recitation recite recoup recourse recurrent redeem redress refraction regale regent
+  rehearse relent remiss remission repeal repercussion repose republic repulse respite restore
+  retort retreat retraction reversion revile reprise
+  apply assembly imply reply supply silly ally jelly multiply belly bully dolly filly gully hilly
+  tally early chilly frilly woolly smelly comely portly
+  number liver temper archer/more bummer diver/more earner/more feller flasher/more flipper/more
+  gamer/more liker punker salter slacker/more squinter/more tanner/more tarrier swisher sweller
+  weer flier/more rummer opener/more forwarder/more frequenter/more chiller/more diviner/more
+  prompter/more idler/more
+  honest interest forest modest priest divest earnest molest tempest
+`.split(/\s+/).filter(Boolean));
+
+/** A long word that ends consonant-y turns the y to i before most things: happy, happiness. */
+const softened = (w) => (w.length > 3 && /[^aeiou]y$/.test(w) ? `${w.slice(0, -1)}i` : w);
+
+/** A word built on another, as English writes it: (kind, ness) -> kindness. */
+export function build(base, affix) {
+  if (FRONT.includes(affix)) return affix + base;
+  switch (affix) {
+    case 'ness':
+    case 'ful':
+    case 'less':
+      return softened(base) + affix;
+    case 'able':
+      if (/[^aeiou]y$/.test(base)) return `${base.slice(0, -1)}iable`;
+      if (/[^cg]e$/.test(base) && !/[aeiou]e$/.test(base)) return `${base.slice(0, -1)}able`;
+      return `${doubled(base)}able`;
+    case 'er':
+    case 'more':
+    case 'most': {
+      const tail = affix === 'most' ? 'est' : 'er';
+      if (base.endsWith('e')) return base + tail.slice(1);
+      if (/[^aeiou]y$/.test(base)) return `${base.slice(0, -1)}i${tail}`;
+      return doubled(base) + tail;
+    }
+    case 'ly':
+      if (base.endsWith('ic')) return `${base}ally`;
+      if (base.endsWith('ll')) return `${base}y`;
+      if (/[^aeiou]le$/.test(base)) return `${base.slice(0, -1)}y`;
+      if (base.endsWith('ue')) return `${base.slice(0, -1)}ly`;
+      return `${softened(base)}ly`;
+    default:
+      return base;
+  }
+}
+
+/** The words a word might be built on, likeliest first. */
+function bases(w) {
+  const out = [];
+  const add = (base, affix) => { if (base && base.length >= (affix === 're' ? 4 : 3)) out.push([base, affix]); };
+  const cut = (tail, affix, ...puts) => {
+    if (!w.endsWith(tail)) return;
+    const head = w.slice(0, -tail.length);
+    add(head, affix);
+    for (const put of puts) add(put(head), affix);
+  };
+  const y = (h) => (h.endsWith('i') ? `${h.slice(0, -1)}y` : null);
+  const e = (h) => `${h}e`;
+  for (const tail of ['ness', 'ful', 'less']) cut(tail, tail, y);
+  cut('able', 'able', y, e, undoubled);
+  for (const affix of ['more', 'er']) cut('er', affix, y, e, undoubled);
+  cut('est', 'most', y, e, undoubled);
+  cut('ly', 'ly', y, (h) => `${h}le`, (h) => `${h}l`, (h) => `${h}ue`, (h) => (h.endsWith('ical') ? h.slice(0, -2) : null));
+  for (const front of FRONT) if (w.startsWith(front)) add(w.slice(front.length), front);
+  return out;
+}
+
+/**
+ * A word as `{ base, affix }` where `known(base)` and building it again gives
+ * the word; null when it is built on nothing known. An -er is comparing where
+ * the -est is a word too (kinder, kindest), and the one who does it otherwise.
+ */
+export function parts(word, known) {
+  if (WHOLE.has(word)) return null;
+  for (const [base, affix] of bases(word)) {
+    if (WHOLE.has(`${word}/${affix}`) || !known(base) || build(base, affix) !== word) continue;
+    if (affix === 'more' && !known(build(base, 'most'))) continue;
+    return { base, affix };
   }
   return null;
 }

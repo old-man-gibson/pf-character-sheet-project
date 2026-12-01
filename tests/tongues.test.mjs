@@ -1,6 +1,6 @@
 /** Tests for the languages of the game: there and back. Run: node tests/tongues.test.mjs */
-import { LANGUAGES, LOST, MARKS, alphabet, detect, findLanguage, follows, guess, hear, listen, made, ready, voices, speak, stem, word, write } from '../app/js/tongues.js';
-import { ENDINGS, analyse, inflect } from '../app/js/tongues-english.js';
+import { GRAMMARS, LANGUAGES, LOST, MARKS, alphabet, built, detect, findLanguage, follows, guess, hear, listen, made, ready, voices, speak, stem, word, write } from '../app/js/tongues.js';
+import { AFFIXES, ENDINGS, analyse, build, inflect, parts } from '../app/js/tongues-english.js';
 import { WORDS } from '../app/js/tongues-words.js';
 
 let pass = 0;
@@ -458,6 +458,83 @@ check('all of them', EVERY.map((l) => detect(speak('They will not sell gold and 
 check('no two share a sign, but Infernal and Abyssal',
   EVERY.flatMap((a, i) => EVERY.slice(i + 1).filter((b) => [...alphabet(a)].some((c) => alphabet(b).has(c))).map((b) => `${a.id}/${b.id}`)),
   ['infernal/abyssal']);
+
+console.log('English: a word built on another');
+{
+  const known = (w) => LIST.includes(w);
+  const on = (w) => { const a = parts(w, known); return a ? `${a.base}+${a.affix}` : null; };
+  check('on the front', ['unkind', 'rebuild', 'dislike', 'misuse', 'nonstop'].map(on),
+    ['kind+un', 'build+re', 'like+dis', 'use+mis', 'stop+non']);
+  check('on the back', ['kindness', 'hopeful', 'hopeless', 'breakable', 'kindly'].map(on),
+    ['kind+ness', 'hope+ful', 'hope+less', 'break+able', 'kind+ly']);
+  check('the spelling gives way as English has it', ['happiness', 'beautiful', 'penniless', 'lovable', 'reliable', 'simply', 'fully', 'magically'].map(on),
+    ['happy+ness', 'beauty+ful', 'penny+less', 'love+able', 'rely+able', 'simple+ly', 'full+ly', 'magical+ly']);
+  check('one on another', [on('unkindness'), on('unkind')], ['unkind+ness', 'kind+un']);
+  check('an -er is comparing where there is an -est', [on('kinder'), on('kindest'), on('bigger')], ['kind+more', 'kind+most', 'big+more']);
+  check('and the one who does it where there is not', [on('hunter'), on('writer'), on('diver')], ['hunt+er', 'write+er', 'dive+er']);
+  check('a word that only looks built is whole', ['number', 'mother', 'corner', 'republic', 'business', 'early', 'forest', 'union', 'under'].map(on),
+    [null, null, null, null, null, null, null, null, null]);
+  check('only what builds back the same is taken apart', parts('truely', (w) => w === 'true'), null);
+  check('built again', [build('happy', 'ness'), build('big', 'most'), build('true', 'ly'), build('do', 'un')], ['happiness', 'biggest', 'truly', 'undo']);
+  check('every built word on the list builds back', LIST.filter((w) => { const a = parts(w, known); return a && build(a.base, a.affix) !== w; }), []);
+  check('the rarer words that are built are known now', ['unwisely', 'roamer', 'regally', 'burliness'].filter((w) => !stem(w)), []);
+}
+
+console.log('grammars: every language has one, and they are few');
+check('each language with words names a grammar there is', ALL.filter((l) => !GRAMMARS[l.grammar]).map((l) => l.id), []);
+check('and the one without words has none', LANGUAGES.protean.grammar, undefined);
+check('well under twenty', new Set(ALL.map((l) => l.grammar)).size, Object.keys(GRAMMARS).length);
+check('eighteen of them', Object.keys(GRAMMARS).length, 18);
+check('each made on the lines of something', Object.values(GRAMMARS).filter((g) => !g.like), []);
+check('kin share one', [['orc', 'goblin', 'gnoll'], ['gnome', 'halfling'], ['sylvan', 'aklo'], ['treant', 'vegepygmy'], ['infernal', 'abyssal'], ['elven', 'undercommon']]
+  .filter((kin) => new Set(kin.map((id) => LANGUAGES[id].grammar)).size !== 1), []);
+check('the four elements share none', new Set(['aquan', 'auran', 'ignan', 'terran'].map((id) => LANGUAGES[id].grammar)).size, 4);
+check('Draconic and D\'ziriak are each alone', ALL.filter((l) => ['draconic', 'hive'].includes(l.grammar)).map((l) => l.id), ['dziriak', 'draconic']);
+
+console.log('a word built on another is built on its word');
+{
+  const BUILT = LIST.filter((w) => parts(w, (r) => LIST.includes(r)));
+  const FAMILY = ['unkind', 'kindness', 'unkindness', 'kinder', 'kindest', 'kindly'];
+  for (const lang of ALL) {
+    // Where the built word was already something else it has a word of its own; that must stay rare.
+    const alone = BUILT.filter((w) => !built(w, lang)).length;
+    check(`${lang.name}: nearly every built word is built there too`, alone * 100 < BUILT.length, true);
+    check(`${lang.name}: one on another`, [built('unkindness', lang), built('unkind', lang)],
+      [{ base: 'unkind', affix: 'ness' }, { base: 'kind', affix: 'un' }]);
+    check(`${lang.name}: a word that stands alone is built on nothing`, [built('kind', lang), built('number', lang), built('xyzzy', lang)], [null, null, null]);
+    check(`${lang.name}: the family are all different words`, new Set(['kind', ...FAMILY].map((w) => word(w, lang))).size, 7);
+    check(`${lang.name}: and all come back`, FAMILY.filter((w) => hear(word(w, lang), lang).english.toLowerCase() !== w
+      || hear(write(word(w, lang), lang), lang).english.toLowerCase() !== w), []);
+    check(`${lang.name}: with an ending on as well`, ['hunters', 'unkindest', 'rebuilding', 'kindnesses'].filter((w) => hear(word(w, lang), lang).english.toLowerCase() !== w), []);
+  }
+  const say = (w, id) => word(w, id);
+  check('behind the word, in most', say('kindness', 'infernal').startsWith(say('kind', 'infernal')), true);
+  check('and on the front where English has it there', say('unkind', 'infernal').endsWith(say('kind', 'infernal')), true);
+  check('Elven puts everything behind', FAMILY.filter((w) => !say(w, 'elven').startsWith(say('kind', 'elven'))), []);
+  check('Ignan puts everything on the front', FAMILY.filter((w) => !say(w, 'ignan').endsWith(say('kind', 'ignan'))), []);
+  check('Auran builds with its own words', [say('unkind', 'auran'), say('hunter', 'auran')],
+    [say('not', 'auran') + say('kind', 'auran'), say('hunt', 'auran') + say('person', 'auran')]);
+  check('Dwarven has "without" and "full" for words', [say('hopeless', 'dwarven'), say('hopeful', 'dwarven')],
+    [say('hope', 'dwarven') + say('without', 'dwarven'), say('hope', 'dwarven') + say('full', 'dwarven')]);
+  check('Aquan says a thing twice for the most of it', say('kindest', 'aquan'), say('kind', 'aquan').repeat(2));
+  check('Celestial puts a piece on either side', (() => { const [k, n] = [say('kind', 'celestial'), say('kindness', 'celestial')]; return n.indexOf(k) > 0 && n.indexOf(k) + k.length < n.length; })(), true);
+  check('D\'ziriak opens the word and puts it inside', (() => { const [h, n] = [say('hunt', 'dziriak'), say('hunter', 'dziriak')]; return !n.includes(h) && n[0] === h[0] && n.at(-1) === h.at(-1); })(), true);
+  check('Sylvan softens what follows a thing on the front', (() => {
+    const hit = LIST.find((w) => built(w, 'sylvan')?.affix === 'un' && /^[ptk]/.test(say(built(w, 'sylvan').base, 'sylvan')));
+    const base = say(built(hit, 'sylvan').base, 'sylvan');
+    return say(hit, 'sylvan').endsWith({ p: 'b', t: 'd', k: 'g' }[base[0]] + base.slice(1));
+  })(), true);
+  check('Goblin\'s affixes are Orc\'s, shifted as its words are', say('kindness', 'goblin').slice(say('kind', 'goblin').length),
+    say('kindness', 'orc').slice(say('kind', 'orc').length).replace(/k|g|t|d|b|z|u|i|o/g, (m) => LANGUAGES.goblin.from[0].shifts[m]));
+  check('Abyssal has two of each, and a word takes either', new Set(BUILT.filter((w) => built(w, 'abyssal')?.affix === 'ness')
+    .map((w) => say(w, 'abyssal').slice(say(built(w, 'abyssal').base, 'abyssal').length))).size > 1, true);
+  check('where Infernal has the one', new Set(['kindness', 'darkness', 'weakness', 'sadness']
+    .map((w) => say(w, 'infernal').slice(say(built(w, 'infernal').base, 'infernal').length))).size, 1);
+  check('a line with built words in it comes back', hear(speak('Their hunters were unkind, and their kindness was hopeless.', 'draconic').script).english,
+    'Their hunters were unkind, and their kindness was hopeless.');
+  check('every affix has a place in every grammar', Object.values(GRAMMARS).flatMap((g) => ['front', 'wrap', 'within', 'twice', 'half']
+    .flatMap((place) => (g[place] ?? '').split(' ').filter(Boolean))).filter((a) => !AFFIXES.includes(a)), []);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
