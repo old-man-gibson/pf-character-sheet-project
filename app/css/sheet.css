@@ -4526,6 +4526,38 @@ input.autonum.auto::placeholder { color: var(--cs-accent); opacity: 1; font-weig
 .langcopy .ro { flex: 1; min-width: 0; }
 .langcopy textarea.ro { resize: none; overflow: hidden; line-height: 1.4; }
 
+/* Under the languages, a button; behind it, a dialog for saying a line in one
+   of them and reading one somebody else said (ui/tongues-box.js). A <dialog>
+   for the reason the palette is one, and wide because the panel it is opened
+   from is not: two columns where there is room, each a box to type in and the
+   boxes that answer it. A line in a script is set large. Most of these
+   scripts are drawn small, and it is the line that gets read and copied. */
+.tonguesopen { margin-top: 10px; }
+dialog.tongues {
+  position: fixed; inset: 0; margin: 6vh auto auto; padding: 0; border: 0;
+  width: min(64rem, 96vw); max-height: 88vh;
+  background: transparent; color: var(--cs-text); font-family: var(--cs-font);
+  overflow: visible;
+}
+dialog.tongues::backdrop { background: rgba(6, 8, 13, 0.55); backdrop-filter: blur(2px); }
+.tonguesbox {
+  background: var(--cs-panel); border: 1px solid var(--cs-accent);
+  border-radius: var(--cs-radius); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  padding: 14px 18px 18px; max-height: 88vh; overflow: auto;
+}
+.tonguesbox > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.tonguesbox > header h2 { margin: 0; font-size: 1rem; color: var(--cs-accent); }
+.tonguesbox > header button { padding: 0 10px; font-size: 1.2rem; line-height: 1.6; }
+.tonguesbody { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: 16px 28px; }
+.tonguesside { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tonguesside h4 { margin: 0; }
+.tonguesside > textarea { width: 100%; min-height: 5.5rem; resize: vertical; font-size: 1rem; line-height: 1.5; }
+.tonguesside .pair { flex-wrap: wrap; }
+.tonguesout { display: flex; flex-direction: column; gap: 3px; }
+.tonguesout .langcopy { margin-top: 0; }
+.tonguesout textarea.ro { text-align: left; font-weight: normal; resize: none; overflow: hidden; font-size: 1rem; line-height: 1.5; min-height: 2.6rem; }
+.tonguesside textarea.tonguescript { font-size: 1.6rem; line-height: 1.6; }
+
 /* Proficiencies: rows of toggle chips, weapons on the left, armor and shields
    on the right, and the specific weapons as a chip list like the languages.
 
