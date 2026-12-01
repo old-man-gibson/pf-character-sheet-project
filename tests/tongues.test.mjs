@@ -1,5 +1,5 @@
 /** Tests for the languages of the game: there and back. Run: node tests/tongues.test.mjs */
-import { GRAMMARS, LANGUAGES, LOST, MARKS, alphabet, borrowed, built, detect, forget, findLanguage, follows, guess, hear, listen, made, ready, voices, speak, stem, word, write } from '../app/js/tongues.js';
+import { GRAMMARS, LANGUAGES, LOST, MARKS, alphabet, borrowed, built, detect, forget, gloss, findLanguage, follows, guess, hear, listen, made, ready, voices, speak, stem, word, write } from '../app/js/tongues.js';
 import { AFFIXES, ENDINGS, STRONG, analyse, build, inflect, parts, roles, shape } from '../app/js/tongues-english.js';
 import { KINDS, WORDS } from '../app/js/tongues-words.js';
 
@@ -700,6 +700,19 @@ console.log('what a people is like: how set in its ways, how far spread, and who
   const said = (line, id) => speak(line, id).roman.split(' ').length - speak(line, id, { plain: true }).roman.split(' ').length;
   check('Infernal and Celestial say whether they speak up or down', [said('I serve you, my lord.', 'infernal') - said('I serve him.', 'infernal'), said('You will kneel.', 'celestial') - said('He will kneel.', 'celestial')], [1, 1]);
   check('and to a better is not as to a lesser', speak('Rise, my lord.', 'infernal').roman.split(' ').at(-1) !== speak('Rise, you.', 'infernal').roman.split(' ').at(-1), true);
+}
+
+console.log('a line word for word, in the order it is said');
+{
+  const read = (line, id, written = false) => gloss(speak(line, id)[written ? 'script' : 'roman'], id).map((g) => [g.english, ...g.marks].filter(Boolean).join('-')).join(' ');
+  check('Tengu: the verb last, and a word after who acts and what is acted on', read('The dwarves guard their gold.', 'tengu'), 'dwarves SUBJECT their gold OBJECT guard');
+  check('the same from its script', read('The dwarves guard their gold.', 'tengu', true), 'dwarves SUBJECT their gold OBJECT guard');
+  check('Infernal: marks on the words themselves', read('The dwarves guard their gold.', 'infernal'), 'dwarves-SUBJECT their gold-OBJECT guard');
+  check('Elven: the noun before its adjective, and a question closed', read('Do you know the old way?', 'elven'), 'do you know the way-OBJECT old QUESTION');
+  check('Halfling: as English', read('The dwarves guard their gold.', 'halfling'), 'the dwarves guard their gold');
+  check('a name stands as it is', read('Valeros guards the gate, and we thank Valeros.', 'halfling').split(' ')[0], 'Valeros');
+  check('every word of a line has its entry', ALL.filter((l) => gloss(speak('We will not sell gold.', l).roman, l).length !== speak('We will not sell gold.', l).roman.split(/[ -]+/).length).map((l) => l.id), []);
+  check('and nothing is left unknown', ALL.filter((l) => gloss(speak('We will not sell gold.', l).roman, l).some((g) => g.english === null && !g.marks.length)).map((l) => l.id), []);
 }
 
 console.log('trying a language another way');

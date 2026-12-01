@@ -3136,6 +3136,62 @@ export function speak(text, language, { names = [], seed, immersion = false, pla
 }
 
 /**
+ * What a word is in a line of a language, in our letters or its own: a run
+ * of letters, ours or the script's (not every script's signs count as
+ * letters). Where a script sets its letters apart, it is a run of them a
+ * space apart.
+ */
+function wordsOf(lang) {
+  const own = alphabet(lang);
+  const signsOf = [...own].filter((c) => lang.spacing || !/[\p{L}\p{M}]/u.test(c))
+    .map((c) => `\\u{${c.codePointAt(0).toString(16)}}`).join('');
+  const run = `[\\p{L}\\p{M}${signsOf}]+`;
+  const pattern = new RegExp(`${run}(?:['’-]${run})*`, 'uy');
+  if (!lang.spacing) return pattern;
+  const sign = `[${signsOf}]+`;
+  return new RegExp(`${sign}(?:${lang.spacing.letter}${sign})*|${pattern.source}`, 'uy');
+}
+
+/** What a small word or a mark is called in a gloss. */
+const GLOSSES = {
+  subject: 'SUBJECT', object: 'OBJECT', question: 'QUESTION', seen: 'SEEN', told: 'TOLD', ago: 'LONG-AGO', two: 'PAIR',
+  up: 'TO-BETTER', down: 'TO-LESSER', level: 'TO-EQUAL', notso: 'NOT', doer: 'DOER', deed: 'DEED', thing: 'THING', rest: 'OTHER',
+  who1: 'I', who2: 'YOU', who3: 'THEY', soft: 'SOFT',
+};
+
+/**
+ * A line in `language` word for word, in the order it is said: what a
+ * learner is shown under a sentence of Japanese. Returns a list, one entry
+ * to a word of the line: `{ said, english, marks }`, the word as it stands,
+ * the English word it is (null for a small word that is none, or one nobody
+ * knows), and what it wears or is, in capitals: SUBJECT, QUESTION, CLASS-2.
+ * `gloss(...).map(...)` of "the king a sword gave" reads "king-SUBJECT
+ * sword-OBJECT gave", where `hear` would put it back in English's order.
+ */
+export function gloss(text, language) {
+  const source = String(text ?? '');
+  const lang = language ? need(language) : detect(source);
+  if (!lang) throw new Error('No language given, and the line is not in a script that says which.');
+  if (lang.cipher) return [];
+  const { back } = prepare(lang);
+  const named = (id) => GLOSSES[id] ?? (id.startsWith('class') ? `CLASS-${id.slice(5)}` : null);
+  const out = [];
+  for (const p of pieces(source, wordsOf(lang))) {
+    if (p.gap !== undefined) continue;
+    for (const said of lang.joiner ? p.word.split('-') : [p.word]) {
+      const lower = said.toLowerCase();
+      const hit = back.get(said) ?? back.get(lower);
+      if (hit && hit[0] === null) { out.push({ said, english: null, marks: [named(hit[1])] }); continue; }
+      const found = hit ? { stem: lower, ids: [] } : unmark(lang, lower);
+      const entry = found && back.get(found.stem);
+      if (entry) out.push({ said, english: inflectEnglish(entry[0], entry[1]), marks: found.ids.map(named).filter(Boolean) });
+      else out.push({ said, english: /^[A-Z]/.test(said) ? said : null, marks: [] });
+    }
+  }
+  return out;
+}
+
+/**
  * A line in `language` with its grammar taken out again: the small words
  * gone, the marks off, and every word that was moved back where English
  * has it. What is left is the line as it would have been said word for word,
@@ -3223,16 +3279,7 @@ export function hear(text, language) {
   const { back, own, script, spellBack } = prepare(lang);
   const stops = Object.fromEntries(Object.entries(lang.stops).map(([ours, theirs]) => [theirs, ours]));
   const owned = inflect(lang, 'x', 'poss').slice(1);
-  // A word is a run of letters, ours or the script's (not every script's signs count as
-  // letters). Where a script sets its letters apart, it is a run of them a space apart.
-  const signsOf = [...own].filter((c) => lang.spacing || !/[\p{L}\p{M}]/u.test(c))
-    .map((c) => `\\u{${c.codePointAt(0).toString(16)}}`).join('');
-  const run = `[\\p{L}\\p{M}${signsOf}]+`;
-  let pattern = new RegExp(`${run}(?:['’-]${run})*`, 'uy');
-  if (lang.spacing) {
-    const sign = `[${signsOf}]+`;
-    pattern = new RegExp(`${sign}(?:${lang.spacing.letter}${sign})*|${pattern.source}`, 'uy');
-  }
+  const pattern = wordsOf(lang);
 
   const plain = ungrammar(lang, source, pattern);
 
