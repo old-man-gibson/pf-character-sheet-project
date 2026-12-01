@@ -664,7 +664,7 @@ export const LANGUAGES = {
     id: 'dziriak',
     name: "D'ziriak",
     aliases: ['dziriak'],
-    script: 'Old Persian',
+    script: 'Dots',
     initials: set('z z tz ts k ch kz tk dz r zr t k z _'),
     onsets: set('z k t ts ch r dz z k'),
     clusters: set('kz tk zr tz kt'),
@@ -683,12 +683,13 @@ export const LANGUAGES = {
       the: '', a: '', an: '',
       light: 'ziik', dark: 'krizz', hive: 'tzikkar', rune: 'kirriz', friend: 'chitik', hello: 'zirrik',
     },
+    // Not written at all, properly: flashed, in patterns of light. These are the patterns.
     letters: {
-      a: '𐎠', i: '𐎡', u: '𐎢', k: '𐎣', g: '𐎥', x: '𐎧', ch: '𐎨', j: '𐎩', t: '𐎫', d: '𐎭',
-      th: '𐎰', p: '𐎱', b: '𐎲', f: '𐎳', n: '𐎴', m: '𐎶', y: '𐎹', v: '𐎺', r: '𐎼', l: '𐎾',
-      s: '𐎿', z: '𐏀', sh: '𐏁', h: '𐏃',
+      a: '⡃', i: '⡇', u: '⡋', k: '⡎', g: '⡒', x: '⡕', ch: '⡘', j: '⡛', t: '⡞', d: '⡣',
+      th: '⡦', p: '⡩', b: '⡬', f: '⡰', n: '⡳', m: '⡶', y: '⡺', v: '⢅', r: '⢉', l: '⢌',
+      s: '⢏', z: '⢓', sh: '⢖', h: '⢙',
     },
-    latin: { c: '𐎨', e: '𐎮', o: '𐎯', q: '𐎤', w: '𐎻' },
+    latin: { c: '⢜', e: '⢡', o: '⢤', q: '⢧', w: '⢪' },
     stops: {},
   },
 
@@ -960,7 +961,7 @@ export const LANGUAGES = {
     id: 'draconic',
     name: 'Draconic',
     aliases: [],
-    script: 'Ugaritic',
+    script: 'Old South Arabian',
     // Hard and hissing, with a rasp at the back of the throat.
     initials: set('th x k s v d r z sh kr dr vr th x'),
     onsets: set('th x k s v d r z sh l'),
@@ -980,12 +981,14 @@ export const LANGUAGES = {
       the: '', a: '', an: '', dragon: 'darthuax', gold: 'aurux', fire: 'sheku', treasure: 'kethrax',
       wing: 'vulsir', hello: 'axun',
     },
+    // Carved, not written: its letters were made for stone. They run right to left.
+    rtl: true,
     letters: {
-      a: '𐎀', b: '𐎁', g: '𐎂', x: '𐎃', d: '𐎄', h: '𐎅', w: '𐎆', z: '𐎇', th: '𐎘', y: '𐎊',
-      k: '𐎋', sh: '𐎌', l: '𐎍', m: '𐎎', n: '𐎐', s: '𐎒', p: '𐎔', q: '𐎖', r: '𐎗', t: '𐎚',
-      i: '𐎛', u: '𐎜', e: '𐎓', o: '𐎙', v: '𐎈',
+      a: '𐩱', e: '𐩲', i: '𐩺', o: '𐩶', u: '𐩥', b: '𐩨', g: '𐩴', d: '𐩵', h: '𐩠', k: '𐩫',
+      l: '𐩡', m: '𐩣', n: '𐩬', q: '𐩤', r: '𐩧', s: '𐩯', sh: '𐩦', t: '𐩩', th: '𐩻', x: '𐩭',
+      z: '𐩸', f: '𐩰', v: '𐩹',
     },
-    latin: { c: '𐎏', f: '𐎕', j: '𐎑' },
+    latin: { c: '𐩪', j: '𐩳', p: '𐩮', w: '𐩷', y: '𐩼' },
     stops: {},
   },
 
