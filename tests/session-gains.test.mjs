@@ -182,4 +182,47 @@ const hpTo = (m, current) => { m.hpState; m.set('hp.current', current); };
   assert.equal(useSessionAction(m, sessionState(m).cards[0]), '');
 }
 
+// ---- A campaign may let temporary hit points from different sources stack.
+{
+  const m = fresh();
+  m.setOffset('hp.total', '40');
+  m.set('campaign.tempHpStack', true);
+  const ward = { id: 'w', title: 'Ward', type: 'free', tempHp: '6' };
+  assert.equal(useSessionAction(m, ward), '');
+  assert.equal(useSessionAction(m, { id: 'x', title: 'Aid', type: 'free', tempHp: '3' }), '');
+  assert.equal(m.hpState.temp, 9, 'two cards add');
+  assert.equal(useSessionAction(m, ward), '');
+  assert.equal(m.hpState.temp, 9, 'one card does not stack with itself');
+  m.applyDamage(5);
+  assert.equal(useSessionAction(m, ward), '');
+  assert.equal(m.hpState.temp, 6, 'used again, it tops its own back up');
+
+  // Buffs are a source each, renew each turn, and take their own away.
+  m.set('buffs', [{ name: 'Berserking', on: true, turnTempHp: '4' }, { name: 'Vigor', on: true, turnTempHp: '2' }]);
+  advanceTurn(m, true);
+  assert.equal(m.hpState.temp, 12);
+  advanceTurn(m, false);
+  advanceTurn(m, true);
+  assert.equal(m.hpState.temp, 12, 'renewed, not added again');
+  switchBuff(m, m.data.buffs[0], false);
+  assert.equal(m.hpState.temp, 8);
+
+  // The + Temp button is one source of its own.
+  m.grantTempHp(5);
+  m.grantTempHp(5);
+  assert.equal(m.hpState.temp, 13);
+
+  // Once they are all gone, an old source starts again.
+  m.applyDamage(13);
+  assert.equal(useSessionAction(m, ward), '');
+  assert.equal(m.hpState.temp, 6);
+
+  // The rule off, nothing is kept by source and the highest stays.
+  const plain = fresh();
+  assert.equal(useSessionAction(plain, ward), '');
+  assert.equal(useSessionAction(plain, { id: 'x', title: 'Aid', type: 'free', tempHp: '3' }), '');
+  assert.equal(plain.hpState.temp, 6);
+  assert.equal('tempBy' in plain.data.hp, false);
+}
+
 console.log('session gains: ok');

@@ -79,26 +79,28 @@ export function cardGains(model, card) {
 /**
  * Give what a Use or a turn gains, inside the caller's play action. A
  * resource comes back no further than full, healing stops at the maximum,
- * and temporary hit points do not stack: the higher amount stays.
+ * and each grant of temporary hit points goes in under its own source, so
+ * the highest stays, or they add where the campaign lets sources stack.
  */
-export function applyGains(model, { resources = [], heal = 0, temp = 0 } = {}) {
+export function applyGains(model, { resources = [], heal = 0, temps = [] } = {}) {
   for (const { tracker, amount } of resources) tracker.current = clampTracker(tracker, Number(tracker.current) - amount);
   if (heal) applyHealing(model, heal);
-  if (temp) grantTempHp(model, temp);
+  for (const { source, amount } of temps) grantTempHp(model, amount, { source });
 }
 
 /**
  * What the ticked buffs give at one end of a turn (`at` is 'start' or
- * 'end'): their healing summed, and the best of their temporary hit points.
+ * 'end'): their healing summed, and the buffs that grant temporary hit points.
  */
 export function buffTurnGains(model, at) {
-  let heal = 0, temp = 0;
+  let heal = 0;
+  const temps = [];
   for (const b of model.data.buffs || []) {
     if (!b?.on || (b.turnAt === 'end' ? 'end' : 'start') !== at) continue;
     heal += Math.max(0, Number(b.turnHealNum) || 0);
-    temp = Math.max(temp, Number(b.turnTempHpNum) || 0);
+    if (Number(b.turnTempHpNum) > 0) temps.push({ buff: b, amount: Number(b.turnTempHpNum) });
   }
-  return { heal, temp };
+  return { heal, temps };
 }
 
 /**
@@ -106,9 +108,12 @@ export function buffTurnGains(model, at) {
  * temporary hit points keeps the amount, so ending it can take them away.
  */
 function giveBuffTurn(model, at) {
-  applyGains(model, buffTurnGains(model, at));
-  for (const b of model.data.buffs || []) {
-    if (b?.on && (b.turnAt === 'end' ? 'end' : 'start') === at && Number(b.turnTempHpNum) > 0) b.tempGiven = Number(b.turnTempHpNum);
+  const { heal, temps } = buffTurnGains(model, at);
+  applyGains(model, { heal });
+  // Each buff is its own source, and what it last gave is kept on the buff.
+  for (const { buff, amount } of temps) {
+    grantTempHp(model, amount, { had: Number(buff.tempGiven) || 0 });
+    buff.tempGiven = amount;
   }
 }
 
@@ -154,7 +159,7 @@ export function planAction(model, card, state = sessionState(model), budget = ac
       if (tracker.rangeError || Number(tracker.current) + amount > Number(tracker.max)) throw new Error(`Not enough ${tracker.name}`);
     }
     // What the Use gives, worked out here so a broken amount stops it whole.
-    const gains = { resources: [], heal: 0, temp: 0 };
+    const gains = { resources: [], heal: 0, temps: [] };
     for (const one of [card, ...steps]) {
       const gain = cardGains(model, one);
       if (gain.resource) {
@@ -162,7 +167,7 @@ export function planAction(model, card, state = sessionState(model), budget = ac
         if (same) same.amount += gain.resource.amount; else gains.resources.push(gain.resource);
       }
       gains.heal += gain.heal;
-      gains.temp = Math.max(gains.temp, gain.temp);
+      if (gain.temp) gains.temps.push({ source: `card:${one.id || one.title || ''}`, amount: gain.temp });
     }
     return { next, costs, gains, error: '' };
   } catch (e) { return { error: e.message }; }

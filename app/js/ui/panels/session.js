@@ -10,6 +10,7 @@ import { bindSessionDrag } from '../session-drag.js';
 import { actionFeatures, linkedFeature, effectiveAction } from '../../model/action-features.js';
 import { previewChainUse, stepsOf, unfold, routineBranches } from '../../model/session-chains.js';
 import { routineEditor, pendingChains } from '../session-chains.js';
+import { campaignRules } from '../../model/campaign.js';
 import { ACTION_TYPES, ACTION_POOLS, sessionState, actionBudget, useSessionAction,
   advanceTurn, endCombat, sessionShortcuts, cardGains } from '../../model/session.js';
 
@@ -170,7 +171,7 @@ export function renderSessionBoard(model) {
               <label>Healing (number or formula) ${input(`${edit}.heal`, card.heal)}</label>
               <label>Temporary hit points (number or formula) ${input(`${edit}.tempHp`, card.tempHp)}</label>
             </div>
-            <p class="hint">Using gives the resource back and applies the healing. Temporary hit points do not stack, so the higher amount stays.</p>
+            <p class="hint">Using gives the resource back and applies the healing. ${campaignRules(model.data).tempHpStack ? 'Temporary hit points add to those from other sources.' : 'Temporary hit points do not stack, so the higher amount stays.'}</p>
           </fieldset>
           ${routineEditor(model,card,linkedFeature(model,card)?`feature:${actionFeatures(model).indexOf(linkedFeature(model,card))}`:`card:${index}`)}
           ${button('up', 'Move earlier', `data-index="${index}"`)}

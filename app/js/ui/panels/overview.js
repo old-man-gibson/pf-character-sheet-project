@@ -573,7 +573,8 @@ function buffsPanel(model, ctx) {
           or Next round, and the buff turns off when it runs out. A minute is 10 rounds and an hour
           is 600. A card's routine can turn a buff on or off.</p>
         <p class="hint">Healing and temporary hit points each turn apply on the session board's Next
-          turn or End turn while the buff is ticked. Temporary hit points do not stack, and the buff
+          turn or End turn while the buff is ticked. ${campaignRules(model.data).tempHpStack
+    ? 'Temporary hit points add to those from other sources' : 'Temporary hit points do not stack'}, and the buff
           takes its own away when it ends.</p>
         <p class="hint">Extra bonuses cover stats the dials do not. An ability score bonus also
           changes everything based on that modifier. <em>Size</em> has three types, which stack
@@ -863,7 +864,7 @@ function dashQuickCard(model, ctx) {
     hp.shift ? `Base ${hp.baseCurrent}/${hp.baseMax}. Negative levels and buffs change both current and maximum hit points.` : 'Current over maximum')}
         ${fig('Temp', hp.temp || '—', hp.tempGranted
     ? `${hp.typedTemp} of your own and ${hp.tempGrantLeft} of ${hp.tempGranted} granted by a rule. Damage uses these first.`
-    : 'Temporary hit points. Damage uses these first. They do not stack; the highest applies.')}
+    : `Temporary hit points. Damage uses these first. ${campaignRules(model.data).tempHpStack ? 'Different sources add together.' : 'They do not stack; the highest applies.'}`)}
         ${fig('Nonlethal', hp.nonlethal || '—', 'You fall unconscious when nonlethal damage equals your current hit points.')}
         ${fig('Dead at', minus(hp.deathAt), `−(Con ${hp.conScore}${hp.deathBonus ? ` + ${hp.deathBonus}` : ''}). You fall unconscious at 0.`,
     hp.dying ? 'bad' : '')}
@@ -878,7 +879,7 @@ function dashQuickCard(model, ctx) {
         <button data-action="quick-heal"
           title="Heal up to maximum hit points. Healing also removes the same amount of nonlethal damage.">Heal</button>
         <button data-action="quick-temp"
-          title="Gain temporary hit points. They do not stack; you keep the higher amount.">+ Temp</button>
+          title="Gain temporary hit points. ${campaignRules(model.data).tempHpStack ? 'They add to those from cards and buffs.' : 'They do not stack; you keep the higher amount.'}">+ Temp</button>
         <span class="dashsep" aria-hidden="true"></span>
         ${restButtons()}
       </div>
