@@ -603,6 +603,17 @@ export function timeLeftText(rounds) {
 }
 
 /**
+ * A buff that ends takes the temporary hit points it last granted with it,
+ * as far as any are left. `tempGiven` is written by the turn that grants.
+ */
+function takeBuffTempHp(model, b) {
+  const given = Math.max(0, Number(b.tempGiven) || 0);
+  delete b.tempGiven;
+  const hp = model.data.hp;
+  if (given && hp) hp.temp = Math.max(0, (Number(hp.temp) || 0) - given);
+}
+
+/**
  * Switch a buff on or off. On, a timed buff starts its duration over; one
  * that lasts a set time after combat holds it until the combat ends. This is
  * the one switch: the tick box and a card's step both come through here.
@@ -611,6 +622,7 @@ export function switchBuff(model, b, on) {
   if (!b || typeof b !== 'object') return;
   b.on = !!on;
   delete b.held;
+  if (!b.on) takeBuffTempHp(model, b);
   if (b.on && b.lasts) {
     const length = buffLength(model, b);
     b.rounds = length || '';
@@ -642,6 +654,7 @@ export function tickBuffRounds(model, by = 1) {
     b.rounds = Math.max(0, roundsOf(b) - by);
     if (b.rounds === 0) {
       b.on = false;
+      takeBuffTempHp(model, b);
       ended.push(String(b.name || '').trim() || 'Buff');
     }
   }
@@ -659,7 +672,7 @@ export function endCombatBuffs(model) {
   let changed = 0;
   for (const b of model.data.buffs || []) {
     if (!b?.on) continue;
-    if (b.lasts === 'combat') { b.on = false; ended.push(String(b.name || '').trim() || 'Buff'); changed += 1; }
+    if (b.lasts === 'combat') { b.on = false; takeBuffTempHp(model, b); ended.push(String(b.name || '').trim() || 'Buff'); changed += 1; }
     else if (b.held) { delete b.held; changed += 1; }
   }
   if (changed) model.recompute();

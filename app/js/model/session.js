@@ -101,6 +101,17 @@ export function buffTurnGains(model, at) {
   return { heal, temp };
 }
 
+/**
+ * Give the ticked buffs' amounts for one end of a turn. A buff that grants
+ * temporary hit points keeps the amount, so ending it can take them away.
+ */
+function giveBuffTurn(model, at) {
+  applyGains(model, buffTurnGains(model, at));
+  for (const b of model.data.buffs || []) {
+    if (b?.on && (b.turnAt === 'end' ? 'end' : 'start') === at && Number(b.turnTempHpNum) > 0) b.tempGiven = Number(b.turnTempHpNum);
+  }
+}
+
 // Build a transaction before touching either actions or resources. A failed Use
 // must never charge just one of its costs. `steps` are the cards a routine
 // runs in the same Use: the card's action covers them, and their resources
@@ -175,14 +186,14 @@ export function advanceTurn(model, start) {
     if (bleed) applyDamage(model, bleed);
     // A buff ticked when the turn ends gives its end-of-turn amounts; one
     // still ticked once the round has passed gives its start-of-turn ones.
-    if (!start) applyGains(model, buffTurnGains(model, 'end'));
+    if (!start) giveBuffTurn(model, 'end');
     if (start) {
       state.turn = count(state.turn) + 1;
       state.spent = { swift: count(state.pendingSwift), immediate: count(state.pendingSwift) };
       state.pendingSwift = 0;
       state.onTurn = true;
       ({ ended } = tickBuffRounds(model));
-      applyGains(model, buffTurnGains(model, 'start'));
+      giveBuffTurn(model, 'start');
     } else {
       state.onTurn = false;
       // An immediate taken on your turn uses that turn's swift. After the

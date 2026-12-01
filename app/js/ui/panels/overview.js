@@ -573,7 +573,8 @@ function buffsPanel(model, ctx) {
           or Next round, and the buff turns off when it runs out. A minute is 10 rounds and an hour
           is 600. A card's routine can turn a buff on or off.</p>
         <p class="hint">Healing and temporary hit points each turn apply on the session board's Next
-          turn or End turn while the buff is ticked. Temporary hit points do not stack.</p>
+          turn or End turn while the buff is ticked. Temporary hit points do not stack, and the buff
+          takes its own away when it ends.</p>
         <p class="hint">Extra bonuses cover stats the dials do not. An ability score bonus also
           changes everything based on that modifier. <em>Size</em> has three types, which stack
           with each other; within one type only the largest counts. <em>True</em> changes the size

@@ -7,6 +7,7 @@ import { Character } from '../app/js/model.js';
 import { blankDocument } from '../app/js/convert.js';
 import { sessionState, useSessionAction, advanceTurn, sessionShortcuts } from '../app/js/model/session.js';
 import { previewChainUse } from '../app/js/model/session-chains.js';
+import { switchBuff } from '../app/js/model/trackers.js';
 import { renderSessionBoard } from '../app/js/ui/panels/session.js';
 
 const fresh = (level = 5) => new Character(blankDocument({ name: 'Gains test', level }));
@@ -114,6 +115,27 @@ const hpTo = (m, current) => { m.hpState; m.set('hp.current', current); };
   advanceTurn(m, true);
   assert.equal(m.data.buffs[0].on, false);
   assert.equal(m.hpState.current, was);
+
+  // A buff that ends takes its temporary hit points with it, as far as any are left.
+  m.set('hp.temp', 0);
+  m.set('buffs', [{ name: 'Berserking', on: true, rounds: 2, turnTempHp: '5' }, { name: 'Ward', on: true, turnTempHp: '3' }]);
+  advanceTurn(m, true);
+  assert.equal(m.hpState.temp, 5);
+  m.applyDamage(2);
+  advanceTurn(m, false);
+  advanceTurn(m, true);
+  assert.equal(m.data.buffs[0].on, false, 'ran out');
+  assert.equal('tempGiven' in m.data.buffs[0], false);
+  assert.equal(m.hpState.temp, 3, 'the other buff grants its own on the same turn');
+  m.applyDamage(1);
+  switchBuff(m, m.data.buffs[1], false);
+  assert.equal(m.hpState.temp, 0, 'unticking takes what is left');
+  // One that never granted takes nothing.
+  m.set('hp.temp', 6);
+  m.set('buffs', [{ name: 'Fresh', on: true, turnTempHp: '4' }]);
+  switchBuff(m, m.data.buffs[0], false);
+  assert.equal(m.hpState.temp, 6);
+  m.set('hp.temp', 0);
 
   // A broken formula is the buff's error and gives nothing.
   m.set('buffs', [{ name: 'Broken', on: true, turnHeal: 'level +' }]);
