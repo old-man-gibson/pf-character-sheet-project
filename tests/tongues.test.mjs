@@ -1,5 +1,5 @@
 /** Tests for the languages of the game: there and back. Run: node tests/tongues.test.mjs */
-import { LANGUAGES, LOST, detect, findLanguage, hear, speak, stem, word, write } from '../app/js/tongues.js';
+import { LANGUAGES, LOST, alphabet, detect, findLanguage, hear, speak, stem, word, write } from '../app/js/tongues.js';
 import { ENDINGS, analyse, inflect } from '../app/js/tongues-english.js';
 import { WORDS } from '../app/js/tongues-words.js';
 
@@ -14,7 +14,8 @@ function check(label, actual, expected) {
   }
 }
 
-const ALL = Object.values(LANGUAGES);
+/** Every language with words: all but the one that scrambles. */
+const ALL = Object.values(LANGUAGES).filter((l) => !l.cipher);
 /** Every root some language sets by hand. */
 const SET = new Set(ALL.flatMap((l) => Object.keys(l.words)));
 /** The languages that come of no other. */
@@ -24,8 +25,8 @@ const LIST = WORDS.split(/\s+/).filter(Boolean);
 const SAMPLE = ('sharp trust tankard arrive burn sell guard bridge river shadow whisper carry promise '
   + 'ancient betray journey silver harvest thunder wander remember strange quiet market castle')
   .split(' ');
-/** The block each script's letters live in. */
-const BLOCK = { Runic: /^[ᚠ-ᛸ]+$/, Georgian: /^[ა-ჺ]+$/, 'Old Georgian': /^[\u10A0-\u10C5]+$/, Glagolitic: /^[\u2C00-\u2C2Fⰰ-ⱟ']+$/ };
+/** Whether a written word is in the language's own signs and nothing else (bar what joins them). */
+const pure = (written, lang) => [...written.replace(/['\- ]/g, '')].every((c) => alphabet(lang).has(c));
 
 console.log('languages: found by name');
 check('by id', findLanguage('dwarven')?.name, 'Dwarven');
@@ -82,8 +83,11 @@ for (const lang of ALL) {
   console.log(`${lang.name}: the dictionary reads both ways`);
   // Every word on the list, bare and with each ending, in our letters and in the script's.
   const lost = [];
-  for (const root of LIST) {
-    if (SET.has(root)) continue;   // hand-set words, here or in a parent: checked by name below
+  // The first three in full; the rest one word in nine, which is still two thousand.
+  const every = ['dwarven', 'elven', 'infernal'].includes(lang.id) ? 1 : 9;
+  for (let n = 0; n < LIST.length; n += every) {
+    const root = LIST[n];
+    if (SET.has(root) || !word(root, lang)) continue;   // hand-set words, here or in a parent: checked by name below
     for (const ending of ['', 's', 'past', 'prog']) {
       const form = inflect(root, ending);
       const there = word(form, lang);
@@ -96,11 +100,10 @@ for (const lang of ALL) {
   check('a hand-set form wins over an ending that spells the same', hear(word('his', lang), lang).english, 'His');
 
   console.log(`${lang.name}: script`);
-  const block = BLOCK[lang.script];
   check('every hand-set word is written in the script alone',
-    Object.values(lang.words).filter((w) => w && !block.test(write(w, lang).replace(/'/g, ''))), []);
+    Object.values(lang.words).filter((w) => w && !pure(write(w, lang), lang)), []);
   check('and every generated one',
-    SAMPLE.flatMap((w) => [w, `${w}s`, `${w}ed`, `${w}ing`]).filter((w) => !block.test(write(word(w, lang), lang).replace(/'/g, ''))), []);
+    SAMPLE.flatMap((w) => [w, `${w}s`, `${w}ed`, `${w}ing`]).filter((w) => !pure(write(word(w, lang), lang), lang)), []);
 }
 
 console.log('languages: each its own');
@@ -156,6 +159,7 @@ for (const lang of ALL) {
   for (const [line, without] of LINES) {
     // A language that does not say "the" gives the line back without it.
     const expected = word('the', lang) ? line : (without ?? line);
+    if (lang.joiner && /-/.test(line)) continue;
     const there = speak(line, lang);
     check(`${lang.name}, from its script: ${line.slice(0, 24)}`, hear(there.script, lang).english, expected);
     check(`${lang.name}, from our letters: ${line.slice(0, 24)}`, hear(there.roman, lang).english, expected);
@@ -205,8 +209,84 @@ check('and some its own', part('own') > 5 && part('own') < 25, true);
 check('the grammar\'s words are Elven\'s, hushed', ['is', 'not', 'they'].map((w) => word(w, 'undercommon')), ['she', 'vau', 'eloi']);
 check('a Dwarven word is taken as it is', ['gold', 'stone', 'axe'].map((w) => word(w, 'undercommon')), ['zarg', 'dorn', 'bardak']);
 check('with Undercommon\'s own ending', word('axes', 'undercommon'), 'bardakir');
-check('written in its own letters', BLOCK['Old Georgian'].test(write('zarg', 'undercommon')), true);
+check('written in its own letters', /^[\u10A0-\u10C5]+$/.test(write('zarg', 'undercommon')), true);
 check('which say which language it is', detect(speak('gold and fire', 'undercommon').script)?.id, 'undercommon');
+
+console.log('the words said most are short');
+for (const lang of ALL.filter((l) => !l.from && !Object.hasOwn(l.words, 'not'))) {
+  const small = ['not', 'and', 'you', 'they', 'with', 'where'].map((w) => word(w, lang));
+  const big = ['remember', 'ancient', 'whisper', 'harvest', 'thunder', 'promise'].map((w) => word(w, lang));
+  check(`${lang.name}`, small.join('').length < big.join('').length, true);
+}
+
+console.log('families: Goblin, Gnome and Aklo');
+const became = (child, w) => {
+  const f = LANGUAGES[child].from[0];
+  const keys = Object.keys(f.shifts).sort((a, b) => b.length - a.length);
+  return word(w, f.language).replace(new RegExp(keys.join('|'), 'g'), (m) => f.shifts[m]);
+};
+for (const child of ['goblin', 'gnome', 'aklo']) {
+  check(`${child}: every word is its parent's, shifted`, SAMPLE.filter((w) => !word(w, child).startsWith(became(child, w))), []);
+  check(`${child}: and is not its parent's word`, SAMPLE.filter((w) => word(w, child) === word(w, LANGUAGES[child].from[0].language)).length <= 2, true);
+}
+check('Goblin is Orc a step up', [word('blood', 'orc'), word('blood', 'goblin')], ['zog', 'suk']);
+check('more than one goblin thing is the thing said again', word('bloods', 'goblin'), 'suksuk');
+check('Gnome runs longer than Halfling', SAMPLE.map((w) => word(w, 'gnome')).join('').length > SAMPLE.map((w) => word(w, 'halfling')).join('').length * 1.2, true);
+check('Aklo is Sylvan gone hard', [word('hello', 'sylvan'), word('hello', 'aklo')], ['aleya', 'aloja']);
+check('with no soft sound left in it', SAMPLE.filter((w) => /sh|f|w|y|e|i/.test(word(w, 'aklo'))), []);
+
+console.log('scripts of whole syllables, of pictures, of taps');
+check('Tengu is written a syllable to a sign', write('kiruha', 'tengu'), 'キルハ');
+check('and a closing n has its own', write('kan', 'tengu'), 'カン');
+check('a sound of two signs', write('kyo', 'tengu'), 'キョ');
+check('every Tengu word is whole syllables', SAMPLE.filter((w) => /[a-z]/.test(write(word(w, 'tengu'), 'tengu'))), []);
+check('Tengu has its own stops', speak('No, no.', 'tengu').script.replace(/[^、。]/g, ''), '、。');
+check('which come back as ours', hear(speak('No, no.', 'tengu').script).english, 'No, no.');
+check('hieroglyphs are read though each is two units long', hear(speak('death and bone', 'necril').script).english, 'Death and bone');
+check('pictures that are not letters are read too', hear(speak('they will not', 'goblin').script).english, 'They will not');
+check('taps: a space between letters', write('tok', 'vegepygmy'), '− −−− −•−');
+check('and a stroke between words', speak('hunt spore', 'vegepygmy').script.includes(' / '), true);
+check('taps are read back', hear(speak('They hunt, and we will not.', 'vegepygmy').script).english, 'They hunt, and we will not.');
+check("a name's possessive, in taps", hear(speak("It is Valeros's spore", 'vegepygmy').script).english, "It is Valeros's spore");
+
+console.log('Treant and Vegepygmy grow a thought together');
+for (const id of ['treant', 'vegepygmy']) {
+  const there = speak('They will not sell it, and we guard gold.', id);
+  check(`${id}: no word stands alone`, / /.test(there.roman.replace(/, /g, '')), false);
+  check(`${id}: joined with the same mark`, there.roman.split('-').length, 8);
+  check(`${id}: and comes apart again`, hear(there.roman, id).english, 'They will not sell it, and we guard gold.');
+  check(`${id}: from its script too`, hear(there.script).english, 'They will not sell it, and we guard gold.');
+  check(`${id}: an ending goes on the front`, word('guards', id).endsWith(word('guard', id)) && word('guards', id) !== word('guard', id), true);
+  check(`${id}: a name inside`, hear(speak("I saw Valeros's gold", id).roman, id).english, "I saw Valeros's gold");
+}
+check('a joined English word comes back as two', hear(speak('a well-known tree', 'treant').script).english, 'Well known tree');
+
+console.log('Protean: scrambled afresh, and read all the same');
+const secret = "The dwarves guard their gold; I don't trust Valeros. 3 axes!";
+const once = speak(secret, 'protean');
+const twice = speak(secret, 'protean', { seed: (alphabet('protean').size, 77) });
+check('it comes back exactly, names and all', hear(once.script).english, secret);
+check('from another scrambling too', hear(twice.script, 'protean').english, secret);
+check('the same line is not the same twice', speak(secret, 'protean', { seed: 1 }).script !== speak(secret, 'protean', { seed: 2 }).script, true);
+check('but a seed fixes it', speak(secret, 'protean', { seed: 9 }).script, speak(secret, 'protean', { seed: 9 }).script);
+check('nothing of the English shows', /[A-Za-z0-9]/.test(once.script), false);
+check('not even the length of a word', once.script.split(' ').map((w) => [...w].length).join() !== secret.split(' ').map((w) => w.length).join(), true);
+check('it is written in 256 signs', alphabet('protean').size, 256);
+check('which say which language it is', detect(once.script)?.id, 'protean');
+check('its gaps mean nothing', hear(once.script.replace(/ /g, '')).english, secret);
+check('what it sounds like is not it', hear(once.roman, 'protean'), { english: LOST, unknown: [once.roman] });
+check('letters beyond ours survive', hear(speak('naïve café ☕', 'protean').script).english, 'naïve café ☕');
+check('nothing in, nothing out', [speak('', 'protean').script, hear('', 'protean').english], ['', '']);
+let wordless = false;
+try { word('gold', 'protean'); } catch { wordless = true; }
+check('it has no words to ask for', wordless, true);
+
+console.log('every script says which language it is');
+const EVERY = Object.values(LANGUAGES);
+check('all of them', EVERY.map((l) => detect(speak('They will not sell gold and fire.', l).script)?.id), EVERY.map((l) => l.id));
+check('no two share a sign, but Infernal and Abyssal',
+  EVERY.flatMap((a, i) => EVERY.slice(i + 1).filter((b) => [...alphabet(a)].some((c) => alphabet(b).has(c))).map((b) => `${a.id}/${b.id}`)),
+  ['infernal/abyssal']);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -109,6 +109,12 @@ const set = (s) => s.split(' ').map((x) => (x === '_' ? '' : x));
  * another word. An ending may be a list, and a word then takes whichever of
  * them its spelling falls to. `casing: 'mixed'` writes large and small
  * letters as they come.
+ *
+ * And a few are stranger. `morae` is a list of whole syllables a word is made
+ * of, where a script has a sign for each. An ending may be `echo`: the end of
+ * the word said again. `joiner` grows the words of a thought together, and
+ * `spacing` sets a script's letters apart and its words further. A language
+ * with a `cipher` has no words at all (see `scramble`).
  */
 export const LANGUAGES = {
   dwarven: {
@@ -321,7 +327,439 @@ export const LANGUAGES = {
     },
     stops: {},
   },
+
+  orc: {
+    id: 'orc',
+    name: 'Orc',
+    aliases: ['orcish'],
+    script: 'Old Italic',
+    initials: set('g gr k kr z zg r m n b d sh t g k z ur _'),
+    onsets: set('g k z r m n b d sh t g z'),
+    clusters: set('gr kr zg br dr'),
+    nuclei: set('a a u u u o o i'),
+    codas: set('g k z r m n sh'),
+    open: 0.3,
+    finals: set('g g k z sh r m rg zg kh th g k'),
+    syllables: [1, 3, 0],
+    endings: {
+      s: { suffix: ['uz', 'z'] },
+      past: { suffix: ['ag', 'g'] },
+      prog: { suffix: ['ush', 'sh'] },
+      poss: { suffix: ['ob', 'b'] },
+    },
+    words: {
+      the: '', a: '', an: '',
+      war: 'gruk', blood: 'zog', kill: 'grash', chief: 'urzag', enemy: 'skarg',
+      friend: 'broz', strong: 'grum', death: 'mog', fire: 'ghaz', hello: 'hrak',
+    },
+    letters: {
+      a: '𐌀', b: '𐌁', g: '𐌂', d: '𐌃', e: '𐌄', v: '𐌅', z: '𐌆', h: '𐌇', th: '𐌈', i: '𐌉',
+      k: '𐌊', l: '𐌋', m: '𐌌', n: '𐌍', o: '𐌏', p: '𐌐', sh: '𐌑', q: '𐌒', r: '𐌓', s: '𐌔',
+      t: '𐌕', u: '𐌖', x: '𐌗', kh: '𐌙', f: '𐌚',
+    },
+    stops: {},
+  },
+
+  goblin: {
+    id: 'goblin',
+    name: 'Goblin',
+    aliases: [],
+    script: 'Phaistos',
+    // Orc said higher and faster: every vowel a step up, every stop a step sharper.
+    from: [{
+      language: 'orc',
+      share: 100,
+      shifts: { sh: 'sh', kh: 'kh', th: 'th', k: 'ch', g: 'k', t: 'ts', d: 't', b: 'p', z: 's', u: 'i', i: 'e', o: 'u' },
+    }],
+    initials: set('k ch ts p s sh n m r t k ch _'),
+    onsets: set('k ch ts p s n m r t'),
+    clusters: set('kr pr sk'),
+    nuclei: set('i i i e e a u'),
+    codas: set('k s n r ch'),
+    open: 0.5,
+    finals: set('k k s ch n r ts sh _'),
+    syllables: [1, 2, 0],
+    // More than one of a thing is the thing said again.
+    endings: {
+      s: { echo: true },
+      past: { suffix: ['its', 'ts'] },
+      prog: { suffix: ['ichi', 'chi'] },
+      poss: { suffix: ['ek', 'k'] },
+    },
+    words: {},
+    // Goblins do not write. They draw.
+    letters: {
+      a: '𐇐', e: '𐇑', i: '𐇒', o: '𐇓', u: '𐇔', k: '𐇕', ch: '𐇖', ts: '𐇗', t: '𐇘', p: '𐇙',
+      s: '𐇚', sh: '𐇛', kh: '𐇜', r: '𐇝', m: '𐇞', n: '𐇟', l: '𐇠', h: '𐇡', g: '𐇢', d: '𐇣',
+      b: '𐇤', z: '𐇥', th: '𐇦', f: '𐇧', v: '𐇨', x: '𐇩', q: '𐇪',
+    },
+    stops: {},
+  },
+
+  halfling: {
+    id: 'halfling',
+    name: 'Halfling',
+    aliases: [],
+    script: 'Shavian',
+    initials: set('p b t d m n l w h f s th k p b t m h _'),
+    onsets: set('p b t d m n l w f s k b m l'),
+    clusters: set('bl pl mb nd'),
+    nuclei: set('a a e i i o o u'),
+    codas: set('n m l s p'),
+    open: 0.65,
+    finals: set('_ _ n n m l s p k y'),
+    syllables: [1, 2, 0],
+    endings: {
+      s: { suffix: ['en', 'n'] },
+      past: { suffix: ['it', 't'] },
+      prog: { suffix: ['um', 'm'] },
+      poss: { suffix: ['es', 's'] },
+    },
+    words: {
+      home: 'bimbel', food: 'nosh', friend: 'tomkin', hello: 'hullo', pie: 'pasty', pipe: 'puffa', garden: 'plek',
+    },
+    letters: {
+      p: '𐑐', t: '𐑑', k: '𐑒', f: '𐑓', th: '𐑔', s: '𐑕', sh: '𐑖', ch: '𐑗', y: '𐑘', ng: '𐑙',
+      b: '𐑚', d: '𐑛', g: '𐑜', v: '𐑝', z: '𐑟', zh: '𐑠', j: '𐑡', w: '𐑢', h: '𐑣', l: '𐑤',
+      m: '𐑥', i: '𐑦', e: '𐑧', a: '𐑨', o: '𐑪', u: '𐑫', r: '𐑮', n: '𐑯',
+    },
+    stops: {},
+  },
+
+  gnome: {
+    id: 'gnome',
+    name: 'Gnome',
+    aliases: ['gnomish'],
+    script: 'Deseret',
+    // Halfling with every vowel given a run-up, and endings that take their time.
+    from: [{
+      language: 'halfling',
+      share: 100,
+      shifts: { a: 'ia', o: 'io', u: 'iu', e: 'ei', th: 'tz', w: 'v', h: 'j' },
+    }],
+    initials: set('p b t d m n l v j f s z k g _'),
+    onsets: set('p b t d m n l v f s z k'),
+    clusters: set('bl pl nk zz'),
+    nuclei: set('ia io iu ei i i a o'),
+    codas: set('n m l s p k'),
+    open: 0.6,
+    finals: set('_ _ n m l s p k nk'),
+    syllables: [2, 4, 1],
+    endings: {
+      s: { suffix: ['ink', 'nk'] },
+      past: { suffix: ['ippa', 'ppa'] },
+      prog: { suffix: ['izzle', 'zzle'] },
+      poss: { suffix: ['ikin', 'kin'] },
+    },
+    words: {},
+    letters: {
+      a: '𐐰', e: '𐐯', i: '𐐮', o: '𐐲', u: '𐐳', p: '𐐹', b: '𐐺', t: '𐐻', d: '𐐼', k: '𐐿',
+      g: '𐑀', f: '𐑁', v: '𐑂', th: '𐑃', s: '𐑅', z: '𐑆', sh: '𐑇', zh: '𐑈', r: '𐑉', l: '𐑊',
+      m: '𐑋', n: '𐑌', ng: '𐑍', h: '𐐸', w: '𐐶', y: '𐐷', ch: '𐐽', j: '𐐾',
+    },
+    stops: {},
+  },
+
+  sylvan: {
+    id: 'sylvan',
+    name: 'Sylvan',
+    aliases: [],
+    script: 'Coptic',
+    initials: set('l n m s sh f w y r th h t l s f _ _ _'),
+    onsets: set('l n m s sh f w y r th t l n'),
+    clusters: set('ly ny sy lw'),
+    nuclei: set('a a e e i i o u ia ie'),
+    codas: set('l n r s sh'),
+    open: 0.8,
+    finals: set('_ _ _ l n r s sh th'),
+    syllables: [1, 3, 1],
+    endings: {
+      s: { suffix: ['i', 'li'] },
+      past: { suffix: ['esh', 'sh'] },
+      prog: { suffix: ['ora', 'ra'] },
+      poss: { suffix: ['ey', 'y'] },
+    },
+    words: {
+      tree: 'eloth', forest: 'silfeya', moon: 'luneya', dream: 'ashiel', dance: 'riyal',
+      friend: 'feyli', flower: 'melis', hello: 'aleya',
+    },
+    letters: {
+      a: 'ⲁ', b: 'ⲃ', g: 'ⲅ', d: 'ⲇ', e: 'ⲉ', z: 'ⲍ', th: 'ⲑ', i: 'ⲓ', k: 'ⲕ', l: 'ⲗ',
+      m: 'ⲙ', n: 'ⲛ', o: 'ⲟ', p: 'ⲡ', r: 'ⲣ', s: 'ⲥ', t: 'ⲧ', u: 'ⲩ', f: 'ϥ', sh: 'ϣ',
+      h: 'ϩ', w: 'ⲱ', y: 'ⲏ', kh: 'ϧ',
+    },
+    stops: {},
+  },
+
+  aklo: {
+    id: 'aklo',
+    name: 'Aklo',
+    aliases: [],
+    script: 'Gothic',
+    // Sylvan from the far side: soft sounds gone hard, bright vowels gone under.
+    from: [{
+      language: 'sylvan',
+      share: 100,
+      shifts: { ia: "a'a", ie: "u'u", sh: 'x', th: 'q', s: 'z', f: 'k', w: 'g', y: 'j', e: 'o', i: 'u', o: 'aq', u: 'ug' },
+    }],
+    initials: set('x q z k g j r n m l t x q _'),
+    onsets: set('x q z k g j r n m l t'),
+    clusters: set('xl qr zg'),
+    nuclei: set('a a o u u ug aq'),
+    codas: set('x q z r n l'),
+    open: 0.5,
+    finals: set('x q z r n l th _'),
+    syllables: [1, 3, 0],
+    endings: {
+      s: { suffix: ['ax', 'x'] },
+      past: { suffix: ['uq', 'q'] },
+      prog: { suffix: ['og', 'g'] },
+      poss: { suffix: ["'th", "'th"] },
+    },
+    words: {},
+    letters: {
+      a: '𐌰', b: '𐌱', g: '𐌲', d: '𐌳', e: '𐌴', q: '𐌵', z: '𐌶', h: '𐌷', th: '𐌸', i: '𐌹',
+      k: '𐌺', l: '𐌻', m: '𐌼', n: '𐌽', j: '𐌾', u: '𐌿', p: '𐍀', r: '𐍂', s: '𐍃', t: '𐍄',
+      w: '𐍅', f: '𐍆', x: '𐍇', o: '𐍉',
+    },
+    stops: {},
+  },
+
+  necril: {
+    id: 'necril',
+    name: 'Necril',
+    aliases: [],
+    script: 'Hieroglyphs',
+    initials: set('kh sh h n m r t s k q dj tj n s kh _'),
+    onsets: set('kh sh h n m r t s k q dj n t'),
+    clusters: set('nkh skh'),
+    nuclei: set('a a e e u u o i'),
+    codas: set('kh sh n m r t s k'),
+    open: 0.4,
+    finals: set('kh sh n m r t t s k f q u'),
+    syllables: [1, 3, 0],
+    endings: {
+      s: { suffix: ['u', 'tu'] },
+      past: { suffix: ['en', 'n'] },
+      prog: { suffix: ['et', 't'] },
+      poss: { suffix: ['ef', 'f'] },
+    },
+    words: {
+      the: '', a: '', an: '',
+      death: 'mekhet', dead: 'nekh', bone: 'seqet', soul: 'shenu', tomb: 'khemet',
+      king: 'neshu', life: 'unkh', hello: 'hetem',
+    },
+    letters: {
+      a: '𓄿', i: '𓇋', e: '𓇌', u: '𓅱', o: '𓍯', b: '𓃀', p: '𓊪', f: '𓆑', m: '𓅓', n: '𓈖',
+      r: '𓂋', h: '𓉔', kh: '𓐍', z: '𓊃', s: '𓋴', sh: '𓈙', q: '𓈎', k: '𓎡', g: '𓎼', t: '𓏏',
+      tj: '𓍿', d: '𓂧', dj: '𓆓', l: '𓃭', w: '𓏲',
+    },
+    stops: {},
+  },
+
+  druidic: {
+    id: 'druidic',
+    name: 'Druidic',
+    aliases: [],
+    script: 'Ogham',
+    initials: set('b l f s n h d t k m g r d k g _ _'),
+    onsets: set('b l f s n d t k m g r l n r'),
+    clusters: set('dr gr br ld nd'),
+    nuclei: set('a a e i o u u ea oi ui ia ae'),
+    codas: set('n r l s th'),
+    open: 0.55,
+    finals: set('n r l s d g th n r _ _'),
+    syllables: [1, 3, 0],
+    endings: {
+      s: { suffix: ['an', 'n'] },
+      past: { suffix: ['as', 's'] },
+      prog: { suffix: ['ag', 'g'] },
+      poss: { suffix: ['i', 'ni'] },
+    },
+    words: {
+      the: '', a: '', an: '',
+      tree: 'duran', oak: 'derog', moon: 'gealan', stone: 'karrag', circle: 'kruth',
+      nature: 'nemed', beast: 'milan', hello: 'fala',
+    },
+    letters: {
+      b: 'ᚁ', l: 'ᚂ', f: 'ᚃ', s: 'ᚄ', n: 'ᚅ', h: 'ᚆ', d: 'ᚇ', t: 'ᚈ', k: 'ᚉ', q: 'ᚊ',
+      m: 'ᚋ', g: 'ᚌ', ng: 'ᚍ', z: 'ᚎ', r: 'ᚏ', a: 'ᚐ', o: 'ᚑ', u: 'ᚒ', e: 'ᚓ', i: 'ᚔ',
+      ea: 'ᚕ', oi: 'ᚖ', ui: 'ᚗ', ia: 'ᚘ', ae: 'ᚙ', p: 'ᚚ',
+    },
+    stops: {},
+  },
+
+  tengu: {
+    id: 'tengu',
+    name: 'Tengu',
+    aliases: [],
+    script: 'Katakana',
+    // Whole syllables, not letters: every word is a run of these, sometimes closed with an n.
+    morae: set('a i u e o ka ki ku ke ko sa su se so ta te to na ni nu ne no ha hi he ho ma mi mu me mo ra ri ru re ro ga gi gu ge go za zu ze zo da de do ba bi bu be bo pa pi pu pe po shi chi tsu fu ji ya yu yo wa kya kyu kyo sha shu sho cha chu cho ja ju jo rya ryu ryo ka ki ku ko ta to na no ma mo ra ri ru sa so ha ya yo wa'),
+    initials: [], onsets: [], clusters: [], nuclei: [],
+    codas: set('n'),
+    open: 0.85,
+    finals: set('_ _ _ _ _ n'),
+    syllables: [3, 5, 1],
+    endings: {
+      s: { suffix: ['ri', 'ri'] },
+      past: { suffix: ['ke', 'ke'] },
+      prog: { suffix: ['mu', 'mu'] },
+      poss: { suffix: ['zo', 'zo'] },
+    },
+    words: {
+      the: '', a: '', an: '',
+      sword: 'kiruha', wind: 'kazemu', mountain: 'yamoro', crow: 'karaku', sky: 'soraki',
+      honor: 'homaru', friend: 'tomoke', hello: 'yoroku',
+    },
+    letters: {
+      a: 'ア', i: 'イ', u: 'ウ', e: 'エ', o: 'オ', ka: 'カ', ki: 'キ', ku: 'ク',
+      ke: 'ケ', ko: 'コ', sa: 'サ', su: 'ス', se: 'セ', so: 'ソ', ta: 'タ', te: 'テ',
+      to: 'ト', na: 'ナ', ni: 'ニ', nu: 'ヌ', ne: 'ネ', no: 'ノ', ha: 'ハ', hi: 'ヒ',
+      he: 'ヘ', ho: 'ホ', ma: 'マ', mi: 'ミ', mu: 'ム', me: 'メ', mo: 'モ', ra: 'ラ',
+      ri: 'リ', ru: 'ル', re: 'レ', ro: 'ロ', ga: 'ガ', gi: 'ギ', gu: 'グ', ge: 'ゲ',
+      go: 'ゴ', za: 'ザ', zu: 'ズ', ze: 'ゼ', zo: 'ゾ', da: 'ダ', de: 'デ', do: 'ド',
+      ba: 'バ', bi: 'ビ', bu: 'ブ', be: 'ベ', bo: 'ボ', pa: 'パ', pi: 'ピ', pu: 'プ',
+      pe: 'ペ', po: 'ポ', shi: 'シ', chi: 'チ', tsu: 'ツ', fu: 'フ', ji: 'ジ', ya: 'ヤ',
+      yu: 'ユ', yo: 'ヨ', wa: 'ワ', n: 'ン', kya: 'キャ', kyu: 'キュ', kyo: 'キョ', sha: 'シャ',
+      shu: 'シュ', sho: 'ショ', cha: 'チャ', chu: 'チュ', cho: 'チョ', ja: 'ジャ', ju: 'ジュ', jo: 'ジョ',
+      rya: 'リャ', ryu: 'リュ', ryo: 'リョ',
+    },
+    stops: { '.': '。', ',': '、' },
+  },
+
+  dziriak: {
+    id: 'dziriak',
+    name: "D'ziriak",
+    aliases: ['dziriak'],
+    script: 'Old Persian',
+    initials: set('z z tz ts k ch kz tk dz r zr t k z _'),
+    onsets: set('z k t ts ch r dz z k'),
+    clusters: set('kz tk zr tz kt'),
+    nuclei: set('i i i i a u ii'),
+    codas: set('k z t r ch'),
+    open: 0.35,
+    finals: set('k k z z t r ch zz kt rr ts'),
+    syllables: [1, 3, 0],
+    endings: {
+      s: { suffix: ['iz', 'z'] },
+      past: { suffix: ['ik', 'k'] },
+      prog: { suffix: ['irr', 'rr'] },
+      poss: { suffix: ['it', 't'] },
+    },
+    words: {
+      the: '', a: '', an: '',
+      light: 'ziik', dark: 'krizz', hive: 'tzikkar', rune: 'kirriz', friend: 'chitik', hello: 'zirrik',
+    },
+    letters: {
+      a: '𐎠', i: '𐎡', u: '𐎢', k: '𐎣', g: '𐎥', x: '𐎧', ch: '𐎨', j: '𐎩', t: '𐎫', d: '𐎭',
+      th: '𐎰', p: '𐎱', b: '𐎲', f: '𐎳', n: '𐎴', m: '𐎶', y: '𐎹', v: '𐎺', r: '𐎼', l: '𐎾',
+      s: '𐎿', z: '𐏀', sh: '𐏁', h: '𐏃',
+    },
+    stops: {},
+  },
+
+  treant: {
+    id: 'treant',
+    name: 'Treant',
+    aliases: [],
+    script: 'Old Permic',
+    initials: set('b d r l m n h br dr gr w l m b _'),
+    onsets: set('b d r l m n w l r m'),
+    clusters: set('mb nd rd ld'),
+    nuclei: set('oo oo aa u o a uu oa au'),
+    codas: set('m n r l'),
+    open: 0.6,
+    finals: set('m m n r l mb nd rn _ _'),
+    syllables: [2, 5, 1],
+    // Nothing is said alone: the words of a thought are grown together.
+    joiner: '-',
+    endings: {
+      s: { prefix: 'mo' },
+      past: { prefix: 'bara' },
+      prog: { prefix: 'loo' },
+      poss: { suffix: ['um', 'm'] },
+    },
+    words: {
+      the: '', a: '', an: '',
+      tree: 'booram', root: 'drooma', forest: 'laloorand', slow: 'oomar', fire: 'braagh', hello: 'laaloom',
+    },
+    letters: {
+      a: '𐍐', b: '𐍑', g: '𐍒', d: '𐍓', e: '𐍔', zh: '𐍕', z: '𐍗', i: '𐍙', k: '𐍚', l: '𐍛',
+      m: '𐍜', n: '𐍝', o: '𐍩', p: '𐍟', r: '𐍠', s: '𐍡', t: '𐍢', u: '𐍣', ch: '𐍤', sh: '𐍥',
+      f: '𐍫', h: '𐍬', w: '𐍞',
+    },
+    stops: {},
+  },
+
+  vegepygmy: {
+    id: 'vegepygmy',
+    name: 'Vegepygmy',
+    aliases: [],
+    script: 'Taps',
+    initials: set('t t k k d p b tk t k'),
+    onsets: set('t k d p b t k'),
+    clusters: set('tk kt'),
+    nuclei: set('a a o o u i'),
+    codas: set('k t p m'),
+    open: 0.4,
+    finals: set('k k t p m m _'),
+    syllables: [1, 3, 0],
+    // Treant's way of putting a thought together, beaten out on whatever is to hand.
+    joiner: '-',
+    endings: {
+      s: { prefix: 'ta' },
+      past: { prefix: 'ko' },
+      prog: { prefix: 'pa' },
+      poss: { suffix: ['ok', 'k'] },
+    },
+    words: {
+      the: '', a: '', an: '',
+      spore: 'pokpok', hunt: 'katak', hello: 'tokka',
+    },
+    // Each letter a run of short and long taps, a space between letters and a stroke between words.
+    letters: {
+      a: '•−', b: '−•••', c: '−•−•', d: '−••', e: '•', f: '••−•',
+      g: '−−•', h: '••••', i: '••', j: '•−−−', k: '−•−', l: '•−••',
+      m: '−−', n: '−•', o: '−−−', p: '•−−•', q: '−−•−', r: '•−•',
+      s: '•••', t: '−', u: '••−', v: '•••−', w: '•−−', x: '−••−',
+      y: '−•−−', z: '−−••',
+    },
+    spacing: { letter: ' ', word: ' / ' },
+    stops: {},
+  },
+
+  protean: {
+    id: 'protean',
+    name: 'Protean',
+    aliases: [],
+    script: 'Symbols',
+    // No words at all: a line is scrambled afresh each time it is said, and
+    // carries what is needed to unscramble it. `cipher` is the 256 signs it is
+    // written in, as [first code point, how many].
+    cipher: [[0x4DC0, 64], [0x1D306, 81], [0x1F700, 111]],
+    initials: set('x z v sh zh k r t ts b g m n s d l f p h w y _ _'),
+    onsets: set('x z v sh k r t b g m n s d l f p h w y'),
+    clusters: set('vr zr kr shk xt st zg bl mb'),
+    nuclei: set('a e i o u ia ae ou ei uo'),
+    codas: set('x z sh r k s l n m'),
+    open: 0.5,
+    finals: set('x z sh r k s l n m _ _'),
+    syllables: [1, 4, 0],
+    endings: {},
+    words: {},
+    letters: {},
+    stops: {},
+  },
 };
+
+/**
+ * The words said most. A language that does not set one by hand still keeps
+ * it to a syllable, as the words said most are in any language.
+ */
+const SMALL = set('the a an i me you he him she it we us they them my your his her its our their '
+  + 'is are am be was were been not no yes and or but of to in on at with for from by this that '
+  + 'what who where when why how will have do can all if there here');
 
 /** The language a name means ("Dwarven", "dwarvish", the object itself), or null. */
 export function findLanguage(name) {
@@ -372,11 +810,15 @@ function invent(lang, key, salt, only = 0) {
   let word = '';
   let closed = false;
   for (let s = 0; s < count; s++) {
-    let onset;
-    if (s === 0) onset = pick(lang.initials, next);
-    else if (closed) onset = pick(lang.onsets, next);
-    else onset = next() < 0.25 ? pick(lang.clusters, next) : pick(lang.onsets, next);
-    const nucleus = pick(lang.nuclei, next);
+    let onset = '';
+    let nucleus;
+    if (lang.morae) nucleus = pick(lang.morae, next);
+    else {
+      if (s === 0) onset = pick(lang.initials, next);
+      else if (closed) onset = pick(lang.onsets, next);
+      else onset = next() < 0.25 ? pick(lang.clusters, next) : pick(lang.onsets, next);
+      nucleus = pick(lang.nuclei, next);
+    }
     let coda;
     if (s === count - 1) coda = pick(lang.finals, next);
     else coda = next() < lang.open ? '' : pick(lang.codas, next);
@@ -391,6 +833,7 @@ function inflect(lang, word, ending) {
   let rule = lang.endings[ending];
   if (!rule || !word) return word;
   if (Array.isArray(rule)) rule = rule[hash(`${word}:${ending}`) % rule.length];
+  if (rule.echo) return word + (/[^aeiou']*[aeiou]+[^aeiou']*$/.exec(word)?.[0] ?? word);
   if (rule.prefix) return rule.prefix + word;
   return word + rule.suffix[/[aeiou]$/.test(word) ? 1 : 0];
 }
@@ -407,16 +850,25 @@ function inflect(lang, word, ending) {
 function prepare(lang) {
   let p = prepared.get(lang);
   if (p) return p;
+  if (lang.cipher) throw new Error(`${lang.name} has no words.`);
   // Longest spelling first, so "sht" is one letter and not "sh" and a "t".
   const spellings = Object.keys(lang.letters).sort((a, b) => b.length - a.length);
   const letter = new RegExp(spellings.join('|'), 'g');
-  const glyphs = (roman) => roman.replace(letter, (m) => lang.letters[m]);
+  const glyphs = lang.spacing
+    ? (roman) => (roman.match(letter) || []).map((m) => lang.letters[m]).join(lang.spacing.letter)
+    : (roman) => roman.replace(letter, (m) => lang.letters[m]);
   // What a written word is looked up under: its letters, large or small alike.
   const script = (roman) => glyphs(roman).toLowerCase();
   const there = new Map();
   const back = new Map();
   const forms = (word) => ['', ...ENDINGS].map((e) => [inflect(lang, word, e), e]);
-  const free = (word) => forms(word).every(([f]) => !back.has(f) && !back.has(script(f)));
+  // A spelling is free when none of its forms is anything yet, and no two of them are the same.
+  const free = (word) => {
+    const ours = forms(word).map(([f]) => f);
+    const theirs = ours.map(script);
+    return [...ours, ...theirs].every((f) => !back.has(f))
+      && new Set(ours).size === ours.length && new Set(theirs).size === theirs.length;
+  };
   const enter = (root, word, all) => {
     there.set(root, word);
     for (const [f, e] of forms(word)) {
@@ -451,7 +903,11 @@ function prepare(lang) {
   const coin = (root, salt) => {
     const f = parentOf(root);
     const theirs = f?.there.get(root);
-    if (theirs === undefined) return invent(lang, root, salt);
+    if (theirs === undefined) {
+      // One of the words said most: a syllable, or two where a syllable is a single sign.
+      const short = SMALL.includes(root) ? (lang.morae ? 2 : 1) + Math.floor(salt / 8) : 0;
+      return invent(lang, root, salt, short);
+    }
     if (!theirs) return '';
     // Taken already: the same word with a syllable of this language's on the end.
     return f.shift(theirs) + (salt ? invent(lang, `${root}+`, salt, 1 + Math.floor(salt / 6)) : '');
@@ -467,7 +923,7 @@ function prepare(lang) {
   }
   for (const [root, word] of set) if (word) enter(root, word, false);
   // The parents' hand-set words next, so the words said most keep their plain shifted form.
-  const rest = [...parents.flatMap((f) => Object.keys(f.lang.words)), ...english()];
+  const rest = [...parents.flatMap((f) => Object.keys(f.lang.words)), ...SMALL, ...english()];
   for (const root of rest) {
     if (there.has(root)) continue;
     for (let salt = 0; ; salt++) {
@@ -476,8 +932,7 @@ function prepare(lang) {
       if (free(word)) { enter(root, word, true); break; }
     }
   }
-  const own = new Set(Object.values(lang.letters).join(''));
-  if (lang.casing === 'mixed') for (const c of [...own]) own.add(c.toUpperCase());
+  const own = alphabet(lang);
   /** A word as it is written: the script's letters, in whatever case the language keeps. */
   const draw = (roman) => {
     const flat = glyphs(roman);
@@ -527,16 +982,77 @@ export function write(roman, language) {
   return prepare(lang).draw(String(roman).toLowerCase());
 }
 
+const alphabets = new Map();
+/** The signs a language is written in: what tells its writing from another's, and from ours. */
+export function alphabet(language) {
+  const lang = need(language);
+  let own = alphabets.get(lang);
+  if (own) return own;
+  if (lang.cipher) own = new Set(signs(lang));
+  else {
+    own = new Set(Object.values(lang.letters).join(''));
+    if (lang.casing === 'mixed') for (const c of [...own]) own.add(c.toUpperCase());
+  }
+  alphabets.set(lang, own);
+  return own;
+}
+
 /** The language a line is written in, by its letters; null when they are ours. */
 export function detect(text) {
   // The letters of the line that are some language's, and the languages that have them all.
   // Of two that do, the one with fewer letters to choose from: Infernal's small
   // letters are Abyssal's too, but an Abyssal line has large ones in it.
-  const all = Object.values(LANGUAGES).map((lang) => [lang, prepare(lang).own]);
+  const all = Object.values(LANGUAGES).map((lang) => [lang, alphabet(lang)]);
   const seen = [...new Set(String(text ?? ''))].filter((ch) => all.some(([, own]) => own.has(ch)));
   if (!seen.length) return null;
   const fit = all.filter(([, own]) => seen.every((ch) => own.has(ch))).sort((a, b) => a[1].size - b[1].size);
   return fit.length ? fit[0][0] : null;
+}
+
+/* ------------------------------------------------------------- scrambling */
+
+/** The signs a cipher is written in, in order. */
+function signs(lang) {
+  return lang.cipher.flatMap(([first, count]) => Array.from({ length: count }, (_, i) => String.fromCodePoint(first + i)));
+}
+
+/**
+ * A line with no words in it: every letter of the English, spaces and all,
+ * becomes one of 256 signs, by a rule that the line's first two signs choose.
+ * Those two are drawn afresh each time (`seed` fixes them, for a test), so
+ * the same line never looks the same twice, and yet the line itself says how
+ * to read it. The gaps are for show: they fall anywhere and mean nothing.
+ *
+ * This keeps a table's secrets, not a bank's: anyone with this file can read it.
+ */
+function scramble(lang, text, seed = Math.floor(Math.random() * 65536)) {
+  const pool = signs(lang);
+  const next = rng(hash(`${lang.id}:${seed}`));
+  const gap = rng(hash(`${lang.id} ${seed}`));
+  let out = pool[seed >> 8] + pool[seed & 255];
+  let run = 2;
+  for (const byte of new TextEncoder().encode(text)) {
+    if (run >= 2 && gap() < 0.22) { out += ' '; run = 0; }
+    out += pool[byte ^ Math.floor(next() * 256)];
+    run += 1;
+  }
+  return out;
+}
+
+/** The English a scrambled line was, or null when it is no such line. */
+function unscramble(lang, text) {
+  const pool = signs(lang);
+  const at = new Map(pool.map((sign, i) => [sign, i]));
+  const read = [...text].filter((c) => at.has(c)).map((c) => at.get(c));
+  if (read.length < 2) return null;
+  const next = rng(hash(`${lang.id}:${(read[0] << 8) | read[1]}`));
+  const bytes = Uint8Array.from(read.slice(2), (n) => n ^ Math.floor(next() * 256));
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return null; }
+}
+
+/** A sound for each word of a line, meaning nothing: what a scrambled line is like to hear. */
+function babble(lang, text) {
+  return text.replace(/[A-Za-z]+(?:['’][A-Za-z]+)*/g, () => invent(lang, String(Math.random()), 0));
 }
 
 /* ---------------------------------------------------------------- a line */
@@ -596,8 +1112,12 @@ function unclip(w) {
  * a name and left alone, in both; so is one that opens a sentence if the line
  * also has it mid-sentence, and anything listed in `names`.
  */
-export function speak(text, language, { names = [] } = {}) {
+export function speak(text, language, { names = [], seed } = {}) {
   const lang = need(language);
+  if (lang.cipher) {
+    const line = String(text ?? '');
+    return { roman: babble(lang, line), script: line ? scramble(lang, line, seed) : '', unknown: [] };
+  }
   const list = pieces(String(text ?? ''), WORD);
 
   // Which words open a sentence, and which names the line itself shows.
@@ -631,8 +1151,12 @@ export function speak(text, language, { names = [] } = {}) {
       let gap = p.gap;
       if (swallow) gap = gap.replace(/^[ \t]+/, '');
       swallow = false;
-      roman += gap;
-      script += gap.replace(/[.,]/g, (c) => lang.stops[c] ?? c);
+      // Words with nothing but a space between them are grown together, where a language does that.
+      const grown = lang.joiner && /^[ \t-]+$/.test(gap) && roman !== '';
+      roman += grown ? lang.joiner : gap;
+      let written = grown ? lang.joiner : gap.replace(/[.,]/g, (c) => lang.stops[c] ?? c);
+      if (lang.spacing) written = grown ? lang.spacing.word : written.replace(/[ \t]+/g, lang.spacing.word);
+      script += written;
       continue;
     }
     const bare = p.word.replace(/['’]s$/i, '');
@@ -641,8 +1165,9 @@ export function speak(text, language, { names = [] } = {}) {
       const owned = bare.length < p.word.length;
       const tailRoman = owned ? inflect(lang, 'x', 'poss').slice(1) : '';
       // In our letters the ending is set off, or "Valerosul" would be a name of its own.
-      roman += bare + (tailRoman && !tailRoman.startsWith("'") ? '-' : '') + tailRoman;
-      script += bare + write(tailRoman, lang);
+      const off = !tailRoman || tailRoman.startsWith("'") ? '' : (lang.joiner ? "'" : '-');
+      roman += bare + off + tailRoman;
+      script += bare + (tailRoman && lang.spacing ? ' ' : '') + write(tailRoman, lang);
       carry = false;
       continue;
     }
@@ -654,14 +1179,13 @@ export function speak(text, language, { names = [] } = {}) {
     }
     const big = carry || (p.opening && capital(p.word));
     carry = false;
-    const joined = said.join(' ');
+    const joined = said.join(lang.joiner || ' ');
     roman += big ? capitalise(joined) : joined;
-    script += said.map((s) => write(s, lang)).join(' ');
+    script += said.map((s) => write(s, lang)).join(lang.spacing ? lang.spacing.word : (lang.joiner || ' '));
   }
   return { roman: roman.trimEnd(), script: script.trimEnd(), unknown };
 }
 
-const HEARD = /[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*/uy;
 /** What stands for a word that could not be found. */
 export const LOST = '‹?›';
 
@@ -677,9 +1201,23 @@ export function hear(text, language) {
   const source = String(text ?? '');
   const lang = language ? need(language) : detect(source);
   if (!lang) throw new Error('No language given, and the line is not in a script that says which.');
+  if (lang.cipher) {
+    if (!source.trim()) return { english: '', unknown: [] };
+    const plain = unscramble(lang, source);
+    return plain === null ? { english: LOST, unknown: [source.trim()] } : { english: plain, unknown: [] };
+  }
   const { back, own, script } = prepare(lang);
   const stops = Object.fromEntries(Object.entries(lang.stops).map(([ours, theirs]) => [theirs, ours]));
   const owned = inflect(lang, 'x', 'poss').slice(1);
+  // A word is a run of letters, ours or the script's (not every script's signs count as
+  // letters). Where a script sets its letters apart, it is a run of them a space apart.
+  const signsOf = [...own].map((c) => `\\u{${c.codePointAt(0).toString(16)}}`).join('');
+  const run = `[\\p{L}\\p{M}${signsOf}]+`;
+  let pattern = new RegExp(`${run}(?:['’-]${run})*`, 'uy');
+  if (lang.spacing) {
+    const sign = `[${signsOf}]+`;
+    pattern = new RegExp(`${sign}(?:${lang.spacing.letter}${sign})*|${pattern.source}`, 'uy');
+  }
 
   const find = (token) => {
     const hit = back.get(token);
@@ -695,35 +1233,46 @@ export function hear(text, language) {
   };
 
   const unknown = [];
+  const bare = (tail) => tail.replace(/^['-]/, '');
+  /** A name with the language's possessive on it, as English has it; null when it is not one. */
+  const ofName = (token) => {
+    const ours = /^[A-Za-z]+/.exec(token)?.[0] ?? '';
+    const rest = bare(token.slice(ours.length));
+    if (!ours || !rest || !capital(ours)) return null;
+    return rest.toLowerCase() === bare(script(owned)) || rest === bare(owned) ? `${ours}'s` : null;
+  };
+  /** One word, or one part of words joined: found, a name, or lost. */
+  const one = (token) => {
+    const found = find(token.toLowerCase()) ?? ofName(token);
+    if (found !== null) return found;
+    if ([...token].some((c) => own.has(c)) || !/^[A-Za-z]/.test(token)) { unknown.push(token); return LOST; }
+    return token;
+  };
+
   let out = '';
-  for (const p of pieces(source, HEARD)) {
+  let name = false;    // the last thing heard was a name, as written
+  for (const p of pieces(source, pattern)) {
     if (p.gap !== undefined) {
-      out += [...p.gap].map((c) => stops[c] ?? c).join('');
+      let gap = [...p.gap].map((c) => stops[c] ?? c).join('');
+      if (lang.spacing) gap = gap.replace(/ ?\/ ?/g, ' ');
+      out += gap;
       continue;
     }
     const token = p.word.replace(/’/g, "'");
-    const found = find(token.toLowerCase());
-    if (found !== null) { out += found; continue; }
-    // A name, with the language's possessive on it or without.
-    const ours = /^[A-Za-z]+/.exec(token)?.[0] ?? '';
-    const rest = token.slice(ours.length).replace(/^-/, '');
-    if (ours && rest && (rest.toLowerCase() === script(owned) || rest === owned)) {
-      out += `${ours}'s`;
-    } else if (token.includes('-')) {
-      // Two words joined: each is looked for on its own.
-      out += token.split('-').map((part) => {
-        const part_ = find(part.toLowerCase());
-        if (part_ !== null) return part_;
-        if (![...part].some((c) => own.has(c))) return part;
-        unknown.push(part);
-        return LOST;
-      }).join('-');
-    } else if ([...token].some((c) => own.has(c)) || !ours) {
-      unknown.push(p.word);
-      out += LOST;
-    } else {
-      out += token;
+    // A name's possessive, where the script sets it apart from the name.
+    if (lang.spacing && name && token === script(owned)) { out = `${out.trimEnd()}'s`; name = false; continue; }
+    const whole = find(token.toLowerCase()) ?? ofName(token);
+    if (whole !== null) { out += whole; name = false; continue; }
+    const named = /^[A-Za-z]+$/.test(token);
+    if (!named && token.includes('-')) {
+      // Words joined: each is looked for on its own.
+      const parts = token.split('-').map(one);
+      out += parts.join(lang.joiner ? ' ' : '-');
+      name = false;
+      continue;
     }
+    out += one(token);
+    name = named;
   }
   // English's own habits: a capital to open a sentence, and on "I".
   out = out.replace(/(^|[.!?]\s+|\n\s*)(["'“‘(]?)(\p{Ll})/gu, (m, a, q, c) => a + q + c.toUpperCase());
