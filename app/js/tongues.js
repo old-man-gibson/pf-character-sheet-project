@@ -1999,7 +1999,9 @@ function unclip(w) {
  * name is spelled in the script behind a small mark (`MARKS.name`), a word the
  * dictionary lacks behind another, and a number behind a third as the letters
  * a to j. `hear` reads all three back, so with it no word is unknown. What is
- * said aloud keeps its names: they are how it is pronounced.
+ * said aloud keeps its names and numbers, which are how it is pronounced, and
+ * has a word the dictionary lacks as the English word behind the same mark,
+ * so that the line in our letters reads back whole as well.
  */
 export function speak(text, language, { names = [], seed, immersion = false } = {}) {
   const lang = need(language);
@@ -2039,7 +2041,8 @@ export function speak(text, language, { names = [], seed, immersion = false } = 
     if (!stem(w, lang)) {
       // Not in the dictionary. Where the script can spell it, it comes back all the same.
       if (lang.spell) return [word(w, lang) + tail, spelled(lang.spell.word, w) + (tail ? between + write(tail, lang) : '')];
-      if (immersion) return [word(w, lang) + tail, MARKS.word + spellOut(w) + ownedSign(tail)];
+      // Said aloud it is the English word, behind the same mark: a word the language borrowed.
+      if (immersion) return [MARKS.word + part, MARKS.word + spellOut(w) + ownedSign(tail)];
       if (!unknown.includes(w)) unknown.push(w);
     }
     const said = owned ? inflect(lang, word(w, lang), 'poss') : word(w, lang);
@@ -2115,7 +2118,8 @@ export const LOST = '‹?›';
  *
  * Returns `{ english, unknown }`: the line, and the words that are nothing in
  * the dictionary (each stands as `LOST` in the line). A word in our letters
- * that the dictionary does not have is a name, and stands as written. With
+ * that the dictionary does not have is a name if it has a capital, and stands
+ * as written. With
  * no language given, the line's own letters say which it is.
  */
 export function hear(text, language) {
@@ -2167,7 +2171,9 @@ export function hear(text, language) {
   const one = (token) => {
     const found = find(token.toLowerCase()) ?? ofName(token);
     if (found !== null) return found;
-    if ([...token].some((c) => own.has(c)) || !/^[A-Za-z]/.test(token)) { unknown.push(token); return LOST; }
+    // In our letters and nothing the dictionary has: a name if it has a capital, and
+    // otherwise a word that was never in it, which cannot be given back.
+    if ([...token].some((c) => own.has(c)) || !/^[A-Z]/.test(token)) { unknown.push(token); return LOST; }
     return token;
   };
 
@@ -2191,6 +2197,8 @@ export function hear(text, language) {
 
   /** What stands behind one of the MARKS: a name, a word or a number, spelled out. */
   const marked = (part, kind) => {
+    // In our letters already: a borrowed word, as it was said.
+    if (/^[A-Za-z']+$/.test(part)) return kind === 'name' ? capitalise(part) : part.toLowerCase();
     const segs = part.split("'");
     const mine = segs.length > 1 && segs.at(-1).toLowerCase() === bare(script(owned));
     let text = spellBack(mine ? segs.slice(0, -1).join("'") : part);
@@ -2291,15 +2299,40 @@ export function voices(who) {
 }
 
 /**
+ * The language a line in our letters is in, out of `languages`: the one whose
+ * dictionary has most of its words, if that is at least half of them and no
+ * other has as many. Null otherwise: nothing like any of them, or too short
+ * to tell two cousins apart. Each language looked at has its dictionary made,
+ * so this is as slow as the list is long the first time it is asked.
+ */
+export function guess(text, languages = Object.values(LANGUAGES)) {
+  const words = String(text ?? '').toLowerCase().replace(/’/g, "'").match(/[a-z]+(?:'[a-z]+)*/g) || [];
+  if (!words.length) return null;
+  let best = null;
+  let most = 0;
+  let tied = false;
+  for (const lang of languages.map(findLanguage)) {
+    if (!lang || lang.cipher) continue;
+    const { back } = prepare(lang);
+    const found = words.filter((w) => back.has(w)).length;
+    if (found > most) { best = lang; most = found; tied = false; } else if (found === most && found) tied = true;
+  }
+  return best && !tied && most * 2 >= words.length ? best : null;
+}
+
+/**
  * A line as `who` hears it. Returns `{ language, understood, english,
- * unknown }`: the language's id (null when the line is in our letters and none
- * was named), whether they follow it, and if they do, what `hear` makes of
- * it. Someone who does not follow it gets no English at all: the line is all
+ * unknown }`: the language's id, whether they follow it, and if they do, what
+ * `hear` makes of it. A line in a script says what it is. One in our letters
+ * is looked for among the languages they have (`guess`); when it is none of
+ * those, and no language was named, the id is null. Someone who does not follow it gets no English at all: the line is all
  * they have.
  */
 export function listen(text, who, language) {
   const source = String(text ?? '');
-  const lang = language ? need(language) : detect(source);
+  // A line in our letters does not say what it is, but it can only be one of
+  // the languages they have, and its words say which.
+  const lang = language ? need(language) : detect(source) ?? guess(source, [...having(who).known]);
   if (!lang) return { language: null, understood: false, english: null, unknown: [] };
   if (!follows(lang, who)) return { language: lang.id, understood: false, english: null, unknown: [] };
   return { language: lang.id, understood: true, ...hear(source, lang) };

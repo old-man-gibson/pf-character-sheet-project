@@ -137,14 +137,14 @@ function fill(body, model, T, doc) {
             data-view type="checkbox" data-tongues-in="immersion"${d.immersion ? ' checked' : ''}><span>Full immersion</span></label>
         </div>
         ${out('script', 'Written', 'tonguescript')}
-        ${out('roman', 'Spoken')}
+        ${out('roman', 'Spoken, in ordinary letters')}
         <p class="hint" data-tongues-note="say" hidden></p>`
     : '<p class="hint">None of this character\'s languages is one the sheet can speak. Add one to the list above.</p>'}
     </div>
     <div class="tonguesside">
       <h4>Understand</h4>
       <textarea data-view class="tonguescript" data-tongues-in="heard" rows="2" spellcheck="false" dir="auto"
-        placeholder="Paste a line somebody said." aria-label="A line in another language">${esc(d.heard)}</textarea>
+        placeholder="Paste a line somebody said, written or spoken." aria-label="A line in another language">${esc(d.heard)}</textarea>
       <div class="pair">
         <select data-view data-tongues-in="from" aria-label="The language it is in">
           <option value="">Tell from the letters</option>${every.map((l) => option(l, d.from)).join('')}
@@ -192,12 +192,47 @@ function fill(body, model, T, doc) {
     note('say', said.unknown.length
       ? `Not in the dictionary, so it will not read back: ${said.unknown.join(', ')}. Full immersion spells such words out instead.` : '');
   };
+  let asking = 0;
   const understand = () => {
+    const mine = ++asking;
     if (!d.heard.trim()) { put('english', ''); note('hear', ''); return; }
-    const got = T.listen(d.heard, speaker(model), d.from || undefined);
-    if (!got.language) { put('english', ''); note('hear', 'These are ordinary letters, so pick the language it is in.'); return; }
+    const who = speaker(model);
+    let got = T.listen(d.heard, who, d.from || undefined);
+    if (!got.language && (who.understandsAll || who.speaksAll)) {
+      // In ordinary letters, and this character follows everything: it could be any
+      // of them. Finding out makes every dictionary, so it is done a language at a
+      // time, with the page left free between them, and says how far it has got.
+      put('english', '');
+      const all = every.filter((l) => !l.cipher);
+      const likely = [];
+      let n = 0;
+      const next = () => {
+        if (mine !== asking || !body.isConnected) return;
+        if (n < all.length) {
+          note('hear', `Working out which language this is… ${n + 1} of ${all.length}`);
+          if (T.guess(d.heard, [all[n]])) likely.push(all[n]);
+          n += 1;
+          setTimeout(next, 0);
+          return;
+        }
+        // Cousins may each know half the words: the one that knows most is it.
+        const found = likely.length > 1 ? T.guess(d.heard, likely) : likely[0];
+        if (found) shown(T.listen(d.heard, who, found));
+        else note('hear', 'These are ordinary letters, and not clearly any one language. Pick the language it is in.');
+      };
+      setTimeout(next, 30);
+      return;
+    }
+    shown(got);
+  };
+  const shown = (got) => {
+    if (!got.language) {
+      put('english', '');
+      note('hear', 'These are ordinary letters, and not in a language this character has. If it is another, pick it from the list.');
+      return;
+    }
     const name = T.findLanguage(got.language).name;
-    dress($('[data-tongues-in="heard"]'), got.language);
+    if (T.detect(d.heard)) dress($('[data-tongues-in="heard"]'), got.language);
     if (!got.understood) { put('english', ''); note('hear', `This is ${name}, which this character does not understand.`); return; }
     put('english', got.english);
     note('hear', got.unknown.length ? `From ${name}. ${got.unknown.length === 1 ? 'One word is' : `${got.unknown.length} words are`} not in its dictionary, shown as ${T.LOST}.` : `From ${name}.`);

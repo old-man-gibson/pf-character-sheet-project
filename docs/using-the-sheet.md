@@ -839,9 +839,11 @@ Under the list, folded or open, is **Speak and understand…**, which opens a di
 the sheet with room for a line in runes. **Say** takes a line of plain
 English and one of the character's languages, and gives it back twice: **Written**, in the
 language's own script, to paste where everyone can see it, and **Spoken**, in ordinary
-letters, to read aloud. **Understand** takes a line somebody else pasted and gives the
-English, but only if the character has that language; otherwise it says which language it
-is and no more. **Full immersion** also writes names, numbers and words the dictionary
+letters, to read aloud. **Understand** takes a line somebody else pasted, in either form, and
+gives the English, but only if the character has that language; otherwise it says which
+language it is and no more. A written line says what it is by its letters. A spoken one is
+looked for among the character's own languages, so one in a language the character lacks
+is not even named. **Full immersion** also writes names, numbers and words the dictionary
 lacks in the script, so that nothing in the line is left readable. Forty languages have a
 dictionary, and a name in the list that is none of them (Common, a regional tongue) is
 passed over. **Any other language**, among the fields above the list, is for magic that

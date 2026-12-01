@@ -1,5 +1,5 @@
 /** Tests for the languages of the game: there and back. Run: node tests/tongues.test.mjs */
-import { LANGUAGES, LOST, MARKS, alphabet, detect, findLanguage, follows, hear, listen, voices, speak, stem, word, write } from '../app/js/tongues.js';
+import { LANGUAGES, LOST, MARKS, alphabet, detect, findLanguage, follows, guess, hear, listen, voices, speak, stem, word, write } from '../app/js/tongues.js';
 import { ENDINGS, analyse, inflect } from '../app/js/tongues-english.js';
 import { WORDS } from '../app/js/tongues-words.js';
 
@@ -277,7 +277,8 @@ for (const lang of ALL.filter((l) => !l.spell)) {
   check(`${lang.name}: the line still says which language it is`, detect(there.script)?.id, lang.id);
   const abc = [...'abcdefghijklmnopqrstuvwxyz'].map((c) => lang.latin?.[c] ?? lang.letters[c] ?? lang.abugida?.consonants[c] ?? lang.abugida?.vowels[c]?.[0]);
   check(`${lang.name}: each letter of ours has a sign of its own`, [abc.includes(undefined), new Set(abc).size], [false, 26]);
-  check(`${lang.name}: what is said aloud keeps its names`, there.roman.includes('Kyra') && there.roman === speak(deep, lang).roman, true);
+  check(`${lang.name}: what is said aloud keeps its names and numbers`, ['Kyra', 'Valeros', '12', '305'].filter((w) => !there.roman.includes(w)), []);
+  check(`${lang.name}: and reads back whole as well`, hear(there.roman, lang).english, got);
 }
 check('a name is spelled letter for letter', speak('I saw Kyra', 'dwarven', { immersion: true }).script.endsWith(`${MARKS.name}ᚲᚤᚱᚨ`), true);
 check('without it a name stands as written', speak('I saw Kyra', 'dwarven').script.endsWith(' Kyra'), true);
@@ -359,7 +360,23 @@ check('and so follows everything', listen(overheard, { speaksAll: true }).unders
 check('every language, with either', Object.values(LANGUAGES).filter((l) => !follows(l, { understandsAll: true }) || !follows(l, { speaksAll: true })), []);
 check('Protean too', listen(speak('a secret', 'protean').script, { understandsAll: true }).english, 'a secret');
 check('what they can say is what they have', voices(dwarf).map((l) => l.id), ['dwarven', 'undercommon']);
-check('a line in our letters needs its language named', listen('zarg ok zund', dwarf), { language: null, understood: false, english: null, unknown: [] });
+check('a line in our letters is found among the languages they have', listen('zarg ok zund', dwarf).english, 'Gold and fire');
+check('and is nothing to someone who has none of them', listen('zarg ok zund', { known: ['Elven', 'Infernal'] }), { language: null, understood: false, english: null, unknown: [] });
+
+console.log('a line in our letters says what it is by its words');
+const plainly = (line, id) => speak(line, id).roman;
+check('a sentence finds its language', ['dwarven', 'elven', 'infernal', 'orc'].map((id) => guess(plainly('They will not sell the gold to us.', id), ['dwarven', 'elven', 'infernal', 'orc'])?.id), ['dwarven', 'elven', 'infernal', 'orc']);
+check('names in it do not hide it', guess(plainly('I saw Kyra and Valeros with the king.', 'elven'), ['dwarven', 'elven'])?.id, 'elven');
+check('English is none of them', guess('They will not sell the gold to us.', ['dwarven', 'elven', 'infernal']), null);
+check('nor is nothing', [guess('', ['dwarven']), guess('12!', ['dwarven'])], [null, null]);
+check('a word two cousins share is not told apart', guess(word('gold', 'dwarven'), ['dwarven', 'undercommon']), null);
+check('but a line of theirs is', guess(plainly('They will not sell the gold to us.', 'undercommon'), ['dwarven', 'undercommon', 'elven'])?.id, 'undercommon');
+check('Protean has no words to find', guess(plainly('gold and fire', 'dwarven'), ['protean']), null);
+check('with immersion, a word the dictionary lacks is said as it is, behind the mark', speak('the xyzzyish gold', 'dwarven', { immersion: true }).roman, `${MARKS.word}xyzzyish zarg`);
+check('and comes back', hear(speak('The xyzzyish gold and 3 tieflings.', 'dwarven', { immersion: true }).roman, 'dwarven').english, 'Xyzzyish gold and 3 tieflings.');
+check('without it, such a word in our letters is lost and not passed off as a name', hear(speak('gold and xyzzyish fire', 'dwarven').roman, 'dwarven'),
+  { english: `Gold and ${LOST} fire`, unknown: [word('xyzzyish', 'dwarven')] });
+check('while a name stands', hear('zarg ok Kyra', 'dwarven').english, 'Gold and Kyra');
 check('and is then followed or not like any other', [listen('zarg ok zund', dwarf, 'dwarven').english, listen('zarg ok zund', { known: ['Elven'] }, 'dwarven').understood], ['Gold and fire', false]);
 
 console.log('the sheet: who a character is to the languages');
