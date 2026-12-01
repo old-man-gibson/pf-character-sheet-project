@@ -15,7 +15,7 @@
  * a language is used and read both ways: no two English words share a word,
  * so what was said can be found from what was heard.
  *
- * Five things make the result read as a language and not a cipher:
+ * Six things make the result read as a language and not a cipher:
  *
  *   - The words said most (I, you, not, and, of ...) are set by hand per
  *     language (`words`), since half of any sentence is made of them and they
@@ -29,6 +29,11 @@
  *     its un-, so words that are kin in English are heard to be kin there.
  *     Where the piece goes is the language's grammar (GRAMMARS); what it is,
  *     the language's own.
+ *   - A sentence is put together the language's way, not English's: its
+ *     verb last or first, an adjective after its noun, a mark on who acts,
+ *     a small word to close a question. Which of these a language does is
+ *     its grammar too, and `hear` takes all of it out again before it reads
+ *     the words.
  *   - Names are left alone, so a listener catches "... Valeros ..." in a run
  *     of Infernal, as they would.
  *   - A language may not say a word at all (Dwarven has no "the"). Those do
@@ -47,8 +52,8 @@
  *
  * Nothing here touches the document or the page.
  */
-import { AFFIXES, ENDINGS, analyse, inflect as inflectEnglish, parts } from './tongues-english.js';
-import { WORDS } from './tongues-words.js';
+import { AFFIXES, ENDINGS, analyse, inflect as inflectEnglish, parts, roles, shape } from './tongues-english.js';
+import { KINDS, WORDS } from './tongues-words.js';
 
 /* ------------------------------------------------------------------ hash */
 
@@ -102,24 +107,56 @@ const pick = (list, next) => list[Math.floor(next() * list.length)];
  *
  * What the affixes themselves are is each language's own: made from its
  * sounds as its words are (`affixes`), or a parent's with the sounds shifted.
+ *
+ * A grammar also says how a sentence is put together, where that is not as
+ * English does it:
+ *
+ *   verb         'last' or 'first': where the verb of a clause goes
+ *   adjective    'after': an adjective follows its noun
+ *   preposition  'after': "in the forest" is "the forest in"
+ *   object       'first': what is acted on opens the clause
+ *   marks        what a word wears for its part in the clause: `subject` and
+ *                `object`; `doer`, the subject only where something is acted
+ *                on; `who`, on the verb, for whether I, you or another acts;
+ *                `class`, on a noun and its adjectives, for which of the
+ *                language's `classes` of things the noun falls in; `soft`,
+ *                the first sound of what is acted on made soft
+ *   lead         the marks go on the front of a word, not the back
+ *   says         small words the language says and English does not: after
+ *                the `subject` and the `object`; `question`, to close one;
+ *                `seen` or `told` after a verb, for how the speaker knows;
+ *                `ago` for what was long ago; `two` after a pair; `down` and
+ *                `level`, for whom the speaker takes the listener to be;
+ *                `notso` after a verb that is denied; and `doer`, `deed`,
+ *                `thing` and `rest`, a row of them closing a sentence, one
+ *                to a word
+ *
+ * All of it comes off again (`ungrammar`): a small word is known for what it
+ * is and dropped, a mark is taken off the word, and a word that was moved
+ * wears a mark that says how far, so it can be put back. Which word is the
+ * verb is guessed (`roles`); a wrong guess moves the wrong word, and it goes
+ * back all the same.
  */
 export const GRAMMARS = {
   // Dwarven, Giant, Cyclops. "Without" and "full" are words joined on, as -lauss and -fullr were.
-  norse: { like: 'Old Norse', front: 'un mis non', word: { less: 'without', ful: 'full' } },
+  norse: { like: 'Old Norse', front: 'un mis non', word: { less: 'without', ful: 'full' }, marks: 'subject object' },
   // Elven, Undercommon, Dark Folk. Everything goes behind, and bends to the word's vowels.
-  finnish: { like: 'Finnish', harmony: true },
+  finnish: { like: 'Finnish', harmony: true, adjective: 'after', marks: 'object', says: 'question' },
   // Infernal, Abyssal, Strix.
-  latin: { like: 'Latin and Greek', front: 'un re dis mis non' },
+  latin: { like: 'Latin and Greek', front: 'un re dis mis non', verb: 'last', marks: 'subject object' },
   // Orc, Goblin, Gnoll. Everything behind, one after another.
-  turkic: { like: 'Turkish and Mongolian', harmony: true },
+  turkic: { like: 'Turkish and Mongolian', harmony: true, verb: 'last', preposition: 'after', marks: 'object' },
   // Gnome, Halfling. The nearest to English.
   dutch: { like: 'Dutch', front: 'un re dis mis non' },
   // Sylvan, Aklo, Druidic. What goes on the front softens what follows it.
-  celtic: { like: 'Welsh and Irish', front: 'un re dis mis non', soften: true },
+  celtic: { like: 'Welsh and Irish', front: 'un re dis mis non', soften: true, verb: 'first', marks: 'soft' },
   // Treant, Vegepygmy. Long pieces, all behind.
-  inuit: { like: 'Inuktitut', long: true },
+  inuit: { like: 'Inuktitut', long: true, preposition: 'after', marks: 'who' },
   // Aquan. A thing more so is the thing said again.
-  hawaiian: { like: 'Hawaiian', front: 'un re dis mis non er', twice: 'most', half: 'more' },
+  hawaiian: {
+    like: 'Hawaiian', front: 'un re dis mis non er', twice: 'most', half: 'more',
+    verb: 'first', adjective: 'after', says: 'question',
+  },
   // Auran. No affixes at all: a word is built by joining another word to it.
   mandarin: {
     like: 'Mandarin',
@@ -128,25 +165,42 @@ export const GRAMMARS = {
       un: 'not', non: 'no', re: 'again', dis: 'off', mis: 'wrong', more: 'more', most: 'most', able: 'can',
       less: 'without', ness: 'state', ful: 'full', er: 'person', ly: 'way',
     },
+    says: 'question',
   },
   // Ignan. Everything on the front.
-  swahili: { like: 'Swahili', front: AFFIXES.join(' ') },
+  swahili: { like: 'Swahili', front: AFFIXES.join(' '), adjective: 'after', marks: 'class', classes: 4, lead: true },
   // Terran. Behind, but for the two that make a noun, as nam- and nu- did.
-  sumerian: { like: 'Sumerian', front: 'ness er' },
+  sumerian: { like: 'Sumerian', front: 'ness er', verb: 'last', preposition: 'after', marks: 'doer' },
   // Celestial, Sphinx, Necril. What makes a noun or an adjective of a word goes about it.
-  semitic: { like: "Arabic, Ge'ez and Egyptian", front: 'un re dis mis non', wrap: 'ness er able' },
+  semitic: {
+    like: "Arabic, Ge'ez and Egyptian", front: 'un re dis mis non', wrap: 'ness er able',
+    verb: 'first', adjective: 'after',
+  },
   // Draconic. The same bones, and nothing said shortly.
-  draconic: { like: 'classical Arabic', front: 'un re dis mis non', wrap: 'ness er able ful less', long: true },
+  draconic: {
+    like: 'classical Arabic', front: 'un re dis mis non', wrap: 'ness er able ful less', long: true,
+    verb: 'first', adjective: 'after', says: 'seen told ago two down level',
+  },
   // Tengu, Samsaran.
-  japanese: { like: 'Japanese and Korean', front: 'un non' },
+  japanese: {
+    like: 'Japanese and Korean', front: 'un non',
+    verb: 'last', preposition: 'after', says: 'subject object question',
+  },
   // Nagaji, Vishkanya, Vanaran.
-  indic: { like: 'Sanskrit and Hindi', front: 'un re dis mis non' },
+  indic: {
+    like: 'Sanskrit and Hindi', front: 'un re dis mis non',
+    verb: 'last', preposition: 'after', marks: 'class', classes: 2,
+  },
   // Sasquatch, Rougarou, Catfolk, Boggard, Grippli.
-  salish: { like: 'Salish', front: 'er', twice: 'most', half: 'more' },
+  salish: { like: 'Salish', front: 'er', twice: 'most', half: 'more', verb: 'first', marks: 'who' },
   // Aboleth. A stack on the front; only what names the doer or the state trails behind.
-  navajo: { like: 'Navajo', front: 'un re dis mis non ful less able more most ly' },
-  // D'ziriak. Like nothing of ours: a word is opened and the piece put inside.
-  hive: { like: 'nothing of ours', within: AFFIXES.join(' ') },
+  navajo: {
+    like: 'Navajo', front: 'un re dis mis non ful less able more most ly',
+    verb: 'last', marks: 'who', lead: true, says: 'notso',
+  },
+  // D'ziriak. Like nothing of ours: a word is opened and the piece put inside, what is acted on
+  // comes first, and what each word was doing is said only when the sentence is over.
+  hive: { like: 'nothing of ours', within: AFFIXES.join(' '), object: 'first', says: 'doer deed thing rest' },
 };
 
 /* ------------------------------------------------------------- languages */
@@ -170,8 +224,9 @@ const set = (s) => s.split(' ').map((x) => (x === '_' ? '' : x));
  *   finals     how a word may end
  *   syllables  [fewest, most, lean]: a word's length follows the length of
  *              the English one, pushed by `lean`
- *   endings    plural/-s, past, -ing and possessive: a prefix, or a suffix
- *              as [after a consonant, after a vowel]
+ *   endings    plural/-s, past, -ing and possessive: a prefix, a suffix as
+ *              [after a consonant, after a vowel], or a piece put `within`
+ *              the word, after its first vowel
  *   words      the words set by hand, each its own; an empty one is not said
  *              at all, and so does not come back
  *   grammar    which of the GRAMMARS it follows
@@ -770,7 +825,8 @@ export const LANGUAGES = {
     finals: set('k k z z t r ch zz kt rr ts'),
     syllables: [1, 3, 0],
     endings: {
-      s: { suffix: ['iz', 'z'] },
+      // More than one is said inside the word, not after it.
+      s: { within: 'iz' },
       past: { suffix: ['ik', 'k'] },
       prog: { suffix: ['irr', 'rr'] },
       poss: { suffix: ['it', 't'] },
@@ -1734,6 +1790,16 @@ function english() {
   return listed;
 }
 
+let kinds = null;
+/** What kind of word a root is: the figure tongues-words.js has for it. */
+function kindOf(root) {
+  if (!kinds) {
+    const figures = KINDS.replace(/\s+/g, '');
+    kinds = new Map([...english()].map((w, i) => [w, Number(figures[i])]));
+  }
+  return kinds.get(root);
+}
+
 let buildings = null;
 /** The words on the list that are built on another: each to `[base, affix]`. */
 function builds() {
@@ -1798,6 +1864,7 @@ function inflect(lang, word, ending) {
   if (Array.isArray(rule)) rule = rule[hash(`${word}:${ending}`) % rule.length];
   if (rule.echo) return word + (/[^aeiou']*[aeiou]+[^aeiou']*$/.exec(word)?.[0] ?? word);
   if (rule.prefix) return rule.prefix + word;
+  if (rule.within) { const at = /^[^aeiou]*[aeiou]+/.exec(word)?.[0].length ?? 0; return word.slice(0, at) + rule.within + word.slice(at); }
   return word + rule.suffix[/[aeiou]$/.test(word) ? 1 : 0];
 }
 
@@ -1858,7 +1925,7 @@ function affixes(lang) {
   const erratic = Object.values(lang.endings).some(Array.isArray);
   // What is taken: the endings, and each piece as it is made.
   const taken = new Set(Object.values(lang.endings).flat()
-    .flatMap((rule) => [rule.prefix && `<${rule.prefix}`, ...(rule.suffix ?? []).map((piece) => `>${piece}`)]).filter(Boolean));
+    .flatMap((rule) => [rule.prefix && `<${rule.prefix}`, rule.within && `<${rule.within}`, ...(rule.suffix ?? []).map((piece) => `>${piece}`)]).filter(Boolean));
   const count = grammar.long ? 2 : 1;
   const fresh = (affix, side) => {
     for (let salt = 0; ; salt++) {
@@ -1921,6 +1988,112 @@ function build(lang, word, affix, there) {
     }
     case 'front': return before(form(front));
     default: return word + form(back);
+  }
+}
+
+/* ----------------------------------------------------- marks on a word */
+
+/** The furthest a word may be moved, counted in words: each distance is a mark of its own. */
+const HOPS = 9;
+/** Whether a mark is one that says how far its word was moved: 'r3' is three to the right. */
+const hop = (id) => /^[lr]\d$/.test(id);
+const listed_ = (grammar, field) => (grammar[field] ?? '').split(' ').filter(Boolean);
+
+const marked = new Map();
+/**
+ * The marks a language's grammar puts on words, each to its piece: an open
+ * syllable of the language's sounds, made as its affixes are. A grammar that
+ * moves words has a mark for each distance one can go, right (`r1` on) or
+ * left (`l1` on).
+ */
+function marksOf(lang) {
+  let made = marked.get(lang);
+  if (made) return made;
+  made = new Map();
+  marked.set(lang, made);
+  const grammar = GRAMMARS[lang.grammar];
+  const wears = listed_(grammar, 'marks');
+  const ids = [];
+  if (wears.includes('subject') || wears.includes('doer')) ids.push('subject');
+  if (wears.includes('object')) ids.push('object');
+  if (wears.includes('who')) ids.push('who1', 'who2', 'who3');
+  for (let n = 1; n <= (grammar.classes ?? 0); n++) ids.push(`class${n}`);
+  for (let n = 1; n <= HOPS; n++) if (grammar.verb === 'last' || grammar.preposition === 'after') ids.push(`r${n}`);
+  for (let n = 1; n <= HOPS; n++) if (grammar.verb === 'first' || grammar.adjective === 'after' || grammar.object === 'first') ids.push(`l${n}`);
+  const taken = new Set(Object.values(lang.endings).flat().flatMap((rule) => [rule.prefix, rule.within, ...(rule.suffix ?? [])]));
+  for (const id of ids) {
+    for (let salt = 0; ; salt++) {
+      const next = rng(hash(`${lang.id}*${id}${salt ? `:${salt}` : ''}`));
+      const piece = lang.morae ? pick(lang.morae, next)
+        : (pick(grammar.lead ? lang.initials : lang.onsets, next) || pick(lang.onsets, next)) + pick(lang.nuclei, next);
+      if (taken.has(piece)) continue;
+      taken.add(piece);
+      made.set(id, piece);
+      break;
+    }
+  }
+  return made;
+}
+
+/** A word with marks on it, the first of them nearest the word. */
+function mark(lang, word, ids) {
+  const lead = GRAMMARS[lang.grammar].lead;
+  let out = word;
+  for (const id of ids) {
+    if (id === 'soft') out = soften(lang, out);
+    else out = lead ? marksOf(lang).get(id) + out : out + marksOf(lang).get(id);
+  }
+  return out;
+}
+
+/**
+ * A word with its marks taken off, in our letters or the script's: `{ stem,
+ * ids }`, the stem a form the dictionary has. Null when it is no such thing.
+ * A mark that says how far a word was moved is always the outermost.
+ */
+function unmark(lang, token, depth = 2) {
+  const { back, script } = prepare(lang);
+  const hit = back.get(token);
+  if (hit) return hit[0] === null ? null : { stem: token, ids: [] };
+  if (!depth) return null;
+  const grammar = GRAMMARS[lang.grammar];
+  // Written, a script that sets its letters apart sets the mark apart too.
+  const apart = lang.spacing?.letter ?? '';
+  for (const [id, roman] of marksOf(lang)) {
+    for (const piece of new Set([roman, grammar.lead ? script(roman) + apart : apart + script(roman)])) {
+      if (token.length <= piece.length || !(grammar.lead ? token.startsWith(piece) : token.endsWith(piece))) continue;
+      const inner = unmark(lang, grammar.lead ? token.slice(piece.length) : token.slice(0, -piece.length), depth - 1);
+      if (inner && !inner.ids.some(hop)) return { stem: inner.stem, ids: [...inner.ids, id] };
+    }
+  }
+  if (!listed_(grammar, 'marks').includes('soft')) return null;
+  // A soft sound made hard again, where that gives a word.
+  for (const [hard, soft] of Object.entries(SOFT)) {
+    for (const [from, to] of [[soft, hard], [lang.letters[soft]?.toLowerCase(), lang.letters[hard]?.toLowerCase()]]) {
+      if (!from || !to || !token.startsWith(from)) continue;
+      const stem = to + token.slice(from.length);
+      if (back.has(stem) && back.get(stem)[0] !== null) return { stem, ids: ['soft'] };
+    }
+  }
+  return null;
+}
+
+/**
+ * Words that were moved, put back. Each of `cells` is `{ hop }`, the mark
+ * that says how far it went, or none. The one furthest right goes back
+ * first, which is the order they were moved in turned round. Null when a
+ * mark points off the end: the line was not made here.
+ */
+function unhop(cells) {
+  const out = [...cells];
+  for (;;) {
+    let at = -1;
+    for (let i = out.length - 1; i >= 0; i--) if (out[i].hop && !out[i].home) { at = i; break; }
+    if (at < 0) return out;
+    const [cell] = out.splice(at, 1);
+    const to = at + (cell.hop[0] === 'r' ? -1 : 1) * Number(cell.hop.slice(1));
+    if (to < 0 || to > out.length) return null;
+    out.splice(to, 0, { ...cell, home: true });
   }
 }
 
@@ -2027,6 +2200,18 @@ function prepare(lang, whole = true) {
     if (!back.has(word)) { back.set(word, [root, '']); back.set(script(word), [root, '']); }
   }
   for (const [root, word] of set) if (word) enter(root, word, false);
+  // The small words the grammar says: each a spelling nothing else may have, which means nothing in English.
+  const particles = new Map();
+  for (const id of listed_(GRAMMARS[lang.grammar], 'says')) {
+    for (let salt = 0; ; salt++) {
+      const word = invent(lang, `~${id}`, salt, lang.morae ? 2 : 1);
+      if (back.has(word) || back.has(script(word))) continue;
+      back.set(word, [null, id]);
+      back.set(script(word), [null, id]);
+      particles.set(id, word);
+      break;
+    }
+  }
   // The parents' hand-set words next, so the words said most keep their plain shifted form.
   // The roots whose words were built on another's, each to `[base, affix]`.
   const grown = new Map();
@@ -2084,7 +2269,7 @@ function prepare(lang, whole = true) {
     }
     return out;
   };
-  p = { there, back, grown, script, draw, own, spellOut, spellBack };
+  p = { there, back, grown, particles, script, draw, own, spellOut, spellBack };
   kept.set(lang, p);
   return p;
 }
@@ -2117,7 +2302,8 @@ function stranger(lang, w) {
   const { back, script } = prepare(lang);
   for (let salt = 0; ; salt++) {
     const word = invent(lang, `?${w}`, salt);
-    if (!back.has(word) && !back.has(script(word))) return word;
+    // Nor may it look like a word of the dictionary with a mark on it.
+    if (!back.has(word) && !back.has(script(word)) && !unmark(lang, word) && !unmark(lang, script(word))) return word;
   }
 }
 
@@ -2311,8 +2497,13 @@ function unclip(w) {
  * said aloud keeps its names and numbers, which are how it is pronounced, and
  * has a word the dictionary lacks as the English word behind the same mark,
  * so that the line in our letters reads back whole as well.
+ *
+ * Each sentence is put together the way the language's grammar has it (see
+ * GRAMMARS), and then read back: if that does not give what the sentence
+ * said word for word gives, it is said word for word instead. `plain` says
+ * every sentence that way, in English's order with nothing added.
  */
-export function speak(text, language, { names = [], seed, immersion = false } = {}) {
+export function speak(text, language, { names = [], seed, immersion = false, plain = false } = {}) {
   const lang = need(language);
   if (lang.cipher) {
     const line = String(text ?? '');
@@ -2333,10 +2524,17 @@ export function speak(text, language, { names = [], seed, immersion = false } = 
     const bare = p.word.replace(/['’]s$/i, '');
     if (!p.opening && capital(p.word) && !/^I(?:['’]|$)/.test(p.word)) known.add(bare.toLowerCase());
   }
+  // Which words are names, and which wear a capital only for opening a sentence.
+  for (const p of list) {
+    if (p.gap !== undefined) continue;
+    p.name = capital(p.word) && known.has(p.word.replace(/['’]s$/i, '').toLowerCase());
+    p.big = p.opening && capital(p.word);
+  }
 
   const unknown = [];
   const between = lang.spacing ? lang.spacing.word : (lang.joiner || ' ');
-  const { spellOut } = prepare(lang);
+  const { spellOut, particles, script: lookup } = prepare(lang);
+  const grammar = GRAMMARS[lang.grammar];
   /** A possessive ending on something spelled out: set off, so the two can be told apart. */
   const ownedSign = (tail) => (tail ? (tail.startsWith("'") ? '' : "'") + write(tail, lang) : '');
   /** A word, or a name, spelled out sign by sign behind the mark that says it is. */
@@ -2369,11 +2567,13 @@ export function speak(text, language, { names = [], seed, immersion = false } = 
     return between + signs.map((sign) => sign + between).join('');
   };
 
+  /** Pieces as the line they make, in our letters and the script's. */
+  const render = (list_) => {
   let roman = '';
   let script = '';
   let swallow = false;    // the gap after a word that is not said
   let carry = false;      // a capital owed by a word that was not said
-  for (const p of list) {
+  for (const p of list_) {
     if (p.gap !== undefined) {
       let gap = p.gap;
       if (swallow) gap = gap.replace(/^[ \t]+/, '');
@@ -2388,8 +2588,14 @@ export function speak(text, language, { names = [], seed, immersion = false } = 
       script += written;
       continue;
     }
+    if (p.says) {
+      // One of the grammar's small words.
+      roman += particles.get(p.says);
+      script += write(particles.get(p.says), lang);
+      continue;
+    }
     const bare = p.word.replace(/['’]s$/i, '');
-    if (capital(p.word) && known.has(bare.toLowerCase())) {
+    if (p.name) {
       // A name: as written, and its possessive in the language's way.
       const owned = bare.length < p.word.length;
       const tailRoman = owned ? inflect(lang, 'x', 'poss').slice(1) : '';
@@ -2402,21 +2608,261 @@ export function speak(text, language, { names = [], seed, immersion = false } = 
       carry = false;
       continue;
     }
-    const said = unclip(p.word).map(one).filter(([ours]) => ours);
+    let said = unclip(p.word).map(one).filter(([ours]) => ours);
     if (!said.length) {
       swallow = true;
-      carry = carry || (p.opening && capital(p.word));
+      carry = carry || p.big;
       continue;
     }
-    const big = carry || (p.opening && capital(p.word));
+    // What the word wears for its part in the sentence.
+    if (p.marks?.length) said = said.map(([ours]) => [mark(lang, ours, p.marks), write(mark(lang, ours, p.marks), lang)]);
+    const big = carry || p.big;
     carry = false;
     const joined = said.map(([ours]) => ours).join(lang.joiner || ' ');
     roman += big ? capitalise(joined) : joined;
     script += said.map(([, theirs]) => theirs).join(between);
   }
+  return { roman, script };
+  };
+
+  /** A word with marks on it reads back as the same word with the same marks, written or said. */
+  const sound = (plain, ids) => {
+    const worn = mark(lang, plain, ids);
+    const same = (found, stem) => !!found && found.stem === stem && found.ids.join() === ids.join();
+    return same(unmark(lang, worn), plain) && same(unmark(lang, lookup(worn)), lookup(plain));
+  };
+  /** What a clause asks of the words about it: the small words that say so. */
+  const HEARD = /^(say|says|said|tell|tells|told|hear|hears|heard|rumor|rumors|rumour|rumours|story|stories|legend|legends)$/;
+  const LONG_AGO = /^(ago|once|ancient|old|long|before|age|ages|century|centuries|year|years)$/;
+  const PAIR = /^(two|both|pair)$/;
+
+  /**
+   * A sentence's pieces put the grammar's way: words moved and marked, small
+   * words put in. Only words the dictionary has are touched, and only a mark
+   * that reads back; a move whose mark does not is not made.
+   */
+  const stage = (sentence) => {
+    const wears = listed_(grammar, 'marks');
+    const says = listed_(grammar, 'says');
+    // Every word a piece of its own: "don't" is two.
+    const out = [];
+    for (const p of sentence) {
+      if (p.gap !== undefined || p.name) { out.push({ ...p }); continue; }
+      unclip(p.word).forEach((part, k) => {
+        if (k) out.push({ gap: ' ' });
+        out.push({ ...p, word: part, big: p.big && k === 0, opening: p.opening && k === 0 });
+      });
+    }
+    const all = out.filter((p) => p.gap === undefined).map((p) => p.word.toLowerCase());
+    const erratic = Object.values(lang.endings).some(Array.isArray);
+    const closing = [];     // small words that close the sentence
+    let last = -1;          // the last word said, after which they go
+    // The runs of words with nothing but a space between them.
+    for (let i = 0; i < out.length; i++) {
+      if (out[i].gap !== undefined) continue;
+      let end = i;
+      while (end + 2 < out.length && /^[ \t]+$/.test(out[end + 1].gap ?? 'x') && out[end + 2].gap === undefined) end += 2;
+      // The places words are said in, and what is said in each.
+      const slots = [];
+      for (let k = i; k <= end; k += 2) if (out[k].name || one(out[k].word)[0]) slots.push(k);
+      i = end;
+      if (!slots.length) continue;
+      const cells = slots.map((k) => {
+        const p = out[k];
+        const w = p.word.toLowerCase();
+        const a = p.name ? null : stem(w.replace(/'s$/, ''), lang);
+        return {
+          word: p.word, name: p.name, marks: [], after: [],
+          token: { word: w, name: p.name, kind: a ? kindOf(a.root) : undefined, ending: a?.ending ?? '' },
+          plain: a && !w.includes("'") && unclip(w).length === 1 ? one(w)[0] : null,
+        };
+      });
+      const given = roles(cells.map((c) => c.token));
+      const start = [...cells];
+      const wear = (c, id) => {
+        if (!c.plain || !marksOf(lang).has(id) && id !== 'soft') return false;
+        if (erratic && !hop(id) && hash(`${c.word}*${id}`) % 2) return false;
+        if (!sound(c.plain, [...c.marks, id])) return false;
+        c.marks.push(id);
+        return true;
+      };
+      /** A word moved `n` places, if it may wear the mark that says so. */
+      const move = (c, n, way) => {
+        const at = cells.indexOf(c);
+        if (n < 1 || n > HOPS || c.marks.some(hop) || !wear(c, `${way}${n}`)) return;
+        cells.splice(at, 1);
+        cells.splice(way === 'r' ? at + n : at - n, 0, c);
+      };
+      // Clause by clause: a joining word parts two.
+      for (let a = 0; a < given.length; a++) {
+        if (given[a] === 'and') continue;
+        let b = a;
+        while (b < given.length && given[b] !== 'and') b += 1;
+        const part = given.slice(a, b);
+        const own = start.slice(a, b);
+        const { verb, subject, object } = shape(part);
+        const verbCell = verb === null ? null : own[verb];
+        const head = (range) => range && own[range[1] - 1];
+        // A word that already says who it is (I, me) wears nothing more for it.
+        const named = (range) => !!range && part[range[1] - 1] === 'noun';
+        const person = !subject ? 3 : /^(i|we)$/.test(own[subject[0]].token.word) ? 1 : own[subject[0]].token.word === 'you' ? 2 : 3;
+        const classOf = (c) => 1 + (hash(`${lang.id}#${c.token.word}`) % (grammar.classes || 1));
+        // What each word wears.
+        if (wears.includes('subject') && named(subject)) wear(head(subject), 'subject');
+        if (wears.includes('doer') && named(subject) && object) wear(head(subject), 'subject');
+        if (wears.includes('object') && named(object)) wear(head(object), 'object');
+        if (wears.includes('soft') && object) wear(own[object[0]], 'soft');
+        if (wears.includes('who') && verbCell) wear(verbCell, `who${person}`);
+        if (wears.includes('class')) {
+          part.forEach((role, k) => {
+            if (role !== 'noun' || part[k + 1] === 'noun') return;
+            const n = classOf(own[k]);
+            wear(own[k], `class${n}`);
+            for (let j = k - 1; j >= 0 && part[j] === 'adjective'; j--) wear(own[j], `class${n}`);
+          });
+        }
+        // The small words that follow one.
+        if (says.includes('subject') && subject) head(subject).after.push('subject');
+        if (says.includes('object') && object) head(object).after.push('object');
+        if (verbCell && part[verb] === 'verb') {
+          if (says.includes('seen')) verbCell.after.push(all.some((w) => HEARD.test(w)) ? 'told' : 'seen');
+          if (says.includes('ago') && verbCell.token.ending === 'past' && all.some((w) => LONG_AGO.test(w))) verbCell.after.push('ago');
+          if (says.includes('notso') && part.includes('not')) verbCell.after.push('notso');
+        }
+        if (says.includes('two')) {
+          part.forEach((role, k) => {
+            if (role !== 'noun' || own[k].token.ending !== 's') return;
+            for (let j = k - 1; j >= 0 && ['the', 'adjective', 'other', 'noun'].includes(part[j]); j--) {
+              if (PAIR.test(own[j].token.word)) { own[k].after.push('two'); break; }
+            }
+          });
+        }
+        if (says.includes('deed')) {
+          own.forEach((c, k) => closing.push(k === verb ? 'deed' : subject && k >= subject[0] && k < subject[1] ? 'doer'
+            : object && k >= object[0] && k < object[1] ? 'thing' : 'rest'));
+        }
+        // The moves, the nearest first: a noun before its adjectives, a preposition past its phrase.
+        const phrase = (k) => { let e = k + 1; while (e < part.length && ['the', 'adjective', 'noun'].includes(part[e])) e += 1; return e; };
+        if (grammar.adjective === 'after') {
+          part.forEach((role, k) => {
+            if (role !== 'noun' || part[k - 1] !== 'adjective') return;
+            let first = k - 1;
+            while (part[first - 1] === 'adjective') first -= 1;
+            move(own[k], k - first, 'l');
+          });
+        }
+        if (grammar.preposition === 'after') part.forEach((role, k) => { if (role === 'in') move(own[k], phrase(k) - k - 1, 'r'); });
+        // Then the ones that cross the clause.
+        if (grammar.object === 'first' && object) for (let k = object[0]; k < object[1]; k++) move(own[k], object[0], 'l');
+        if (grammar.verb === 'last' && verbCell) move(verbCell, a + part.length - 1 - cells.indexOf(verbCell), 'r');
+        if (grammar.verb === 'first' && verbCell) move(verbCell, cells.indexOf(verbCell) - a, 'l');
+        a = b;
+      }
+      // The moves must come undone as they will be undone; else none is made.
+      const undone = unhop(cells.map((c) => ({ c, hop: c.marks.find(hop) })));
+      if (!undone || undone.some((u, k) => u.c !== start[k])) {
+        for (const c of start) c.marks = c.marks.filter((id) => !hop(id));
+        cells.splice(0, cells.length, ...start);
+      }
+      cells.forEach((c, k) => {
+        Object.assign(out[slots[k]], { word: c.word, name: c.name, marks: c.marks, after: c.after });
+      });
+      last = slots.at(-1);
+    }
+    if (last < 0) return out;
+    // What closes the sentence: the row that says what each word was doing, whom it is said to, and that it asks.
+    if (says.includes('down') && all.some((w) => /^(you|your|yours)$/.test(w))) closing.push('down');
+    else if (says.includes('level') && all.some((w) => /^(we|us|our|ours)$/.test(w))) closing.push('level');
+    if (says.includes('question') && sentence.some((p) => p.gap?.includes('?'))) closing.push('question');
+    out[last].after = [...(out[last].after ?? []), ...closing];
+    return out.flatMap((p) => (p.after?.length ? [p, ...p.after.flatMap((id) => [{ gap: ' ' }, { says: id }])] : [p]));
+  };
+
+  // Sentence by sentence. Each is put the grammar's way only if it then reads back as the plain one does.
+  let roman = '';
+  let script = '';
+  const plainly = plain || !(grammar.verb || grammar.adjective || grammar.preposition || grammar.object || grammar.marks || grammar.says);
+  for (let i = 0; i < list.length;) {
+    let end = i;
+    while (end < list.length && !(list[end].gap !== undefined && /[.!?\n]/.test(list[end].gap))) end += 1;
+    const sentence = list.slice(i, end + 1);
+    i = end + 1;
+    let made = render(sentence);
+    if (!plainly) {
+      const staged = render(stage(sentence));
+      const same = (a, b) => (a === b) || hear(a, lang).english === hear(b, lang).english;
+      if (same(staged.roman, made.roman) && same(staged.script, made.script)) made = staged;
+    }
+    roman += made.roman;
+    script += made.script;
+  }
   // A line of taps neither opens nor closes on the stroke that parts its words.
   if (lang.spell) script = script.replace(/^[ /]+|[ /]+$/g, '');
   return { roman: roman.trimEnd(), script: script.trimEnd(), unknown };
+}
+
+/**
+ * A line in `language` with its grammar taken out again: the small words
+ * gone, the marks off, and every word that was moved back where English
+ * has it. What is left is the line as it would have been said word for word,
+ * which `hear` then reads. A line that was said that way is left as it is.
+ */
+function ungrammar(lang, source, pattern) {
+  const grammar = GRAMMARS[lang.grammar];
+  if (!(grammar.verb || grammar.adjective || grammar.preposition || grammar.object || grammar.marks || grammar.says)) return source;
+  const { back } = prepare(lang);
+  const signs = Object.values(MARKS);
+  // Every word a piece of its own, where a language grows them together; and
+  // the mark that says a word is spelled out goes with the word.
+  const list = [];
+  for (const p of pieces(source, pattern)) {
+    if (p.gap !== undefined) { list.push({ gap: p.gap }); continue; }
+    const words = lang.joiner ? p.word.split('-') : [p.word];
+    words.forEach((w, k) => { if (k) list.push({ gap: '-' }); list.push({ word: w }); });
+  }
+  list.forEach((p, k) => {
+    const gap = list[k - 1]?.gap;
+    if (p.word === undefined || !gap || !signs.includes(gap.at(-1))) return;
+    p.before = gap.at(-1);
+    list[k - 1].gap = gap.slice(0, -1);
+  });
+  const soft = (gap) => /^[ \t]*$/.test(gap) || gap === '-' || (!!lang.spacing && gap === lang.spacing.word);
+  let opening = true;
+  const out = [];
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].gap !== undefined) {
+      if (/[.!?\n]/.test(list[i].gap)) opening = true;
+      out.push(list[i]);
+      continue;
+    }
+    let end = i;
+    while (end + 2 < list.length && soft(list[end + 1].gap) && list[end + 2].word !== undefined) end += 2;
+    // The run, without its small words; each of those takes the gap before it along.
+    const run = [];
+    for (let k = i; k <= end; k += 2) {
+      const p = list[k];
+      const gap = k > i ? list[k - 1].gap : null;
+      const small = !p.before && back.get(p.word)?.[0] === null;
+      if (small) { opening = false; continue; }
+      const lower = p.word.toLowerCase();
+      const cell = { text: p.word, before: p.before ?? '', hop: null };
+      // A word the dictionary lacks may be one it has with marks on. One with a
+      // capital is a name, unless it opens a sentence.
+      if (!p.before && !back.has(lower) && (!/^[A-Z]/.test(p.word) || opening)) {
+        const found = unmark(lang, lower);
+        if (found) { cell.text = found.stem; cell.hop = found.ids.find(hop) ?? null; }
+      }
+      opening = false;
+      run.push({ gap: run.length ? gap : null, cell });
+    }
+    const cells = unhop(run.map((r) => r.cell)) ?? run.map((r) => r.cell);
+    run.forEach((r, k) => {
+      if (r.gap !== null) out.push({ gap: r.gap });
+      out.push({ word: cells[k].before + cells[k].text });
+    });
+    i = end;
+  }
+  return out.map((p) => p.gap ?? p.word).join('');
 }
 
 /** What stands for a word that could not be found. */
@@ -2454,9 +2900,11 @@ export function hear(text, language) {
     pattern = new RegExp(`${sign}(?:${lang.spacing.letter}${sign})*|${pattern.source}`, 'uy');
   }
 
+  const plain = ungrammar(lang, source, pattern);
+
   const find = (token) => {
     const hit = back.get(token);
-    if (hit) return inflectEnglish(hit[0], hit[1]);
+    if (hit) return hit[0] === null ? '' : inflectEnglish(hit[0], hit[1]);
     // A possessive of something already carrying an ending.
     for (const tail of [owned, script(owned)]) {
       if (tail && token.endsWith(tail) && token.length > tail.length) {
@@ -2521,7 +2969,7 @@ export function hear(text, language) {
   let name = false;    // the last thing heard was a name, as written
   let glue = false;    // the last thing heard opens something, and takes no space after it
   let mark = null;     // the next thing heard is spelled out: which of the MARKS said so
-  for (const p of pieces(source, pattern)) {
+  for (const p of pieces(plain, pattern)) {
     if (p.gap !== undefined) {
       let raw = p.gap;
       mark = lang.spell ? null : Object.keys(MARKS).find((kind) => raw.endsWith(MARKS[kind])) ?? null;

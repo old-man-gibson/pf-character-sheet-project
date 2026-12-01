@@ -1,7 +1,7 @@
 /** Tests for the languages of the game: there and back. Run: node tests/tongues.test.mjs */
 import { GRAMMARS, LANGUAGES, LOST, MARKS, alphabet, built, detect, findLanguage, follows, guess, hear, listen, made, ready, voices, speak, stem, word, write } from '../app/js/tongues.js';
-import { AFFIXES, ENDINGS, analyse, build, inflect, parts } from '../app/js/tongues-english.js';
-import { WORDS } from '../app/js/tongues-words.js';
+import { AFFIXES, ENDINGS, analyse, build, inflect, parts, roles, shape } from '../app/js/tongues-english.js';
+import { KINDS, WORDS } from '../app/js/tongues-words.js';
 
 let pass = 0;
 let fail = 0;
@@ -71,12 +71,14 @@ for (const lang of ALL) {
   check('no two hand-set words are the same', set.length, new Set(set).size);
   check('a generated word is never a hand-set one', SAMPLE.filter((w) => !Object.hasOwn(lang.words, w) && set.includes(word(w, lang))), []);
   check('a hand-set word is said as set', Object.entries(lang.words).filter(([w, set_]) => word(w, lang) !== set_), []);
-  check('and takes endings like any other', word('friends', lang) !== word('friend', lang) && word('friends', lang).includes(word('friend', lang)), true);
+  // Whole in it, but where the ending goes inside the word (D'ziriak's plural).
+  const whole = (form, bare) => (lang.endings.s.within ? form.length > bare.length && form[0] === bare[0] : form.includes(bare));
+  check('and takes endings like any other', word('friends', lang) !== word('friend', lang) && whole(word('friends', lang), word('friend', lang)), true);
   check('a word nobody listed still gets one, the same every time', word('xyzzyish', lang), word('xyzzyish', lang));
 
   const root = word('guard', lang);
   check('forms of a word share its root',
-    ['guards', 'guarded', 'guarding'].every((w) => word(w, lang).includes(root)), true);
+    ['guards', 'guarded', 'guarding'].every((w) => (lang.endings.s.within && w === 'guards' ? word(w, lang).length > root.length : word(w, lang).includes(root))), true);
   check('and differ from each other',
     new Set(['guard', 'guards', 'guarded', 'guarding'].map((w) => word(w, lang))).size, 4);
   check('make and making meet', word('making', lang).includes(word('make', lang)), true);
@@ -144,7 +146,8 @@ check('and written on the name', speak("it is Valeros's", 'dwarven').script.ends
 console.log('a line: contractions');
 check("don't", said("I don't", 'dwarven'), 'Ak dun nuk');
 check("can't", said("you can't", 'elven'), 'sa tian vae');
-check("it's", said("it's here", 'infernal'), 'ox es xir');
+// Infernal puts its verb last, with a mark for how far it went.
+check("it's", [said("it's here", 'infernal').split(' ').slice(0, 2).join(' '), speak("it's here", 'infernal', { plain: true }).roman], ['ox xir', 'ox es xir']);
 check("I'll", said("I'll", 'dwarven'), 'Ak skal');
 check("you're", said("you're", 'dwarven'), 'dum azan');
 check("a possessive 's", said("the king's hall", 'dwarven'), 'karnul garn');
@@ -534,6 +537,98 @@ console.log('a word built on another is built on its word');
     'Their hunters were unkind, and their kindness was hopeless.');
   check('every affix has a place in every grammar', Object.values(GRAMMARS).flatMap((g) => ['front', 'wrap', 'within', 'twice', 'half']
     .flatMap((place) => (g[place] ?? '').split(' ').filter(Boolean))).filter((a) => !AFFIXES.includes(a)), []);
+}
+
+console.log('English: what each word of a clause is doing');
+{
+  const FIGURES = KINDS.replace(/\s+/g, '');
+  const kind = new Map(LIST.map((w, i) => [w, Number(FIGURES[i])]));
+  check('a figure to every word', FIGURES.length, LIST.length);
+  check('verbs, nouns and adjectives', ['guard', 'gold', 'dark', 'open', 'quickly', 'kindness', 'hunter', 'beautiful', 'dwarf'].map((w) => kind.get(w)), [3, 2, 4, 7, 0, 2, 2, 4, 3]);
+  const clause = (line) => line.split(' ').map((x) => {
+    const name = /^[A-Z]/.test(x) && x !== 'I';
+    const a = name ? null : stem(x);
+    return { word: x.toLowerCase(), name, kind: a ? kind.get(a.root) : undefined, ending: a?.ending ?? '' };
+  });
+  const read = (line) => { const given = roles(clause(line)); return { given: given.join(' '), ...shape(given) }; };
+  check('the verb between who acts and what is acted on', read('the dwarves guard their gold'),
+    { given: 'the noun verb the noun', verb: 2, subject: [0, 2], object: [3, 5] });
+  check('a word that is a verb and a noun is a noun after "the"', read('the guards fire arrows').given, 'the noun verb noun');
+  check('an adjective before its noun', read('I saw the dark forest'), { given: 'i verb the adjective noun', verb: 1, subject: [0, 1], object: [2, 5] });
+  check('a past is a verb whatever went before', read('the old king gave the hunter a sword').verb, 3);
+  check('a helping verb and its verb', read('we will not sell gold'), { given: 'i will not verb noun', verb: 3, subject: [0, 1], object: [4, 5] });
+  check('an order opens on its verb', read('guard the gate'), { given: 'verb the noun', verb: 0, subject: null, object: [1, 3] });
+  check('a name is a noun', read('Valeros opened the heavy door with a key'), { given: 'noun verb the adjective noun in the noun', verb: 1, subject: [0, 1], object: [2, 5] });
+  check('nothing after a preposition is acted on', read('the dragon sleeps under the mountain').object, null);
+  check('where there is only a helping verb, that is the verb', read('she is kind'), { given: 'i will adjective', verb: 1, subject: [0, 1], object: null });
+  check('no verb at all', shape(roles(clause('the old king'))), { verb: null, subject: null, object: null });
+}
+
+console.log('a sentence, the grammar\'s way');
+{
+  const LINES = `The old king gave the hunter a silver sword. We will not sell gold in the dark forest. Do you know the way? The dwarves guard their gold.
+    The hero opened the heavy door with a key. She is kind. I saw the dark forest. They are hunting wolves in the forest. The dragon sleeps under the mountain.
+    Give me the sword. Her brother fights well. I want to go home. Don't touch the red stone! The two brothers walked to the old tower, and the guards stopped them.
+    Long ago the ancient kings ruled this land. You will pay for this, thief. We heard that the orcs burned the village. Where is the hidden treasure?
+    The priest's daughter carried water from the river. A small goblin stole my boots and ran into the cave. It's cold tonight. Run!
+    My friends, the enemy is at the gates. I cannot open this lock without the key. The wizard cast a powerful spell on the unhappy hunters.
+    The gate was opened by Valeros, and Valeros's sword shone. Twelve xyzzyish wolves ate 3 sheep.`.match(/[^.!?]+[.!?]/g).map((x) => x.trim());
+  // Words in no order at all: whatever the rules make of them, they come back.
+  const SALAD = Array.from({ length: 40 }, (_, n) => Array.from({ length: 3 + (n % 7) }, (__, k) => {
+    const w = LIST[(n * 7919 + k * 104729) % 6000];
+    return inflect(w, ['', '', 's', 'past', 'prog'][(n + k) % 5]);
+  }).join(' ') + '.?!'[n % 3]);
+  const words = (line) => line.replace(/[.?!,]/g, '').split(/[ -]+/).filter(Boolean);
+  for (const lang of ALL) {
+    const g = GRAMMARS[lang.grammar];
+    const lost = [...LINES, ...SALAD].filter((line) => {
+      const said = speak(line, lang, { names: ['Valeros'] });
+      const plain = speak(line, lang, { names: ['Valeros'], plain: true });
+      // Said and written are each held to their own: a script that spells out a word nobody listed reads it back, and a voice cannot.
+      return hear(said.roman, lang).english !== hear(plain.roman, lang).english || hear(said.script, lang).english !== hear(plain.script, lang).english;
+    });
+    check(`${lang.name}: every sentence comes back as it would have said word for word`, lost, []);
+    const changed = LINES.filter((line) => speak(line, lang).roman !== speak(line, lang, { plain: true }).roman).length;
+    const does = !!(g.verb || g.adjective || g.preposition || g.object || g.marks || g.says);
+    check(`${lang.name}: ${does ? 'most sentences are put its own way' : 'it says a sentence as English does'}`,
+      does ? (g.verb || g.marks || g.object ? changed * 2 > LINES.length : changed > 0) : changed === 0, true);
+    check(`${lang.name}: what is written is still all in its script`, pure([...speak('The old king gave the hunter a silver sword.', lang).script].filter((c) => !` /.${Object.values(lang.stops).join('')}`.includes(c)).join(''), lang), true);
+    check(`${lang.name}: and nothing the grammar adds counts as a word nobody knows`, speak('Do you know the way?', lang).unknown, []);
+  }
+  const say = (line, id, plain = false) => words(speak(line, id, { plain }).roman.toLowerCase());
+  const GOLD = 'The dwarves guard their gold.';
+  check('Infernal: the verb goes last', [say(GOLD, 'infernal').at(-1).startsWith(word('guard', 'infernal')), say(GOLD, 'infernal', true).at(-1)],
+    [true, word('gold', 'infernal')]);
+  check('and wears how far it went', say(GOLD, 'infernal').at(-1) !== word('guard', 'infernal'), true);
+  check('who acts and what is acted on are marked', say(GOLD, 'infernal').slice(0, 3).map((w, k) => w.startsWith([word('dwarves', 'infernal'), word('their', 'infernal'), word('gold', 'infernal')][k]) && w.length > [word('dwarves', 'infernal'), '', word('gold', 'infernal')][k].length),
+    [true, true, true]);
+  check('Abyssal marks them only as the word falls', LINES.some((line) => say(line, 'abyssal').length === say(line, 'abyssal', true).length), true);
+  check('Sylvan: the verb goes first', say(GOLD, 'sylvan')[0].startsWith(word('guard', 'sylvan')), true);
+  check('Elven: an adjective follows its noun', [say('I saw the dark forest.', 'elven').slice(-2)[0].startsWith(word('forest', 'elven')), say('I saw the dark forest.', 'elven').at(-1)],
+    [true, word('dark', 'elven')]);
+  check('Elven: a question closes on a word that says so', [say('Do you know the way?', 'elven').length - say('Do you know the way?', 'elven', true).length,
+    say('You know the way.', 'elven').length - say('You know the way.', 'elven', true).length], [1, 0]);
+  check('Orc: a preposition follows its phrase', (() => { const s = say('We walk in the dark forest.', 'orc'); return s.findIndex((w) => w.startsWith(word('in', 'orc'))) > s.findIndex((w) => w.startsWith(word('forest', 'orc'))); })(), true);
+  check('Tengu: a small word after who acts and after what is acted on', say(GOLD, 'tengu').length - say(GOLD, 'tengu', true).length, 2);
+  check('Dwarven: who acts and what is acted on are marked, and nothing moves', say(GOLD, 'dwarven').map((w, k) => w.startsWith(say(GOLD, 'dwarven', true)[k]) && w.length - say(GOLD, 'dwarven', true)[k].length > 0), [true, false, false, true]);
+  check('Halfling: as English has it', speak(GOLD, 'halfling').roman, speak(GOLD, 'halfling', { plain: true }).roman);
+  check('Ignan: a noun and its adjective wear the same class', (() => {
+    const [noun, adjective] = say('The red stone.', 'ignan').slice(-2);
+    const lead = (marked, plain) => marked.slice(0, marked.length - plain.length);
+    // The noun went before its adjective, and wears that outside its class.
+    return lead(noun, word('stone', 'ignan')).endsWith(lead(adjective, word('red', 'ignan'))) && lead(adjective, word('red', 'ignan')).length > 0;
+  })(), true);
+  check('Draconic: how it is known follows the verb', [say('The dragon burned the village.', 'draconic').length - say('The dragon burned the village.', 'draconic', true).length,
+    say('The dragon burned the village.', 'draconic')[1] === say('They say the dragon burned the village.', 'draconic')[1]], [1, false]);
+  check('Draconic: long ago is its own word', say('Long ago the kings ruled this land.', 'draconic').length - say('The kings ruled this land.', 'draconic').length, 3);
+  check('Draconic: and so is a pair', say('I saw two dragons.', 'draconic').length - say('I saw three dragons.', 'draconic').length, 1);
+  check('D\'ziriak: what is acted on comes first', say(GOLD, 'dziriak')[1].startsWith(word('gold', 'dziriak').slice(0, 2)), true);
+  check('D\'ziriak: and a sign for every word closes the sentence', say(GOLD, 'dziriak').length, 2 * say(GOLD, 'dziriak', true).length);
+  check('D\'ziriak: more than one is said inside the word', [word('hunts', 'dziriak').startsWith(word('hunt', 'dziriak')), word('hunts', 'dziriak').length > word('hunt', 'dziriak').length], [false, true]);
+  check('a name is never marked or moved out of knowing', hear(speak('Valeros guards the old gate, and Merisiel guards Valeros.', 'infernal').roman, 'infernal').english, 'Valeros guards old gate, and Merisiel guards Valeros.');
+  check('whole lines, there and back', ['elven', 'tengu', 'draconic', 'dziriak', 'treant', 'vegepygmy', 'aboleth', 'samsaran', 'nagaji'].map((id) => hear(speak('Their hunters will not open the old gate. Do you know the way?', id).script).english),
+    Array(9).fill(0).map((_, k) => hear(speak('Their hunters will not open the old gate. Do you know the way?', ['elven', 'tengu', 'draconic', 'dziriak', 'treant', 'vegepygmy', 'aboleth', 'samsaran', 'nagaji'][k], { plain: true }).script).english));
+  check('the words that tell one language from another are untouched', ALL.filter((l) => guess(speak('They will not sell the gold and fire.', l).roman)?.id !== l.id).map((l) => l.id), []);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

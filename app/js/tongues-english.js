@@ -13,6 +13,10 @@
  * The same goes for what a word is built with: "kindness" is `kind` with
  * `ness` because `kind` with `ness` is "kindness" again (`parts`, `build`).
  *
+ * Last, a guess at what each word of a clause is doing (`roles`, `shape`),
+ * for a grammar that puts its verb somewhere else. Nothing relies on the
+ * guess being right.
+ *
  * Nothing is imported: tools/tongues-words.mjs uses this to make the word
  * list that tongues.js then reads.
  */
@@ -234,4 +238,103 @@ export function parts(word, known) {
     return { base, affix };
   }
   return null;
+}
+
+/* ------------------------------------------------------------ a sentence */
+
+const words = (s) => new Set(s.split(' '));
+const DETERMINERS = words('the a an this that these those my your his her its our their some any no every each all both');
+const SUBJECTS = words('i you he she it we they who');
+const OBJECTS = words('me him us them');
+const PREPOSITIONS = words('of to in on at with for from by into over under through against about after before between '
+  + 'without within across behind beyond near upon toward towards among around');
+const HELPERS = words('is are am was were be been being have has had do does did will would can could shall should may might must');
+const JOINS = words('and or but if because while when than so');
+const NOT = words('not never');
+
+/**
+ * What each word of a clause is doing there, as far as a few rules can say:
+ * 'verb', 'noun', 'adjective', 'the' (a determiner), 'i' (a pronoun that
+ * acts), 'me' (one acted on), 'in' (a preposition), 'will' (a helping verb),
+ * 'not', 'and' (a joining word) or 'other'.
+ *
+ * Each word comes as `{ word, kind, ending, name }`: itself in small letters,
+ * the kind of its root (the figure of tongues-words.js; undefined for a word
+ * not on the list), the ending it carries, and whether it is a name. The
+ * small words are known outright. Of the rest, a word that could be a verb
+ * and a noun both (guard, fire) is whichever its neighbours make it: a noun
+ * after "the" or an adjective, a verb after "to", a helping verb or the one
+ * who acts.
+ *
+ * This is guessed and will be wrong at times. Nothing that reads a line back
+ * relies on it: a wrong guess puts a mark on the wrong word, and the mark
+ * comes off again all the same.
+ */
+export function roles(clause) {
+  const out = [];
+  clause.forEach((t, i) => {
+    const w = t.word;
+    const before = out[i - 1];
+    const next = clause[i + 1];
+    const can = (bit) => !!(t.kind & bit);
+    const nounNext = next && !next.name
+      ? !!(next.kind & 2) && next.ending !== 'past' && next.ending !== 'prog' && !PREPOSITIONS.has(next.word) && !DETERMINERS.has(next.word) && !HELPERS.has(next.word)
+      : !!next;
+    let role = 'other';
+    if (t.name) role = 'noun';
+    else if (NOT.has(w)) role = 'not';
+    else if (HELPERS.has(w)) role = 'will';
+    else if (SUBJECTS.has(w)) role = 'i';
+    else if (OBJECTS.has(w)) role = 'me';
+    else if (w === 'her') role = nounNext ? 'the' : 'me';
+    else if (w === 'that' && !nounNext) role = 'and';
+    else if (DETERMINERS.has(w) || w.endsWith("'s")) role = 'the';
+    else if (PREPOSITIONS.has(w)) role = w === 'to' && next && next.kind & 1 && !(next.ending) && !DETERMINERS.has(next.word) ? 'other' : 'in';
+    else if (JOINS.has(w)) role = 'and';
+    else if (t.kind === undefined) role = before === 'the' || before === 'adjective' ? 'noun' : 'other';
+    else if (t.ending === 'past' && can(1) && before !== 'the') role = 'verb';
+    else if (before === 'the' || before === 'adjective' || before === 'in') role = can(4) && nounNext ? 'adjective' : 'noun';
+    else if (t.ending === 'prog' && can(1)) role = 'verb';
+    else if (before === 'will' && can(4) && !next) role = 'adjective';
+    else if (can(1) && (before === 'i' || before === 'will' || before === 'not' || clause[i - 1]?.word === 'to')) role = 'verb';
+    else if (can(1) && t.ending === 's' && before === 'noun') role = 'verb';
+    else if (can(4) && (nounNext || !can(3))) role = 'adjective';
+    else if (can(2)) role = can(1) && !t.ending && before === 'noun' && clause[i - 1].ending === 's' ? 'verb' : 'noun';
+    else if (can(1)) role = 'verb';
+    out.push(role);
+  });
+  // An order has its verb first: "Guard the gate."
+  if (out[0] === 'noun' && clause[0].kind & 1 && !clause[0].ending && !clause[0].name && !out.includes('verb') && !out.includes('will')
+    && (out[1] === 'the' || out[1] === 'me' || out[1] === 'in')) out[0] = 'verb';
+  return out;
+}
+
+/**
+ * The shape of a clause, from the roles of its words: where its verb is (or
+ * the helping verb, where that is all it has), and the words of the one who
+ * acts and of what is acted on, each as `[first, past the last]`. Any of
+ * them is null where the clause has none.
+ */
+export function shape(given) {
+  let verb = given.indexOf('verb');
+  if (verb < 0) verb = given.indexOf('will');
+  /** The noun and what goes before it, about a place in the clause. */
+  const phrase = (from, to, step) => {
+    for (let i = from; i !== to; i += step) {
+      const r = given[i];
+      if (r === 'in' || r === 'and') return null;
+      if (r !== 'noun' && r !== 'i' && r !== 'me') continue;
+      let first = i;
+      let last = i;
+      while (first > 0 && ['the', 'adjective', 'noun'].includes(given[first - 1]) && r === 'noun') first -= 1;
+      while (last + 1 < given.length && given[last + 1] === 'noun' && r === 'noun') last += 1;
+      if (given[first - 1] === 'in') return null;
+      return [first, last + 1];
+    }
+    return null;
+  };
+  if (verb < 0) return { verb: null, subject: null, object: null };
+  const subject = phrase(verb - 1, -1, -1);
+  const object = phrase(verb + 1, given.length, 1);
+  return { verb, subject: subject && subject[1] <= verb ? subject : null, object };
 }

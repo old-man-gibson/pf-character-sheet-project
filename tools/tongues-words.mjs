@@ -19,11 +19,17 @@
  * such a word from the one it is built on, so they cost little and a line
  * with one in it is no longer a line with a word nobody knows. The rest of
  * those levels is left out.
+ *
+ * Beside the list goes what kind of word each is (`KINDS`), as far as the
+ * lists themselves say: a word with an -ing and a past among them is a verb,
+ * one with a plural a noun, one that compares or has a -ness (or an -ly and
+ * no plural) an adjective, and a word may be all three. A built word is also what its
+ * affix makes it. tongues.js needs this to tell the verb of a sentence.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { analyse, parts } from '../app/js/tongues-english.js';
+import { analyse, build, inflect, parts } from '../app/js/tongues-english.js';
 
 const LEVELS = [10, 20, 35, 40];
 const BUILT = [50, 55];
@@ -85,6 +91,20 @@ for (const level of BUILT) {
   }
 }
 
+/** What kind of word each is: 1 for a verb, 2 for a noun, 4 for an adjective, added together. */
+const MAKES = { ness: 2, er: 2, ful: 4, less: 4, able: 4, more: 4, most: 4, ly: 0 };
+const kindOf = (w) => {
+  const verb = seen.has(inflect(w, 'prog')) && seen.has(inflect(w, 'past'));
+  // Our plural of a word may not be the lists' (dwarves, where they have dwarfs).
+  const noun = seen.has(inflect(w, 's')) || seen.has(`${w}s`);
+  // An -ly on a noun makes an adjective of it (kingly) and says nothing of the noun.
+  const adjective = (seen.has(build(w, 'more')) && seen.has(build(w, 'most'))) || seen.has(build(w, 'ness')) || (!noun && seen.has(build(w, 'ly')));
+  const a = parts(w, (r) => listed.has(r));
+  const made = a ? (MAKES[a.affix] ?? kindOf(a.base)) : 0;
+  return (verb ? 1 : 0) | (noun ? 2 : 0) | (adjective ? 4 : 0) | made;
+};
+const kinds = kept.map(kindOf).join('');
+
 const out = fileURLToPath(new URL('../app/js/tongues-words.js', import.meta.url));
 const lines = [];
 for (let i = 0; i < kept.length; i += 12) lines.push(kept.slice(i, i + 12).join(' '));
@@ -109,6 +129,15 @@ fs.writeFileSync(out, `/**
  */
 export const WORDS = \`
 ${lines.join('\n')}
+\`;
+
+/**
+ * What kind of word each of them is, a figure to a word in the same order:
+ * 1 for a verb, 2 for a noun, 4 for an adjective, added together where a
+ * word is more than one, and 0 for one that is none of them.
+ */
+export const KINDS = \`
+${kinds.match(/.{1,100}/g).join('\n')}
 \`;
 `);
 console.log(`${all.length} words read, ${count} kept and ${kept.length - count} built on them -> ${path.relative(process.cwd(), out)}`);
