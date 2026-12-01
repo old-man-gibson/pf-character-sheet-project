@@ -4526,6 +4526,22 @@ input.autonum.auto::placeholder { color: var(--cs-accent); opacity: 1; font-weig
 .langcopy .ro { flex: 1; min-width: 0; }
 .langcopy textarea.ro { resize: none; overflow: hidden; line-height: 1.4; }
 
+/* Under the languages: say a line in one of them, read one somebody else said
+   (ui/tongues-box.js). Two columns where there is room, each a box to type in
+   and the boxes that answer it. The written line is set larger than the rest:
+   most of these scripts are drawn small, and it is the one that gets copied. */
+details.tongues { margin-top: 10px; }
+details.tongues > summary { cursor: pointer; font-weight: 600; }
+.tonguesbody { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 12px 18px; margin-top: 8px; }
+.tonguesside { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tonguesside h4 { margin: 0; }
+.tonguesside > textarea { width: 100%; resize: vertical; }
+.tonguesside .pair { flex-wrap: wrap; }
+.tonguesout { display: flex; flex-direction: column; gap: 2px; }
+.tonguesout .langcopy { margin-top: 0; }
+.tonguesout textarea.ro { text-align: left; font-weight: normal; resize: none; overflow: hidden; line-height: 1.4; }
+textarea.tonguescript { font-size: 1.2rem; line-height: 1.5; }
+
 /* Proficiencies: rows of toggle chips, weapons on the left, armor and shields
    on the right, and the specific weapons as a chip list like the languages.
 

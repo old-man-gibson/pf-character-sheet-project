@@ -835,6 +835,20 @@ want it read. The caret in the heading folds the whole panel down to one line �
 every language the character speaks, native ones first, in a box with a **Copy**
 button beside it, which is the form a table or a post asks for.
 
+Under the list, folded or open, is **Speak and understand**. **Say** takes a line of plain
+English and one of the character's languages, and gives it back twice: **Written**, in the
+language's own script, to paste where everyone can see it, and **Spoken**, in ordinary
+letters, to read aloud. **Understand** takes a line somebody else pasted and gives the
+English, but only if the character has that language; otherwise it says which language it
+is and no more. **Full immersion** also writes names, numbers and words the dictionary
+lacks in the script, so that nothing in the line is left readable. Forty languages have a
+dictionary, and a name in the list that is none of them (Common, a regional tongue) is
+passed over. **Any other language**, among the fields above the list, is for magic that
+does the understanding: *Understands any* translates whatever is pasted, and *Speaks and
+understands any* also offers every language under **Say**. Nothing is loaded until the
+fold is first opened, and most of the scripts want a font the device may not have: a line
+copies and pastes correctly even where it shows as empty boxes.
+
 **Base attack bonus** is worked out from the Classes table rather than typed: at each
 character level the best BAB progression among the classes present at it, summed and
 floored once at the end. Each class's progression — full, ¾, ½ — is a column on that

@@ -126,6 +126,7 @@ import {
 import { hasTokens } from '../../inline.js';
 import { abilityCollapse, abilityHarm, blankClassRow, maneuverDcText, maneuverDetails } from '../../model.js';
 import { colorControl } from '../color-control.js';
+import { TONGUES, tonguesBox } from '../tongues-box.js';
 import { AGE_CATEGORIES, campaignRules, isAntihero, levelProgress, specialtyInPlay, traitPlan } from '../../model/campaign.js';
 import { abilitySelect, area, check, num, autoNum, roField, roValue, select, text } from '../fields.js';
 import {
@@ -1326,6 +1327,10 @@ function specialtyPanel(model) {
    * and the order is the player's -- a chip can be dragged past its
    * neighbours by the grip, which is what keeps the trade tongues at the front
    * and the dead ones at the back.
+   *
+   * Under either is a fold for saying a line in one of them and reading one
+   * somebody else said (ui/tongues-box.js). It is there folded or open because
+   * it is used at the table, which is when the panel is folded.
    */
 function languagesPanel(model) {
     const c = model.data;
@@ -1362,6 +1367,7 @@ function languagesPanel(model) {
             placeholder="No languages yet." aria-label="Every language spoken">${esc(spoken.join(', '))}</textarea>
           <button data-view data-copy="languages" title="Copy the list.">Copy</button>
         </div>
+        ${tonguesBox(model)}
       </section>`;
     }
     return `<section class="panel">
@@ -1376,6 +1382,7 @@ function languagesPanel(model) {
           error: slots.extraError,
           title: 'A number or a formula, e.g. floor(level / 2)',
         }))}
+        ${field('Any other language', select('identity.tongues', i.tongues, TONGUES, 'Not understood'))}
       </div>
       <div class="langlist">
         ${langs.map((l, li) => `<span class="lang" data-rowdrop="identity.languages|${li}" data-rowaxis="x">
@@ -1391,7 +1398,9 @@ function languagesPanel(model) {
       </div>
       <p class="hint">Native languages are free. You get one slot per point of Int bonus and one per
         Linguistics rank. <strong>Extra</strong> takes a number or a formula for slots a race
-        or a trait adds.</p>
+        or a trait adds. <strong>Any other language</strong> is for magic that does the understanding:
+        it decides what the box below will translate, and takes no slot.</p>
+      ${tonguesBox(model)}
     </section>`;
   }
 

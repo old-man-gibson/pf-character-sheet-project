@@ -362,6 +362,29 @@ check('what they can say is what they have', voices(dwarf).map((l) => l.id), ['d
 check('a line in our letters needs its language named', listen('zarg ok zund', dwarf), { language: null, understood: false, english: null, unknown: [] });
 check('and is then followed or not like any other', [listen('zarg ok zund', dwarf, 'dwarven').english, listen('zarg ok zund', { known: ['Elven'] }, 'dwarven').understood], ['Gold and fire', false]);
 
+console.log('the sheet: who a character is to the languages');
+{
+  const { blankDocument } = await import('../app/js/convert.js');
+  const { Character } = await import('../app/js/model.js');
+  const { speaker, tonguesBox, TONGUES } = await import('../app/js/ui/tongues-box.js');
+  const c = new Character(blankDocument('tongues-test'));
+  check('a new character speaks nothing yet', speaker(c), { known: [], understandsAll: false, speaksAll: false });
+  c.set('identity.nativeLanguages', 'Common, Dwarven');
+  c.set('identity.languages', ['Elven', ' ', 'Dark Folk']);
+  check('native languages and learned ones, blanks left out', speaker(c).known, ['Common', 'Dwarven', 'Elven', 'Dark Folk']);
+  check('which is what it can say a line in', voices(speaker(c)).map((l) => l.id), ['dwarven', 'elven', 'darkfolk']);
+  check('and what it follows', [follows('elven', speaker(c)), follows('infernal', speaker(c))], [true, false]);
+  c.set('identity.tongues', 'understand');
+  check('comprehend languages: follows any, says its own', [follows('infernal', speaker(c)), voices(speaker(c)).length], [true, 3]);
+  c.set('identity.tongues', 'speak');
+  check('tongues: says any', [follows('infernal', speaker(c)), voices(speaker(c)).length], [true, 40]);
+  check('the panel offers exactly those two', TONGUES.map(([v]) => v), ['understand', 'speak']);
+  check('the fold is drawn shut, with nothing in it', [/<details class="tongues" data-tongues>/.test(tonguesBox(c)), /data-tongues-body><\/div>/.test(tonguesBox(c))], [true, true]);
+  check('and its summary works on a published sheet', /<summary data-view/.test(tonguesBox(c)), true);
+  c.set('identity.tongues', '');
+  check('set back to nothing', speaker(c).speaksAll, false);
+}
+
 console.log('every script says which language it is');
 const EVERY = Object.values(LANGUAGES);
 check('all of them', EVERY.map((l) => detect(speak('They will not sell gold and fire.', l).script)?.id), EVERY.map((l) => l.id));
