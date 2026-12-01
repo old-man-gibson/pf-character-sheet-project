@@ -83,9 +83,6 @@
     text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom;
   }
   @media (max-width: 768px) { .picker .cname { max-width: 9rem; } }
-  /* On a phone the subtitle goes, so the logo and title leave room for the
-     folded roster on the same row (the Workbench drops it the same way). */
-  @media (max-width: 420px) { header.app .brand small { display: none; } }
   .picker .chip.import { border-style: dashed; }
   .picker .chip:disabled { opacity: 0.5; cursor: default; }
   .picker.dragging .chip.import { border-color: var(--accent); color: var(--accent); }
@@ -253,7 +250,7 @@
 <a class="skiplink" href="#sheet">Skip to the sheet</a>
 
 <header class="app topbar">
-  <h1 class="brand"><img class="logo" src="img/logo.png" alt=""><a href="./">Character Sheets</a> <small>Pathfinder</small></h1>
+  <h1 class="brand"><img class="logo" src="img/logo.png" alt=""><a href="./">Character Sheets</a></h1>
   <nav class="picker" id="picker"></nav>
   <span class="spacer"></span>
   <div class="tools">
