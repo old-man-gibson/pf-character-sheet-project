@@ -2714,42 +2714,65 @@ function signs(lang) {
 }
 
 /**
+ * The 256 syllables a cipher is said in, one to a sign: a consonant, a
+ * vowel, and perhaps a consonant to close on. A consonant with a vowel after
+ * it always opens a syllable, so a run of them falls apart one way only.
+ */
+const SYLLABLES = [...'bdfghklmnprstvzy'].flatMap((c) => [...'aiou'].flatMap((v) => ['', 'n', 's', 'r'].map((end) => c + v + end)));
+
+/**
  * A line with no words in it: every letter of the English, spaces and all,
  * becomes one of 256 signs, by a rule that the line's first two signs choose.
  * Those two are drawn afresh each time (`seed` fixes them, for a test), so
  * the same line never looks the same twice, and yet the line itself says how
  * to read it. The gaps are for show: they fall anywhere and mean nothing.
  *
+ * Said aloud it is the same thing with a syllable for each sign (`said`), so
+ * a line that is heard reads back as one that is written does.
+ *
  * This keeps a table's secrets, not a bank's: anyone with this file can read it.
  */
-function scramble(lang, text, seed = Math.floor(Math.random() * 65536)) {
-  const pool = signs(lang);
+function scramble(lang, text, seed = Math.floor(Math.random() * 65536), said = false) {
+  const pool = said ? SYLLABLES : signs(lang);
   const next = rng(hash(`${lang.id}:${seed}`));
-  const gap = rng(hash(`${lang.id} ${seed}`));
+  const gap = rng(hash(`${lang.id} ${seed}${said ? ' said' : ''}`));
   let out = pool[seed >> 8] + pool[seed & 255];
   let run = 2;
   for (const byte of new TextEncoder().encode(text)) {
-    if (run >= 2 && gap() < 0.22) { out += ' '; run = 0; }
+    // A word of it said is a syllable or a few; written, a sign or many.
+    if (run >= (said ? 1 : 2) && gap() < (said ? 0.4 : 0.22)) { out += ' '; run = 0; }
     out += pool[byte ^ Math.floor(next() * 256)];
     run += 1;
   }
-  return out;
+  return said ? capitalise(out) : out;
 }
 
-/** The English a scrambled line was, or null when it is no such line. */
+/** A scrambled line said aloud as the numbers its syllables stand for; null when it is not all syllables. */
+function syllables(text) {
+  const letters = text.toLowerCase().replace(/[^a-z]/g, '');
+  const read = [];
+  for (let i = 0; i < letters.length;) {
+    let syllable = letters.slice(i, i + 2);
+    // A consonant closes this syllable unless a vowel follows it: then it opens the next.
+    if ('nsr'.includes(letters[i + 2] ?? '-') && !'aiou'.includes(letters[i + 3] ?? '-')) syllable += letters[i + 2];
+    const n = SYLLABLES.indexOf(syllable);
+    if (n < 0) return null;
+    read.push(n);
+    i += syllable.length;
+  }
+  return read;
+}
+
+/** The English a scrambled line was, written or said, or null when it is no such line. */
 function unscramble(lang, text) {
   const pool = signs(lang);
   const at = new Map(pool.map((sign, i) => [sign, i]));
-  const read = [...text].filter((c) => at.has(c)).map((c) => at.get(c));
+  let read = [...text].filter((c) => at.has(c)).map((c) => at.get(c));
+  if (!read.length) read = syllables(text) ?? [];
   if (read.length < 2) return null;
   const next = rng(hash(`${lang.id}:${(read[0] << 8) | read[1]}`));
   const bytes = Uint8Array.from(read.slice(2), (n) => n ^ Math.floor(next() * 256));
   try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return null; }
-}
-
-/** A sound for each word of a line, meaning nothing: what a scrambled line is like to hear. */
-function babble(lang, text) {
-  return text.replace(/[A-Za-z]+(?:['’][A-Za-z]+)*/g, () => invent(lang, String(Math.random()), 0));
 }
 
 /* ---------------------------------------------------------------- a line */
@@ -2829,7 +2852,9 @@ export function speak(text, language, { names = [], seed, immersion = false, pla
   const lang = need(language);
   if (lang.cipher) {
     const line = String(text ?? '');
-    return { roman: babble(lang, line), script: line ? scramble(lang, line, seed) : '', unknown: [] };
+    // One scrambling for both: what is said is what is written, a syllable to a sign.
+    const drawn = seed ?? Math.floor(Math.random() * 65536);
+    return { roman: line ? scramble(lang, line, drawn, true) : '', script: line ? scramble(lang, line, drawn) : '', unknown: [] };
   }
   const list = pieces(String(text ?? ''), WORD);
 
@@ -3514,7 +3539,11 @@ export function listen(text, who, language) {
   const source = String(text ?? '');
   // A line in our letters does not say what it is, but it can only be one of
   // the languages they have, and its words say which.
-  const lang = language ? need(language) : detect(source) ?? guess(source, [...having(who).known]);
+  let lang = language ? need(language) : detect(source) ?? guess(source, [...having(who).known]);
+  // A language with no words is not told by its words. A line that is all its syllables, and unscrambles, is one.
+  if (!lang && !language) {
+    lang = Object.values(LANGUAGES).find((l) => l.cipher && follows(l, who) && /[a-z]/i.test(source) && unscramble(l, source) !== null) ?? null;
+  }
   if (!lang) return { language: null, understood: false, english: null, unknown: [] };
   if (!follows(lang, who)) return { language: lang.id, understood: false, english: null, unknown: [] };
   return { language: lang.id, understood: true, ...hear(source, lang) };

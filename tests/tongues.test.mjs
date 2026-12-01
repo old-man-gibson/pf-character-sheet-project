@@ -316,7 +316,16 @@ check('not even the length of a word', once.script.split(' ').map((w) => [...w].
 check('it is written in 256 signs', alphabet('protean').size, 256);
 check('which say which language it is', detect(once.script)?.id, 'protean');
 check('its gaps mean nothing', hear(once.script.replace(/ /g, '')).english, secret);
-check('what it sounds like is not it', hear(once.roman, 'protean'), { english: LOST, unknown: [once.roman] });
+check('said aloud it comes back too', hear(once.roman, 'protean').english, secret);
+check('what is said is syllables in our letters, and nothing of the English', [/^[A-Za-z ]+$/.test(once.roman), /dwarves|gold|Valeros/i.test(once.roman)], [true, false]);
+check('said and written are the one scrambling', hear(twice.roman, 'protean').english, hear(twice.script).english);
+check('said, its gaps mean nothing either', hear(once.roman.replace(/ /g, ''), 'protean').english, secret);
+check('and it is not the same twice', speak(secret, 'protean', { seed: 1 }).roman !== speak(secret, 'protean', { seed: 2 }).roman, true);
+check('someone who has it knows it when they hear it', listen(once.roman, { known: 'Protean, Dwarven' }), { language: 'protean', understood: true, english: secret, unknown: [] });
+check('someone who has not hears nothing in it', listen(once.roman, { known: 'Dwarven' }).understood, false);
+check('a line of another language is not taken for it', listen(speak('They will not sell the gold.', 'dwarven').roman, { known: 'Protean, Dwarven' }).language, 'dwarven');
+check('nothing said is nothing', speak('', 'protean'), { roman: '', script: '', unknown: [] });
+check('ordinary words said in its name are not it', hear('hello there friend', 'protean'), { english: LOST, unknown: ['hello there friend'] });
 check('letters beyond ours survive', hear(speak('naïve café ☕', 'protean').script).english, 'naïve café ☕');
 check('nothing in, nothing out', [speak('', 'protean').script, hear('', 'protean').english], ['', '']);
 let wordless = false;

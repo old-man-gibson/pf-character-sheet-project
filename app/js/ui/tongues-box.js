@@ -94,7 +94,7 @@ const drafts = new WeakMap();
 function draft(model) {
   let d = drafts.get(model);
   if (!d) {
-    d = { open: false, line: '', language: '', immersion: false, heard: '', from: '' };
+    d = { open: false, line: '', language: '', immersion: false, plain: false, heard: '', from: '' };
     drafts.set(model, d);
   }
   return d;
@@ -146,6 +146,8 @@ function fill(body, model, T, doc) {
           <select data-view data-tongues-in="language" aria-label="The language it is said in">${voices.map((l) => option(l, d.language)).join('')}</select>
           <label class="chk" title="Also write names, numbers and words outside the dictionary in the language's own script, each behind a small mark. It all still reads back."><input
             data-view type="checkbox" data-tongues-in="immersion"${d.immersion ? ' checked' : ''}><span>Full immersion</span></label>
+          <label class="chk" title="Say it in English's order, with nothing the language's own grammar moves or adds. It reads back either way."><input
+            data-view type="checkbox" data-tongues-in="plain"${d.plain ? ' checked' : ''}><span>Word for word</span></label>
         </div>
         ${out('script', 'Written', 'tonguescript')}
         ${out('roman', 'Spoken, in ordinary letters')}
@@ -196,10 +198,10 @@ function fill(body, model, T, doc) {
   const say = () => {
     if (!voices.length) return;
     if (!d.line.trim()) { put('script', ''); put('roman', ''); note('say', ''); return; }
-    const said = T.speak(d.line, d.language, { immersion: d.immersion });
+    const said = T.speak(d.line, d.language, { immersion: d.immersion, plain: d.plain });
     dress(box('script'), d.language);
     put('script', said.script);
-    put('roman', T.findLanguage(d.language).cipher ? '' : said.roman);
+    put('roman', said.roman);
     note('say', said.unknown.length
       ? `Not in the dictionary, so it will not read back: ${said.unknown.join(', ')}. Full immersion spells such words out instead.` : '');
   };
