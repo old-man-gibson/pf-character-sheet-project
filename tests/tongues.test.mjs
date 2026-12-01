@@ -67,7 +67,7 @@ for (const lang of ALL) {
 
   const set = Object.values(lang.words).filter(Boolean);
   check('no two hand-set words are the same', set.length, new Set(set).size);
-  check('a generated word is never a hand-set one', SAMPLE.filter((w) => set.includes(word(w, lang))), []);
+  check('a generated word is never a hand-set one', SAMPLE.filter((w) => !Object.hasOwn(lang.words, w) && set.includes(word(w, lang))), []);
   check('a hand-set word is said as set', Object.entries(lang.words).filter(([w, set_]) => word(w, lang) !== set_), []);
   check('and takes endings like any other', word('friends', lang) !== word('friend', lang) && word('friends', lang).includes(word('friend', lang)), true);
   check('a word nobody listed still gets one, the same every time', word('xyzzyish', lang), word('xyzzyish', lang));
@@ -275,7 +275,7 @@ for (const lang of ALL.filter((l) => !l.spell)) {
   check(`${lang.name}: so nothing is unknown`, [there.unknown, hear(there.script).unknown], [[], []]);
   check(`${lang.name}: and the rest is as it is without`, got, hear(speak(deep, lang).script).english.replace(LOST, 'xyzzyish'));
   check(`${lang.name}: the line still says which language it is`, detect(there.script)?.id, lang.id);
-  const abc = [...'abcdefghijklmnopqrstuvwxyz'].map((c) => lang.latin?.[c] ?? lang.letters[c]);
+  const abc = [...'abcdefghijklmnopqrstuvwxyz'].map((c) => lang.latin?.[c] ?? lang.letters[c] ?? lang.abugida?.consonants[c] ?? lang.abugida?.vowels[c]?.[0]);
   check(`${lang.name}: each letter of ours has a sign of its own`, [abc.includes(undefined), new Set(abc).size], [false, 26]);
   check(`${lang.name}: what is said aloud keeps its names`, there.roman.includes('Kyra') && there.roman === speak(deep, lang).roman, true);
 }
@@ -316,6 +316,28 @@ check('nothing in, nothing out', [speak('', 'protean').script, hear('', 'protean
 let wordless = false;
 try { word('gold', 'protean'); } catch { wordless = true; }
 check('it has no words to ask for', wordless, true);
+
+console.log('the rest: forty in all');
+check('forty languages', Object.keys(LANGUAGES).length, 40);
+for (const child of ['cyclops', 'grippli', 'vishkanya']) {
+  check(`${child}: every word is its parent's, shifted`, SAMPLE.filter((w) => !word(w, child).startsWith(became(child, w))), []);
+}
+check('the four elemental tongues share nothing', ['aquan', 'auran', 'ignan', 'terran'].some((id) => LANGUAGES[id].from), false);
+check('and sound nothing alike', new Set(['aquan', 'auran', 'ignan', 'terran'].map((id) => word('water', id))).size, 4);
+check('Giant runes are not Dwarven runes', [...alphabet('giant')].filter((c) => alphabet('dwarven').has(c)), []);
+
+console.log('scripts that are not a sign to a sound');
+check('a block is built of its sounds', write('han', 'samsaran'), '한');
+check('a closing sound opens the next block if a vowel follows', write('hana', 'samsaran'), '하나');
+check('a block with no opening sound', write('an', 'samsaran'), '안');
+check('every Samsaran word is whole blocks', SAMPLE.flatMap((w) => [w, `${w}s`, `${w}ed`, `${w}ing`]).filter((w) => !/^[가-힣]+$/.test(write(word(w, 'samsaran'), 'samsaran'))), []);
+check('a consonant carries its vowel as a mark', write('ki', 'vanaran'), 'कि');
+check('its own vowel is not written', write('ka', 'vanaran'), 'क');
+check('a consonant alone is marked as alone', write('k', 'vanaran'), 'क्');
+check('a vowel alone has its own letter', write('i', 'vanaran'), 'इ');
+check('a closing consonant has its own sign in Celestial', [...write('lal', 'celestial')].length, 2);
+check('Terran is whole syllables', [...write('gudu', 'terran')].length, 2);
+check('Rougarou runs right to left, and is the same text', [LANGUAGES.rougarou.rtl, hear(speak('The wolf will howl.', 'rougarou').script).english], [true, 'Wolf will howl.']);
 
 console.log('every script says which language it is');
 const EVERY = Object.values(LANGUAGES);

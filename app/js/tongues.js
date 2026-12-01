@@ -118,6 +118,13 @@ const set = (s) => s.split(' ').map((x) => (x === '_' ? '' : x));
  * in our letters. A language with a `cipher` has no words at all (see
  * `scramble`).
  *
+ * Two kinds of script are not written a sign to a sound at all. An `abugida`
+ * writes a consonant with its vowel as a mark upon it, and a consonant alone
+ * with a mark that takes its vowel away; `hangul` builds one block out of a
+ * whole syllable. Each has its own writer, in `prepare`. `rtl` is a script
+ * that runs right to left: the text is the same, and whatever shows it turns
+ * it round.
+ *
  * `latin` gives a sign to each letter of ours the language has no sound for,
  * so that a name can be spelled in its script, letter for letter, and read
  * back (see `immersion`, on `speak`). Tengu, whose signs are syllables, gives
@@ -766,6 +773,794 @@ export const LANGUAGES = {
       '"': '•−••−•', '(': '−•−−•', ')': '−•−−•−' },
   },
 
+  aquan: {
+    id: 'aquan',
+    name: 'Aquan',
+    aliases: [],
+    script: 'Sinhala',
+    // Water: nothing hard in it, and hardly a syllable closed.
+    initials: set('l w m n sh l w m _ _'),
+    onsets: set('l w m n sh l w'),
+    clusters: set('l w m'),
+    nuclei: set('u u o o a ua uo oa i e'),
+    codas: set('l n m'),
+    open: 0.85,
+    finals: set('_ _ _ l n m sh'),
+    syllables: [2, 4, 1],
+    endings: {
+      s: { suffix: ['u', 'lu'] },
+      past: { suffix: ['om', 'mo'] },
+      prog: { suffix: ['ala', 'la'] },
+      poss: { suffix: ['ue', 'we'] },
+    },
+    words: {
+      water: 'ualo', sea: 'moalu', wave: 'walua', rain: 'shulo', hello: 'olua',
+    },
+    abugida: {
+      consonants: {
+        k: 'ක', g: 'ග', ch: 'ච', j: 'ජ', t: 'ත', d: 'ද', n: 'න', p: 'ප', b: 'බ', m: 'ම',
+        y: 'ය', r: 'ර', l: 'ල', w: 'ව', sh: 'ශ', s: 'ස', h: 'හ', f: 'ෆ',
+      },
+      vowels: { a: ['අ', ''], i: ['ඉ', 'ි'], u: ['උ', 'ු'], e: ['එ', 'ෙ'], o: ['ඔ', 'ො'] },
+      virama: '්',
+    },
+    letters: {},
+    latin: { c: 'ඛ', q: 'ඝ', v: 'ඡ', x: 'ඣ', z: 'ථ' },
+    stops: {},
+  },
+
+  auran: {
+    id: 'auran',
+    name: 'Auran',
+    aliases: [],
+    script: 'Ol Chiki',
+    // Air: breath and hiss, said mostly on the way out.
+    initials: set('h s f th wh sh h s f _ _'),
+    onsets: set('h s f th l r sh'),
+    clusters: set('sh th'),
+    nuclei: set('a a e e i ee aa ia'),
+    codas: set('s f th h l'),
+    open: 0.75,
+    finals: set('_ _ s f th h l'),
+    syllables: [1, 3, 0],
+    endings: {
+      s: { suffix: ['es', 's'] },
+      past: { suffix: ['ah', 'h'] },
+      prog: { suffix: ['if', 'f'] },
+      poss: { suffix: ['ith', 'th'] },
+    },
+    words: {
+      wind: 'haaleth', sky: 'sifaa', storm: 'thashir', breath: 'haf', hello: 'eesha',
+    },
+    letters: {
+      a: 'ᱟ', e: 'ᱮ', i: 'ᱤ', o: 'ᱳ', u: 'ᱩ', t: 'ᱛ', g: 'ᱜ', ng: 'ᱝ', l: 'ᱞ', k: 'ᱠ',
+      j: 'ᱡ', m: 'ᱢ', w: 'ᱣ', s: 'ᱥ', h: 'ᱦ', r: 'ᱨ', d: 'ᱫ', y: 'ᱭ', p: 'ᱯ', n: 'ᱱ',
+      b: 'ᱵ', v: 'ᱶ', f: 'ᱷ', c: 'ᱪ', th: 'ᱴ', sh: 'ᱧ',
+    },
+    latin: { q: 'ᱰ', x: 'ᱬ', z: 'ᱲ' },
+    stops: {},
+  },
+
+  ignan: {
+    id: 'ignan',
+    name: 'Ignan',
+    aliases: [],
+    script: 'Carian',
+    // Fire: short, sharp and crackling, every word spat.
+    initials: set('k t s ts kr tr sk z ch p k t'),
+    onsets: set('k t s ts z ch r p'),
+    clusters: set('kr tr sk st'),
+    nuclei: set('a a i i e ai ia'),
+    codas: set('k t s r ch'),
+    open: 0.4,
+    finals: set('k t s r ch sk ts x'),
+    syllables: [1, 3, 0],
+    endings: {
+      s: { suffix: ['ik', 'k'] },
+      past: { suffix: ['at', 't'] },
+      prog: { suffix: ['is', 's'] },
+      poss: { suffix: ['ar', 'r'] },
+    },
+    words: {
+      fire: 'kazir', flame: 'tsik', ash: 'sket', burn: 'krat', hello: 'tsaki',
+    },
+    letters: {
+      a: '𐊠', b: '𐊩', d: '𐊢', e: '𐊺', g: '𐋀', i: '𐊹', k: '𐊼', l: '𐊣', m: '𐊪', n: '𐊵',
+      o: '𐊫', p: '𐊷', q: '𐊨', r: '𐊥', s: '𐊰', t: '𐊭', u: '𐊲', x: '𐊴', sh: '𐊮', ts: '𐋇',
+      ch: '𐊱', z: '𐊸',
+    },
+    latin: { c: '𐋆', f: '𐊦', h: '𐊾', j: '𐋄', v: '𐋊', w: '𐋉', y: '𐋂' },
+    stops: {},
+  },
+
+  terran: {
+    id: 'terran',
+    name: 'Terran',
+    aliases: [],
+    script: 'Cuneiform',
+    // Earth: slow and heavy, one whole syllable set down after another.
+    morae: set('ba bi bu da di du ga gi gu ka ki ku la li lu ma me mi mu na ne ni nu ra ri ru sa si su ta te ti tu za zi zu ha hi hu pa pi sha she shu gu du ru mu ga da ba ku zu'),
+    initials: [],
+    onsets: [],
+    clusters: [],
+    nuclei: [],
+    codas: set('_'),
+    open: 1,
+    finals: set('_'),
+    syllables: [2, 4, 0],
+    endings: {
+      s: { suffix: ['ma', 'ma'] },
+      past: { suffix: ['du', 'du'] },
+      prog: { suffix: ['ka', 'ka'] },
+      poss: { suffix: ['nu', 'nu'] },
+    },
+    words: {
+      the: '', a: '', an: '', stone: 'gudu', earth: 'duruma', mountain: 'kuraga', gem: 'zagi',
+      hello: 'baduga',
+    },
+    letters: {
+      a: '𒀀', e: '𒂊', i: '𒄿', u: '𒌋', ba: '𒁀', bi: '𒁉', bu: '𒁍', da: '𒁕', di: '𒁲', du: '𒁺',
+      ga: '𒂵', gi: '𒄀', gu: '𒄖', ka: '𒅗', ki: '𒆠', ku: '𒆪', la: '𒆷', li: '𒇷', lu: '𒇻', ma: '𒈠',
+      me: '𒈨', mi: '𒈪', mu: '𒈬', na: '𒈾', ne: '𒉈', ni: '𒉌', nu: '𒉡', ra: '𒊏', ri: '𒊑', ru: '𒊒',
+      sa: '𒊓', si: '𒋛', su: '𒋢', ta: '𒋫', te: '𒋼', ti: '𒋾', tu: '𒌅', za: '𒍝', zi: '𒍣', zu: '𒍪',
+      ha: '𒄩', hi: '𒄭', hu: '𒄷', pa: '𒉺', pi: '𒉿', sha: '𒊭', she: '𒊺', shu: '𒋗',
+    },
+    latin: {
+      b: '𒁀', c: '𒁕', d: '𒂵', f: '𒅗', g: '𒆷', h: '𒈠', j: '𒈾', k: '𒊏', l: '𒊓', m: '𒋫',
+      n: '𒍝', o: '𒄩', p: '𒉺', q: '𒁉', r: '𒁍', s: '𒁲', t: '𒁺', v: '𒄀', w: '𒆠', x: '𒇷',
+      y: '𒈪', z: '𒉌',
+    },
+    stops: {},
+  },
+
+  celestial: {
+    id: 'celestial',
+    name: 'Celestial',
+    aliases: [],
+    script: 'Ethiopic',
+    // Bright and sonorous. Written a syllable to a sign, a closing consonant with a sign of its own.
+    initials: set('l r m n v th s h z sh _ _'),
+    onsets: set('l r m n v th s z'),
+    clusters: set('l r'),
+    nuclei: set('a a e i o u ae io ia'),
+    codas: set('l n r m s th'),
+    open: 0.6,
+    finals: set('l l n r m s th _ _'),
+    syllables: [2, 3, 0],
+    endings: {
+      s: { suffix: ['im', 'm'] },
+      past: { suffix: ['eth', 'th'] },
+      prog: { suffix: ['iel', 'el'] },
+      poss: { suffix: ['ar', 'r'] },
+    },
+    words: {
+      light: 'auriel', heaven: 'shamael', angel: 'seraval', holy: 'halimar', good: 'tovael',
+      hello: 'avael',
+    },
+    letters: {
+      la: 'ላ', le: 'ሌ', li: 'ሊ', lo: 'ሎ', lu: 'ሉ', l: 'ል', ra: 'ራ', re: 'ሬ', ri: 'ሪ', ro: 'ሮ',
+      ru: 'ሩ', r: 'ር', ma: 'ማ', me: 'ሜ', mi: 'ሚ', mo: 'ሞ', mu: 'ሙ', m: 'ም', na: 'ና', ne: 'ኔ',
+      ni: 'ኒ', no: 'ኖ', nu: 'ኑ', n: 'ን', va: 'ቫ', ve: 'ቬ', vi: 'ቪ', vo: 'ቮ', vu: 'ቩ', v: 'ቭ',
+      tha: 'ጣ', the: 'ጤ', thi: 'ጢ', tho: 'ጦ', thu: 'ጡ', th: 'ጥ', sa: 'ሳ', se: 'ሴ', si: 'ሲ', so: 'ሶ',
+      su: 'ሱ', s: 'ስ', ha: 'ሃ', he: 'ሄ', hi: 'ሂ', ho: 'ሆ', hu: 'ሁ', h: 'ህ', za: 'ዛ', ze: 'ዜ',
+      zi: 'ዚ', zo: 'ዞ', zu: 'ዙ', z: 'ዝ', sha: 'ሻ', she: 'ሼ', shi: 'ሺ', sho: 'ሾ', shu: 'ሹ', sh: 'ሽ',
+      ka: 'ካ', ke: 'ኬ', ki: 'ኪ', ko: 'ኮ', ku: 'ኩ', k: 'ክ', ta: 'ታ', te: 'ቴ', ti: 'ቲ', to: 'ቶ',
+      tu: 'ቱ', t: 'ት', da: 'ዳ', de: 'ዴ', di: 'ዲ', do: 'ዶ', du: 'ዱ', d: 'ድ', ba: 'ባ', be: 'ቤ',
+      bi: 'ቢ', bo: 'ቦ', bu: 'ቡ', b: 'ብ', ga: 'ጋ', ge: 'ጌ', gi: 'ጊ', go: 'ጎ', gu: 'ጉ', g: 'ግ',
+      fa: 'ፋ', fe: 'ፌ', fi: 'ፊ', fo: 'ፎ', fu: 'ፉ', f: 'ፍ', pa: 'ፓ', pe: 'ፔ', pi: 'ፒ', po: 'ፖ',
+      pu: 'ፑ', p: 'ፕ', ya: 'ያ', ye: 'ዬ', yi: 'ዪ', yo: 'ዮ', yu: 'ዩ', y: 'ይ', wa: 'ዋ', we: 'ዌ',
+      wi: 'ዊ', wo: 'ዎ', wu: 'ዉ', w: 'ው', qa: 'ቃ', qe: 'ቄ', qi: 'ቂ', qo: 'ቆ', qu: 'ቁ', q: 'ቅ',
+      a: 'ኣ', e: 'ኤ', i: 'ኢ', o: 'ኦ', u: 'ኡ',
+    },
+    latin: { c: 'ቸ', j: 'ጀ', x: 'ኀ' },
+    stops: {},
+  },
+
+  draconic: {
+    id: 'draconic',
+    name: 'Draconic',
+    aliases: [],
+    script: 'Ugaritic',
+    // Hard and hissing, with a rasp at the back of the throat.
+    initials: set('th x k s v d r z sh kr dr vr th x'),
+    onsets: set('th x k s v d r z sh l'),
+    clusters: set('kr dr vr thr ss'),
+    nuclei: set('a a e i o u ua ei'),
+    codas: set('x s th r k l n'),
+    open: 0.45,
+    finals: set('x x s th r k l n sh ss'),
+    syllables: [1, 3, 0],
+    endings: {
+      s: { suffix: ['i', 'thi'] },
+      past: { suffix: ['ax', 'x'] },
+      prog: { suffix: ['ir', 'r'] },
+      poss: { suffix: ['ul', 'l'] },
+    },
+    words: {
+      the: '', a: '', an: '', dragon: 'darthuax', gold: 'aurux', fire: 'sheku', treasure: 'kethrax',
+      wing: 'vulsir', hello: 'axun',
+    },
+    letters: {
+      a: '𐎀', b: '𐎁', g: '𐎂', x: '𐎃', d: '𐎄', h: '𐎅', w: '𐎆', z: '𐎇', th: '𐎘', y: '𐎊',
+      k: '𐎋', sh: '𐎌', l: '𐎍', m: '𐎎', n: '𐎐', s: '𐎒', p: '𐎔', q: '𐎖', r: '𐎗', t: '𐎚',
+      i: '𐎛', u: '𐎜', e: '𐎓', o: '𐎙', v: '𐎈',
+    },
+    latin: { c: '𐎏', f: '𐎕', j: '𐎑' },
+    stops: {},
+  },
+
+  giant: {
+    id: 'giant',
+    name: 'Giant',
+    aliases: [],
+    script: 'Younger Runes',
+    // Few sounds, all of them big. Its runes are cousins of the Dwarven ones, and no two are shared.
+    initials: set('g gr th thr k b d h m r st _'),
+    onsets: set('g th k b d m r l n'),
+    clusters: set('gr thr st dr'),
+    nuclei: set('o o u u a a i'),
+    codas: set('m r n l g k'),
+    open: 0.3,
+    finals: set('m r n l g k rg lf nd th mm'),
+    syllables: [1, 2, 0],
+    endings: {
+      s: { suffix: ['ur', 'r'] },
+      past: { suffix: ['od', 'd'] },
+      prog: { suffix: ['ung', 'ng'] },
+      poss: { suffix: ['an', 'n'] },
+    },
+    words: {
+      the: '', a: '', an: '', stone: 'grom', big: 'thrum', small: 'bik', crush: 'krond',
+      mountain: 'hulg', hello: 'hodr',
+    },
+    letters: {
+      a: 'ᚪ', b: 'ᛓ', d: 'ᛑ', e: 'ᛂ', g: 'ᚵ', h: 'ᚻ', i: 'ᛇ', k: 'ᚴ', l: 'ᛛ', m: 'ᛘ',
+      n: 'ᚿ', o: 'ᚩ', p: 'ᛔ', r: 'ᛦ', s: 'ᛋ', t: 'ᛐ', u: 'ᚣ', th: 'ᚧ', z: 'ᛎ', w: 'ᚥ',
+      f: 'ᛥ', ng: 'ᛝ',
+    },
+    latin: { c: 'ᛍ', j: 'ᛄ', q: 'ᛩ', v: 'ᛕ', x: 'ᛣ', y: 'ᛨ' },
+    stops: {},
+  },
+
+  cyclops: {
+    id: 'cyclops',
+    name: 'Cyclops',
+    aliases: [],
+    script: 'Linear A',
+    // Giant as it was when it had an empire: the vowels still long, the stops not yet worn soft.
+    from: [{
+      language: 'giant',
+      share: 100,
+      shifts: { th: 'th', st: 'st', o: 'au', u: 'ou', i: 'ei', k: 'q', b: 'p' },
+    }],
+    initials: set('g gr th thr q p d h m r st _'),
+    onsets: set('g th q p d m r l n'),
+    clusters: set('gr thr st dr'),
+    nuclei: set('au au ou ou a a ei'),
+    codas: set('m r n l g q'),
+    open: 0.3,
+    finals: set('m r n l g q s th'),
+    syllables: [1, 3, 0],
+    endings: {
+      s: { suffix: ['oi', 'i'] },
+      past: { suffix: ['os', 's'] },
+      prog: { suffix: ['on', 'n'] },
+      poss: { suffix: ['ou', 'u'] },
+    },
+    words: {},
+    letters: {
+      a: '𐘀', e: '𐘁', i: '𐘂', o: '𐘃', u: '𐘄', g: '𐘅', th: '𐘆', q: '𐘇', p: '𐘈', d: '𐘉',
+      h: '𐘊', m: '𐘋', r: '𐘌', st: '𐘍', l: '𐘎', n: '𐘏', s: '𐘐', t: '𐘑', au: '𐘒', ou: '𐘓',
+      ei: '𐘔', gr: '𐘕', thr: '𐘖', dr: '𐘗', f: '𐘘', ng: '𐘙', k: '𐘚', b: '𐘛', z: '𐘜', w: '𐘝',
+    },
+    latin: { c: '𐘞', j: '𐘟', v: '𐘠', x: '𐘡', y: '𐘢' },
+    stops: {},
+  },
+
+  gnoll: {
+    id: 'gnoll',
+    name: 'Gnoll',
+    aliases: [],
+    script: 'Lycian',
+    // Yips, snarls and something too like laughing.
+    initials: set('y g gn h hr r k n sn y h'),
+    onsets: set('y g r k n h'),
+    clusters: set('gn hr sn kr'),
+    nuclei: set('i i ee a e ie ii'),
+    codas: set('k r p n g'),
+    open: 0.45,
+    finals: set('k k r p n g rr'),
+    syllables: [1, 2, 0],
+    endings: {
+      s: { suffix: ['ik', 'k'] },
+      past: { suffix: ['ar', 'r'] },
+      prog: { suffix: ['ee', 'hee'] },
+      poss: { suffix: ['in', 'n'] },
+    },
+    words: {
+      the: '', a: '', an: '', meat: 'gnarr', pack: 'yeekin', hunt: 'hrek', laugh: 'heehee',
+      slave: 'snik', hello: 'yip',
+    },
+    letters: {
+      a: '𐊀', e: '𐊁', b: '𐊂', g: '𐊄', d: '𐊅', i: '𐊆', w: '𐊇', z: '𐊈', th: '𐊉', y: '𐊊',
+      k: '𐊋', q: '𐊌', l: '𐊍', m: '𐊎', n: '𐊏', u: '𐊒', p: '𐊓', r: '𐊕', s: '𐊖', t: '𐊗',
+      h: '𐊛', x: '𐊜',
+    },
+    latin: { c: '𐊃', f: '𐊔', j: '𐊐', o: '𐊑', v: '𐊘' },
+    stops: {},
+  },
+
+  aboleth: {
+    id: 'aboleth',
+    name: 'Aboleth',
+    aliases: [],
+    script: 'Tangut',
+    // Older than speech, and not made for a mouth. A whole syllable to a sign, and hundreds of signs.
+    morae: set('bu bo ba boo buu bao gu go ga goo guu gao lu lo la loo luu lao mu mo ma moo muu mao nu no na noo nuu nao phu pho pha phoo phuu phao thu tho tha thoo thuu thao khu kho kha khoo khuu khao glu glo gla gloo gluu glao blu blo bla bloo bluu blao u o a oo uu ao glu blu gloo bloo uu oo'),
+    initials: [],
+    onsets: [],
+    clusters: [],
+    nuclei: [],
+    codas: set('_'),
+    open: 1,
+    finals: set('_'),
+    syllables: [2, 4, 0],
+    endings: {
+      s: { suffix: ['mu', 'mu'] },
+      past: { suffix: ['gla', 'gla'] },
+      prog: { suffix: ['thoo', 'thoo'] },
+      poss: { suffix: ['bo', 'bo'] },
+    },
+    words: {
+      the: '', a: '', an: '', mind: 'gloothu', slave: 'bubla', master: 'khoomu', deep: 'thuulo',
+      slime: 'glubloo', hello: 'uuglo',
+    },
+    letters: {
+      bu: '𗀀', bo: '𗀁', ba: '𗀂', boo: '𗀃', buu: '𗀄', bao: '𗀅', gu: '𗀆', go: '𗀇', ga: '𗀈', goo: '𗀉',
+      guu: '𗀊', gao: '𗀋', lu: '𗀌', lo: '𗀍', la: '𗀎', loo: '𗀏', luu: '𗀐', lao: '𗀑', mu: '𗀒', mo: '𗀓',
+      ma: '𗀔', moo: '𗀕', muu: '𗀖', mao: '𗀗', nu: '𗀘', no: '𗀙', na: '𗀚', noo: '𗀛', nuu: '𗀜', nao: '𗀝',
+      phu: '𗀞', pho: '𗀟', pha: '𗀠', phoo: '𗀡', phuu: '𗀢', phao: '𗀣', thu: '𗀤', tho: '𗀥', tha: '𗀦', thoo: '𗀧',
+      thuu: '𗀨', thao: '𗀩', khu: '𗀪', kho: '𗀫', kha: '𗀬', khoo: '𗀭', khuu: '𗀮', khao: '𗀯', glu: '𗀰', glo: '𗀱',
+      gla: '𗀲', gloo: '𗀳', gluu: '𗀴', glao: '𗀵', blu: '𗀶', blo: '𗀷', bla: '𗀸', bloo: '𗀹', bluu: '𗀺', blao: '𗀻',
+      u: '𗀼', o: '𗀽', a: '𗀾', oo: '𗀿', uu: '𗁀', ao: '𗁁',
+    },
+    latin: {
+      a: '𗁆', b: '𗁇', c: '𗁈', d: '𗁉', e: '𗁊', f: '𗁋', g: '𗁌', h: '𗁍', i: '𗁎', j: '𗁏',
+      k: '𗁐', l: '𗁑', m: '𗁒', n: '𗁓', o: '𗁔', p: '𗁕', q: '𗁖', r: '𗁗', s: '𗁘', t: '𗁙',
+      u: '𗁚', v: '𗁛', w: '𗁜', x: '𗁝', y: '𗁞', z: '𗁟',
+    },
+    stops: {},
+  },
+
+  boggard: {
+    id: 'boggard',
+    name: 'Boggard',
+    aliases: [],
+    script: 'Elbasan',
+    // A croak for every word, from somewhere low in the throat.
+    initials: set('g gr b bl gl r k d g b _'),
+    onsets: set('g b r k d l m'),
+    clusters: set('gr bl gl br'),
+    nuclei: set('u u o o a uo'),
+    codas: set('b g p k m'),
+    open: 0.3,
+    finals: set('b b g p k rb rg m p'),
+    syllables: [1, 2, 0],
+    endings: {
+      s: { suffix: ['ub', 'b'] },
+      past: { suffix: ['og', 'g'] },
+      prog: { suffix: ['up', 'p'] },
+      poss: { suffix: ['um', 'm'] },
+    },
+    words: {
+      the: '', a: '', an: '', swamp: 'glub', frog: 'brog', mud: 'blup', eat: 'gub',
+      king: 'grorb', hello: 'rrok',
+    },
+    letters: {
+      a: '𐔀', b: '𐔁', c: '𐔂', ch: '𐔃', d: '𐔄', e: '𐔈', f: '𐔉', g: '𐔊', h: '𐔌', i: '𐔍',
+      j: '𐔎', k: '𐔏', l: '𐔐', m: '𐔒', n: '𐔓', o: '𐔖', p: '𐔗', q: '𐔘', r: '𐔙', rr: '𐔚',
+      s: '𐔛', sh: '𐔜', t: '𐔝', th: '𐔞', u: '𐔟', v: '𐔠', x: '𐔡', y: '𐔢', z: '𐔣',
+    },
+    latin: { w: '𐔅' },
+    stops: {},
+  },
+
+  grippli: {
+    id: 'grippli',
+    name: 'Grippli',
+    aliases: [],
+    script: 'Vithkuqi',
+    // Boggard up in the trees: the croak gone to a chirp, every sound lighter by a step.
+    from: [{
+      language: 'boggard',
+      share: 100,
+      shifts: { k: 'ch', g: 'k', b: 'p', d: 't', u: 'i', o: 'e' },
+    }],
+    initials: set('k kr p pl ch r t n k p _'),
+    onsets: set('k p r ch t l n'),
+    clusters: set('kr pl pr'),
+    nuclei: set('i i e e a ie'),
+    codas: set('p k t n'),
+    open: 0.4,
+    finals: set('p p k t n rp rk'),
+    syllables: [1, 2, 0],
+    endings: {
+      s: { suffix: ['it', 't'] },
+      past: { suffix: ['ek', 'k'] },
+      prog: { suffix: ['iri', 'ri'] },
+      poss: { suffix: ['in', 'n'] },
+    },
+    words: {},
+    letters: {
+      a: '𐖗', b: '𐖙', c: '𐖚', ch: '𐖛', d: '𐖜', e: '𐖟', f: '𐖠', g: '𐖡', h: '𐖣', i: '𐖥',
+      j: '𐖧', k: '𐖨', l: '𐖩', m: '𐖫', n: '𐖬', o: '𐖮', p: '𐖯', q: '𐖰', r: '𐖱', s: '𐖳',
+      sh: '𐖴', t: '𐖵', th: '𐖶', u: '𐖷', v: '𐖸', x: '𐖹', y: '𐖻', z: '𐖼',
+    },
+    latin: { w: '𐖘' },
+    stops: {},
+  },
+
+  catfolk: {
+    id: 'catfolk',
+    name: 'Catfolk',
+    aliases: [],
+    script: 'Osmanya',
+    // Purrs and trills, and a hiss kept for emphasis.
+    initials: set('m mr n ny r s f sh p t m n'),
+    onsets: set('m n r s f sh p t ny'),
+    clusters: set('mr rr ss'),
+    nuclei: set('a a i i e u ao ia'),
+    codas: set('r s sh n'),
+    open: 0.65,
+    finals: set('r r s sh n rr ss _ _ w'),
+    syllables: [1, 3, 0],
+    endings: {
+      s: { suffix: ['i', 'ri'] },
+      past: { suffix: ['esh', 'sh'] },
+      prog: { suffix: ['ur', 'mur'] },
+      poss: { suffix: ['ya', 'nya'] },
+    },
+    words: {
+      cat: 'miar', purr: 'murr', hunt: 'ssifa', friend: 'nyari', home: 'mau',
+      hello: 'mrao',
+    },
+    letters: {
+      a: '𐒖', e: '𐒗', i: '𐒘', o: '𐒙', u: '𐒚', b: '𐒁', t: '𐒂', j: '𐒃', x: '𐒄', kh: '𐒅',
+      d: '𐒆', r: '𐒇', s: '𐒈', sh: '𐒉', c: '𐒋', g: '𐒌', f: '𐒍', q: '𐒎', k: '𐒏', l: '𐒐',
+      m: '𐒑', n: '𐒒', w: '𐒓', h: '𐒔', y: '𐒕', p: '𐒊',
+    },
+    latin: { v: '𐒛', z: '𐒜' },
+    stops: {},
+  },
+
+  darkfolk: {
+    id: 'darkfolk',
+    name: 'Dark Folk',
+    aliases: ['darkfolk'],
+    script: 'Caucasian Albanian',
+    // Whispered, as if someone might be listening.
+    initials: set('s sh kh h th n m v s sh _'),
+    onsets: set('s sh kh h th n m v l'),
+    clusters: set('ss shk thl'),
+    nuclei: set('i i u u a e iu'),
+    codas: set('s sh th kh n l'),
+    open: 0.5,
+    finals: set('s sh th kh n l ss th'),
+    syllables: [1, 3, 0],
+    endings: {
+      s: { suffix: ['ith', 'th'] },
+      past: { suffix: ['us', 's'] },
+      prog: { suffix: ['ish', 'sh'] },
+      poss: { suffix: ['in', 'n'] },
+    },
+    words: {
+      the: '', a: '', an: '', dark: 'khuss', light: 'vishan', shadow: 'thulish', hidden: 'sinukh',
+      rag: 'mulsh', hello: 'hushin',
+    },
+    letters: {
+      a: '𐔰', b: '𐔱', g: '𐔲', d: '𐔳', e: '𐔴', z: '𐔵', i: '𐔼', sh: '𐔽', l: '𐔾', x: '𐕀',
+      k: '𐕄', h: '𐕆', q: '𐕇', o: '𐕒', m: '𐕌', n: '𐕎', f: '𐕔', p: '𐕗', r: '𐕙', s: '𐕚',
+      v: '𐕛', t: '𐕜', u: '𐕞', th: '𐔸', kh: '𐕣', y: '𐔺',
+    },
+    latin: { c: '𐕂', j: '𐕃', w: '𐔹' },
+    stops: {},
+  },
+
+  sphinx: {
+    id: 'sphinx',
+    name: 'Sphinx',
+    aliases: [],
+    script: 'Anatolian',
+    // Measured and ancient: a tongue for questions.
+    initials: set('kh s r n m t p h q z _'),
+    onsets: set('kh s r n m t p h q z'),
+    clusters: set('st nk sp'),
+    nuclei: set('a a e i o u ae'),
+    codas: set('s r n m t kh x'),
+    open: 0.5,
+    finals: set('s s r n m t kh x th'),
+    syllables: [2, 3, 0],
+    endings: {
+      s: { suffix: ['on', 'n'] },
+      past: { suffix: ['es', 's'] },
+      prog: { suffix: ['ix', 'x'] },
+      poss: { suffix: ['ar', 'r'] },
+    },
+    words: {
+      riddle: 'ainixa', answer: 'theron', wisdom: 'sophar', desert: 'kharun', question: 'quaesh',
+      hello: 'hapar',
+    },
+    letters: {
+      a: '𔐀', e: '𔐇', i: '𔐎', o: '𔐕', u: '𔐜', kh: '𔐣', s: '𔐪', r: '𔐱', n: '𔐸', m: '𔐿',
+      t: '𔑆', p: '𔑍', h: '𔑔', q: '𔑛', z: '𔑢', x: '𔑩', th: '𔑰', sh: '𔑷', k: '𔑾', l: '𔒅',
+      d: '𔒌', b: '𔒓', g: '𔒚', f: '𔒡', w: '𔒨', y: '𔒯',
+    },
+    latin: { c: '𔒶', j: '𔒽', v: '𔓄' },
+    stops: {},
+  },
+
+  strix: {
+    id: 'strix',
+    name: 'Strix',
+    aliases: [],
+    script: 'Linear B',
+    // Clipped and shrill, a syllable to a sign.
+    morae: set('ka ke ki ko ku pa pe pi po pu ra re ri ro ru sa se si so su ta te ti to tu wa we wi wo za ze zo ki ki ri ri te ke ku ti'),
+    initials: [],
+    onsets: [],
+    clusters: [],
+    nuclei: [],
+    codas: set('_'),
+    open: 1,
+    finals: set('_'),
+    syllables: [2, 4, 0],
+    endings: {
+      s: { suffix: ['ki', 'ki'] },
+      past: { suffix: ['te', 'te'] },
+      prog: { suffix: ['ri', 'ri'] },
+      poss: { suffix: ['ku', 'ku'] },
+    },
+    words: {
+      the: '', a: '', an: '', wing: 'kirika', sky: 'tekeri', owl: 'kuwiki', human: 'rakuda',
+      hello: 'kirii',
+    },
+    letters: {
+      a: '𐀀', e: '𐀁', i: '𐀂', o: '𐀃', u: '𐀄', da: '𐀅', de: '𐀆', di: '𐀇', do: '𐀈', du: '𐀉',
+      ja: '𐀊', je: '𐀋', jo: '𐀍', ju: '𐀎', ka: '𐀏', ke: '𐀐', ki: '𐀑', ko: '𐀒', ku: '𐀓', ma: '𐀔',
+      me: '𐀕', mi: '𐀖', mo: '𐀗', mu: '𐀘', na: '𐀙', ne: '𐀚', ni: '𐀛', no: '𐀜', nu: '𐀝', pa: '𐀞',
+      pe: '𐀟', pi: '𐀠', po: '𐀡', pu: '𐀢', qa: '𐀣', qe: '𐀤', qi: '𐀥', qo: '𐀦', ra: '𐀨', re: '𐀩',
+      ri: '𐀪', ro: '𐀫', ru: '𐀬', sa: '𐀭', se: '𐀮', si: '𐀯', so: '𐀰', su: '𐀱', ta: '𐀲', te: '𐀳',
+      ti: '𐀴', to: '𐀵', tu: '𐀶', wa: '𐀷', we: '𐀸', wi: '𐀹', wo: '𐀺', za: '𐀼', ze: '𐀽', zo: '𐀿',
+      au: '𐁂', dwe: '𐁃', dwo: '𐁄', nwa: '𐁅', pte: '𐁇', twe: '𐁌', two: '𐁍',
+    },
+    latin: {
+      b: '𐀅', c: '𐀆', d: '𐀇', f: '𐀈', g: '𐀉', h: '𐀊', j: '𐀋', k: '𐀍', l: '𐀔', m: '𐀕',
+      n: '𐀖', p: '𐀗', q: '𐀘', r: '𐀙', s: '𐀚', t: '𐀛', v: '𐀜', w: '𐀝', x: '𐀞', y: '𐀟',
+      z: '𐀣',
+    },
+    stops: {},
+  },
+
+  samsaran: {
+    id: 'samsaran',
+    name: 'Samsaran',
+    aliases: [],
+    script: 'Hangul',
+    // Even and unhurried: the speech of people who have had many lives to practise it.
+    initials: set('s n m r h j ch d g b k t p _ _'),
+    onsets: set('s n m r h j ch d g b k t p'),
+    clusters: set('s n m r'),
+    nuclei: set('a a o u i e ae eo eu ya yo yu yeo'),
+    codas: set('n l m ng k p'),
+    open: 0.6,
+    finals: set('n n l m ng k p t _ _ _'),
+    syllables: [2, 3, 0],
+    endings: {
+      s: { suffix: ['ol', 'sol'] },
+      past: { suffix: ['uk', 'ruk'] },
+      prog: { suffix: ['an', 'man'] },
+      poss: { suffix: ['um', 'mum'] },
+    },
+    words: {
+      the: '', a: '', an: '', life: 'saran', rebirth: 'yeoram', memory: 'giyul', soul: 'eumra',
+      hello: 'hamyeo',
+    },
+    // Written in blocks, a syllable to a block: each is put together from the
+    // sound it opens on, its vowel and the sound it closes on, by their places.
+    hangul: {
+      initials: { g: 0, n: 2, d: 3, r: 5, l: 5, m: 6, b: 7, s: 9, j: 12, ch: 14, k: 15, t: 16, p: 17, h: 18 },
+      vowels: { a: 0, ae: 1, ya: 2, eo: 4, e: 5, yeo: 6, o: 8, yo: 12, u: 13, yu: 17, eu: 18, i: 20 },
+      finals: { k: 1, n: 4, t: 7, l: 8, m: 16, p: 17, ng: 21 },
+    },
+    letters: {},
+    latin: {
+      a: 'ㅏ', b: 'ㅂ', c: 'ㅊ', d: 'ㄷ', e: 'ㅔ', f: 'ㅍ', g: 'ㄱ', h: 'ㅎ', i: 'ㅣ', j: 'ㅈ',
+      k: 'ㅋ', l: 'ㄹ', m: 'ㅁ', n: 'ㄴ', o: 'ㅗ', p: 'ㅃ', q: 'ㄲ', r: 'ㅀ', s: 'ㅅ', t: 'ㅌ',
+      u: 'ㅜ', v: 'ㅆ', w: 'ㅘ', x: 'ㅄ', y: 'ㅕ', z: 'ㄸ',
+    },
+    stops: {},
+  },
+
+  nagaji: {
+    id: 'nagaji',
+    name: 'Nagaji',
+    aliases: [],
+    script: 'Brahmi',
+    // Long, level and sibilant.
+    initials: set('s sh n k t d r v h s sh'),
+    onsets: set('s sh n k t d r v h l'),
+    clusters: set('s sh r'),
+    nuclei: set('a a a i u e o aa'),
+    codas: set('s sh n r k'),
+    open: 0.6,
+    finals: set('s sh n r k _ _ _ h'),
+    syllables: [2, 3, 0],
+    endings: {
+      s: { suffix: ['asa', 'sa'] },
+      past: { suffix: ['ita', 'ta'] },
+      prog: { suffix: ['ana', 'na'] },
+      poss: { suffix: ['aru', 'ru'] },
+    },
+    words: {
+      the: '', a: '', an: '', snake: 'sarshana', scale: 'kashira', queen: 'nagira', venom: 'vishara',
+      hello: 'sahassa',
+    },
+    abugida: {
+      consonants: {
+        k: '𑀓', g: '𑀕', ch: '𑀘', j: '𑀚', t: '𑀢', d: '𑀤', n: '𑀦', p: '𑀧', b: '𑀩', m: '𑀫',
+        y: '𑀬', r: '𑀭', l: '𑀮', v: '𑀯', s: '𑀲', sh: '𑀰', h: '𑀳',
+      },
+      vowels: { aa: ['𑀆', '𑀸'], a: ['𑀅', ''], i: ['𑀇', '𑀺'], u: ['𑀉', '𑀼'], e: ['𑀏', '𑁂'], o: ['𑀑', '𑁄'] },
+      virama: '𑁆',
+    },
+    letters: {},
+    latin: { c: '𑀔', f: '𑀖', q: '𑀙', w: '𑀛', x: '𑀣', z: '𑀥' },
+    stops: {},
+  },
+
+  vishkanya: {
+    id: 'vishkanya',
+    name: 'Vishkanya',
+    aliases: [],
+    script: 'Bengali',
+    // Nagaji said softly: the hard stops gone, and the long vowel rounded.
+    from: [{
+      language: 'nagaji',
+      share: 100,
+      shifts: { sh: 'sh', aa: 'o', v: 'b', k: 'ch', d: 'j', t: 'd' },
+    }],
+    initials: set('sh n ch d j r b h sh ch'),
+    onsets: set('sh n ch d j r b h l'),
+    clusters: set('sh r l'),
+    nuclei: set('a a i u e o o'),
+    codas: set('sh n r ch'),
+    open: 0.6,
+    finals: set('sh n r ch _ _ _ h'),
+    syllables: [2, 3, 0],
+    endings: {
+      s: { suffix: ['oni', 'ni'] },
+      past: { suffix: ['ila', 'la'] },
+      prog: { suffix: ['iche', 'che'] },
+      poss: { suffix: ['er', 'r'] },
+    },
+    words: {},
+    abugida: {
+      consonants: {
+        k: 'ক', g: 'গ', ch: 'চ', j: 'জ', t: 'ত', d: 'দ', n: 'ন', p: 'প', b: 'ব', m: 'ম',
+        y: 'য', r: 'র', l: 'ল', s: 'স', sh: 'শ', h: 'হ',
+      },
+      vowels: { aa: ['আ', 'া'], a: ['অ', ''], i: ['ই', 'ি'], u: ['উ', 'ু'], e: ['এ', 'ে'], o: ['ও', 'ো'] },
+      virama: '্',
+    },
+    letters: {},
+    latin: { c: 'খ', f: 'ঘ', q: 'ছ', v: 'ঝ', w: 'থ', x: 'ধ', z: 'ফ' },
+    stops: {},
+  },
+
+  vanaran: {
+    id: 'vanaran',
+    name: 'Vanaran',
+    aliases: [],
+    script: 'Devanagari',
+    // Quick and bouncing, with a hoot in it.
+    initials: set('h k v b m n r ch j d p g h k'),
+    onsets: set('h k v b m n r ch j d p g l'),
+    clusters: set('k p n'),
+    nuclei: set('a a a u u i o e aa'),
+    codas: set('n m r k'),
+    open: 0.55,
+    finals: set('n m r k _ _ _ t'),
+    syllables: [2, 3, 0],
+    endings: {
+      s: { suffix: ['on', 'yon'] },
+      past: { suffix: ['uk', 'ku'] },
+      prog: { suffix: ['ate', 'te'] },
+      poss: { suffix: ['ro', 'ro'] },
+    },
+    words: {
+      the: '', a: '', an: '', tree: 'vanaru', fruit: 'kemba', jump: 'kudan', tail: 'lambu',
+      friend: 'mitaru', hello: 'hanuram',
+    },
+    abugida: {
+      consonants: {
+        k: 'क', g: 'ग', ch: 'च', j: 'ज', t: 'त', d: 'द', n: 'न', p: 'प', b: 'ब', m: 'म',
+        y: 'य', r: 'र', l: 'ल', v: 'व', s: 'स', sh: 'श', h: 'ह',
+      },
+      vowels: { aa: ['आ', 'ा'], a: ['अ', ''], i: ['इ', 'ि'], u: ['उ', 'ु'], e: ['ए', 'े'], o: ['ओ', 'ो'] },
+      virama: '्',
+    },
+    letters: {},
+    latin: { c: 'ख', f: 'घ', q: 'छ', w: 'झ', x: 'थ', z: 'ध' },
+    stops: {},
+  },
+
+  rougarou: {
+    id: 'rougarou',
+    name: 'Rougarou',
+    aliases: [],
+    script: 'Old Hungarian',
+    // Growled, and drawn out at the end into something near a howl. Written right to left.
+    initials: set('r r g gr h w hr l v _'),
+    onsets: set('r g h w l v n'),
+    clusters: set('gr hr vr'),
+    nuclei: set('ou ou u a o aou oo'),
+    codas: set('r l n g'),
+    open: 0.45,
+    finals: set('r r l n g rr'),
+    syllables: [1, 3, 0],
+    rtl: true,
+    endings: {
+      s: { suffix: ['ou', 'rou'] },
+      past: { suffix: ['ag', 'g'] },
+      prog: { suffix: ['un', 'n'] },
+      poss: { suffix: ['el', 'l'] },
+    },
+    words: {
+      the: '', a: '', an: '', wolf: 'rougar', moon: 'loun', howl: 'aouu', pack: 'hrogan',
+      blood: 'vrag', hello: 'arrou',
+    },
+    letters: {
+      a: '𐳀', b: '𐳂', c: '𐳄', d: '𐳇', e: '𐳉', f: '𐳌', g: '𐳍', h: '𐳏', i: '𐳐', j: '𐳒',
+      k: '𐳓', l: '𐳖', m: '𐳘', n: '𐳙', o: '𐳛', p: '𐳠', r: '𐳢', s: '𐳥', sh: '𐳤', t: '𐳦',
+      u: '𐳪', v: '𐳮', z: '𐳯', w: '𐳫',
+    },
+    latin: { q: '𐳔', x: '𐳕', y: '𐳗' },
+    stops: {},
+  },
+
+  sasquatch: {
+    id: 'sasquatch',
+    name: 'Sasquatch',
+    aliases: [],
+    script: 'Tifinagh',
+    // Hoots, hums and a few low words. Much is said by knocking on things, which this does not write.
+    initials: set('h hw m w b g n _'),
+    onsets: set('h m w b g n'),
+    clusters: set('hw mb'),
+    nuclei: set('oo oo u u o a'),
+    codas: set('m p g n h'),
+    open: 0.5,
+    finals: set('m m p g n h mp gh'),
+    syllables: [1, 2, 0],
+    endings: {
+      s: { suffix: ['um', 'm'] },
+      past: { suffix: ['up', 'p'] },
+      prog: { suffix: ['oo', 'hoo'] },
+      poss: { suffix: ['ug', 'g'] },
+    },
+    words: {
+      the: '', a: '', an: '', tree: 'whumba', forest: 'hoomoo', stranger: 'ugnap', food: 'mumu',
+      hello: 'whoop',
+    },
+    letters: {
+      a: 'ⴰ', b: 'ⴱ', g: 'ⴳ', d: 'ⴷ', e: 'ⴻ', f: 'ⴼ', k: 'ⴽ', h: 'ⵀ', i: 'ⵉ', j: 'ⵊ',
+      l: 'ⵍ', m: 'ⵎ', n: 'ⵏ', u: 'ⵓ', r: 'ⵔ', s: 'ⵙ', t: 'ⵜ', w: 'ⵡ', y: 'ⵢ', z: 'ⵣ',
+      q: 'ⵇ', p: 'ⵒ', v: 'ⵠ', o: 'ⵄ', c: 'ⵞ',
+    },
+    latin: { x: 'ⵅ' },
+    stops: {},
+  },
+
   protean: {
     id: 'protean',
     name: 'Protean',
@@ -889,11 +1684,26 @@ function prepare(lang) {
   if (p) return p;
   if (lang.cipher) throw new Error(`${lang.name} has no words.`);
   // Longest spelling first, so "sht" is one letter and not "sh" and a "t".
-  const spellings = Object.keys(lang.letters).sort((a, b) => b.length - a.length);
-  const letter = new RegExp(spellings.join('|'), 'g');
-  const glyphs = lang.spacing
-    ? (roman) => (roman.match(letter) || []).map((m) => lang.letters[m]).join(lang.spacing.letter)
-    : (roman) => roman.replace(letter, (m) => lang.letters[m]);
+  const long = (keys) => Object.keys(keys).sort((a, b) => b.length - a.length).join('|');
+  const letter = new RegExp(long(lang.letters) || '(?!)', 'g');
+  let glyphs;
+  if (lang.abugida) {
+    // A consonant with its vowel's mark, or with the mark that says it has none; a
+    // vowel with no consonant before it has a letter of its own.
+    const { consonants, vowels, virama } = lang.abugida;
+    const sound = new RegExp(`(${long(consonants)})(${long(vowels)})?|(${long(vowels)})`, 'g');
+    glyphs = (roman) => roman.replace(sound, (m, c, v, lone) => (
+      lone ? vowels[lone][0] : consonants[c] + (v ? vowels[v][1] : virama)));
+  } else if (lang.hangul) {
+    // A block from its three places. A closing consonant is only that if no vowel
+    // follows it; otherwise it opens the next block. 11 is the opening with no sound.
+    const { initials, vowels, finals } = lang.hangul;
+    const block = new RegExp(`(${long(initials)})?(${long(vowels)})(?:(${long(finals)})(?!${long(vowels)}))?`, 'g');
+    glyphs = (roman) => roman.replace(block, (m, i, v, f) => String.fromCharCode(
+      0xac00 + ((i ? initials[i] : 11) * 21 + vowels[v]) * 28 + (f ? finals[f] : 0)));
+  } else if (lang.spacing) {
+    glyphs = (roman) => (roman.match(letter) || []).map((m) => lang.letters[m]).join(lang.spacing.letter);
+  } else glyphs = (roman) => roman.replace(letter, (m) => lang.letters[m]);
   // What a written word is looked up under: its letters, large or small alike.
   const script = (roman) => glyphs(roman).toLowerCase();
   const there = new Map();
@@ -986,7 +1796,7 @@ function prepare(lang) {
   // sound, `latin` where it does not. A name is spelled with these, and read back by them.
   const abc = new Map();
   for (const c of 'abcdefghijklmnopqrstuvwxyz') {
-    const sign = lang.latin?.[c] ?? lang.letters[c];
+    const sign = lang.latin?.[c] ?? lang.letters[c] ?? lang.abugida?.consonants[c] ?? lang.abugida?.vowels[c]?.[0];
     if (sign) abc.set(c, sign);
   }
   const cba = new Map([...abc].map(([ours, sign]) => [sign.toLowerCase(), ours]));
@@ -1047,6 +1857,19 @@ export function alphabet(language) {
   if (lang.cipher) own = new Set(signs(lang));
   else {
     own = new Set(Object.values(lang.letters).join('') + Object.values(lang.latin || {}).join(''));
+    if (lang.abugida) {
+      const { consonants, vowels, virama } = lang.abugida;
+      for (const c of Object.values(consonants).join('') + Object.values(vowels).flat().join('') + virama) own.add(c);
+    }
+    if (lang.hangul) {
+      // Every block its sounds can make.
+      const { initials, vowels, finals } = lang.hangul;
+      for (const i of [11, ...Object.values(initials)]) {
+        for (const v of Object.values(vowels)) {
+          for (const f of [0, ...Object.values(finals)]) own.add(String.fromCharCode(0xac00 + (i * 21 + v) * 28 + f));
+        }
+      }
+    }
     if (lang.casing === 'mixed') for (const c of [...own]) own.add(c.toUpperCase());
   }
   alphabets.set(lang, own);
@@ -1308,7 +2131,8 @@ export function hear(text, language) {
   const owned = inflect(lang, 'x', 'poss').slice(1);
   // A word is a run of letters, ours or the script's (not every script's signs count as
   // letters). Where a script sets its letters apart, it is a run of them a space apart.
-  const signsOf = [...own].map((c) => `\\u{${c.codePointAt(0).toString(16)}}`).join('');
+  const signsOf = [...own].filter((c) => lang.spacing || !/[\p{L}\p{M}]/u.test(c))
+    .map((c) => `\\u{${c.codePointAt(0).toString(16)}}`).join('');
   const run = `[\\p{L}\\p{M}${signsOf}]+`;
   let pattern = new RegExp(`${run}(?:['’-]${run})*`, 'uy');
   if (lang.spacing) {
