@@ -255,10 +255,10 @@ export function spellsAvailable({ classes = [], level = null } = {}) {
  * Psionic powers and kineticist wild talents share this one.
  *
  * They are not the same thing -- a power has a discipline and costs power
- * points, a wild talent has an element and costs burn -- but they are picked
- * the same way, off the same tab, out of the same books. `kind` keeps them
- * apart for anything that needs them apart, and `fields` shows whichever set
- * the entry actually has.
+ * points, a wild talent has an element and costs burn -- but they come out of
+ * the same books in the same shape. `kind` keeps them apart: a manifesting
+ * class's power cells offer only powers, and a wild talent is picked from its
+ * class column's menu. `fields` shows whichever set the entry actually has.
  */
 const POWERS = catalogue({
   key: 'powers',
@@ -268,6 +268,8 @@ const POWERS = catalogue({
     classes: classList(p?.classes),
     level: Number.isFinite(Number(p?.level)) ? Number(p.level) : null,
     discipline: str(p?.discipline).trim(),
+    subdiscipline: str(p?.subdiscipline).trim(),
+    descriptor: str(p?.descriptor).trim(),
     points: str(p?.points).trim(),
     display: str(p?.display).trim(),
     type: str(p?.type).trim(),
@@ -285,7 +287,8 @@ const POWERS = catalogue({
     source: str(p?.source).trim(),
   }),
   fields: (p) => row([
-    ['Discipline', p.discipline], ['Power points', p.points], ['Display', p.display],
+    ['Discipline', p.discipline], ['Subdiscipline', p.subdiscipline], ['Descriptors', p.descriptor],
+    ['Power points', p.points], ['Display', p.display],
     ['Element', p.element], ['Type', p.type], ['Burn', p.burn],
     ['Blast type', p.blastType], ['Damage', p.damage],
     ['Manifesting time', p.time], ['Range', p.range], ['Target', p.target],
@@ -304,9 +307,23 @@ export function powerClasses() {
     .sort((a, b) => a.localeCompare(b));
 }
 
+/**
+ * The psion's six discipline lists, by the name a power list gives each: a
+ * psion's own powers beside the general Psion list. "Kineticist" here is the
+ * psychokinesis specialist, not the class of that name.
+ */
+const PSION_DISCIPLINE_LISTS = ['egoist', 'kineticist', 'nomad', 'seer', 'shaper', 'telepath'];
+
+/** The power lists a manifesting class reads, its own first, lower-cased. */
+export function powerListsFor(className) {
+  const name = lower(className);
+  if (!name) return [];
+  return name === 'psion' ? [name, ...PSION_DISCIPLINE_LISTS] : [name];
+}
+
 /** Narrowed the way spells are, and additionally by `kind` where one is asked for. */
 export function powersAvailable({ classes = [], level = null, kind = null } = {}) {
-  const want = (Array.isArray(classes) ? classes : [classes]).map(lower).filter(Boolean);
+  const want = uniqueBy((Array.isArray(classes) ? classes : [classes]).flatMap(powerListsFor), (s) => s);
   const lvl = Number.isFinite(Number(level)) && level !== null && level !== '' ? Number(level) : null;
   const only = lower(kind);
   const anyClassKnown = want.length > 0 && POWERS.list().some((p) => p.classes.length);

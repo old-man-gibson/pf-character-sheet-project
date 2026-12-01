@@ -208,21 +208,30 @@ export function packText(ctx, key, className, html) {
  *  - **a pack note, open** — the box gives up a little width to a caret, and
  *    the pack's text sits underneath it.
  *  - **a pack note, folded** — the caret alone, and the row is as short as it
- *    was before any of this existed.
+ *    was before any of this existed. Where the player has written nothing
+ *    (`note` blank), the box's place is one line of the pack's text, cut by
+ *    the cell, and clicking it opens the row.
  *
  * The caret is what makes the reference optional without making it a setting:
  * a player who has written their own note on a feat they know well can put
  * the book away for that row and leave it open on the next one. `path` is
  * what tells the rows apart -- see `catFoldKey`.
  */
-export function noteCell(proseHtml, details, collapsed = {}, path = '', ctx = null) {
+export function noteCell(proseHtml, details, collapsed = {}, path = '', ctx = null, { note = null } = {}) {
   const face = catalogueFace(details, { ctx, key: path });
   if (!face) return proseHtml;
   const key = catFoldKey(path);
   const shut = !!collapsed[key];
+  const said = String(details.text ?? '').trim()
+    || (details.fields || []).map(([k, v]) => `${k} ${v}`).join(', ');
+  const peek = shut && note !== null && !String(note).trim() && said
+    ? foldButton(null, key, {
+      open: false, cls: 'notepeek', attrs: 'type="button"', title: 'Show what the pack says',
+      text: esc(said.split(/\s*\n\s*/).filter(Boolean).join(' ').slice(0, 500)),
+    }) : '';
   return `<div class="notecell">
     <div class="noteline">
-      <div class="notebox">${proseHtml}</div>
+      ${peek || `<div class="notebox">${proseHtml}</div>`}
       ${foldButton(null, key, {
     open: !shut, cls: 'disclose catfold', title: shut ? 'Show what the pack says' : 'Hide what the pack says',
   })}

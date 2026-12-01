@@ -29,9 +29,11 @@ export const FILLERS = {
       .filter(Boolean).join(DOT),
   },
   powers: {
-    pool: ({ classes }) => powersAvailable({ classes }),
-    label: (e) => [e.discipline || e.element, e.points ? `${e.points} pp` : '', e.burn ? `burn ${e.burn}` : '']
-      .filter(Boolean).join(DOT),
+    // Psionic powers only. A wild talent sits in the same table and names no
+    // class, so narrowing by class alone keeps it; it is picked from its
+    // class column's menu instead.
+    pool: ({ classes }) => powersAvailable({ classes, kind: 'power' }),
+    label: (e) => [e.discipline, e.points ? `${e.points} pp` : ''].filter(Boolean).join(DOT),
   },
   // A row with its sphere picked is offered that sphere's talents, and the
   // label leaves the sphere out; a row without one names each talent's sphere.

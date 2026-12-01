@@ -3,7 +3,8 @@ import { Character } from '../app/js/model.js';
 import { blankDocument } from '../app/js/convert.js';
 import { useSessionAction,sessionState,advanceTurn } from '../app/js/model/session.js';
 import { effectiveAction } from '../app/js/model/action-features.js';
-import { executeChainAction,followupChoices,previewChainUse,dismissFollowup,unfold } from '../app/js/model/session-chains.js';
+import { executeChainAction,followupChoices,previewChainUse,dismissFollowup,unfold,chainTargets } from '../app/js/model/session-chains.js';
+import { timeLeftText } from '../app/js/model/trackers.js';
 import { sessionRollSpec } from '../app/js/model/session-rolls.js';
 import { rollText } from '../app/js/roll20.js';
 import { renderSessionBoard } from '../app/js/ui/panels/session.js';
@@ -129,4 +130,54 @@ console.log('Ability chains: class sources, multi-step groups, one-use overrides
   assert.equal('steps' in old.data.session.cards[1],false,'a card that had no links gains nothing');
   assert.deepEqual(new Character(JSON.parse(JSON.stringify(old.toJSON()))).toJSON(),old.toJSON());
 }
-console.log('Routines: then steps, shared costs, nested branches, the Roll20 copy, cycles and the links migration passed');
+// A buff as a step: the Use switches it and starts its duration, combat's end
+// stops the ones that last until then, and time runs the rest out.
+{
+  const b = new Character(blankDocument({name:'Buffer',level:5}));
+  const buff = o => ({name:'',on:false,type:'',lasts:'',duration:'',unit:'rounds',rounds:'',attack:0,damage:0,ac:0,saves:0,skills:0,initiative:0,note:'',bonuses:[],...o});
+  b.data.buffs = [buff({name:'Haste',lasts:'time',duration:'level',attack:1}), buff({name:'Rage',lasts:'combat'}),
+    buff({name:'Afterglow',lasts:'after',duration:1,unit:'minutes'}), buff({name:'Stance'}), buff({name:'Twin'}), buff({name:'Twin'})];
+  b.recompute();
+  const step = (id,when,target,more={}) => ({id,after:'',when,target,...more});
+  b.set('session.cards',[
+    {id:'cast',title:'Cast',type:'standard',steps:[step('a','then','buff:Haste'),step('b','then','buff:Rage'),step('c','then','buff:Afterglow'),step('d','after','buff:Stance')]},
+    {id:'calm',title:'Calm',type:'free',steps:[step('e','then','buff:Rage',{buffOff:true})]},
+    {id:'lost',title:'Lost',type:'free',steps:[step('f','then','buff:Gone')]}]);
+  const card = id => b.data.session.cards.find(c=>c.id===id);
+  const state = () => b.data.buffs.slice(0,4).map(x=>[x.on,x.rounds || 0,!!x.held]);
+  assert.deepEqual(chainTargets(b).filter(t=>t.group==='Buffs').map(t=>t.key),['buff:Haste','buff:Rage','buff:Afterglow','buff:Stance'],'a name two buffs share is not offered');
+  assert.deepEqual(unfold(b,card('cast')).parts.map(p=>p.title),['Cast','Haste','Rage','Afterglow']);
+  assert.equal(unfold(b,card('calm')).parts[1].title,'End Rage');
+  assert.match(useSessionAction(b,card('lost')),/missing/,'a step naming no buff stops the Use');
+  b.clearUndo();
+  assert.equal(useSessionAction(b,card('cast')),'');
+  assert.deepEqual(state(),[[true,5,false],[true,0,false],[true,10,true],[false,0,false]],'the duration is worked out at the Use');
+  assert.equal(b.data.session.spent.standard,1,'a buff step costs no action of its own');
+  assert.equal(b.conditionState.delta.melee,1);
+  let p = b.data.session.pendingFollowups[0];
+  assert.equal(executeChainAction(b,followupChoices(b,p)[0],p.id),'','a buff offered afterwards is a free follow-up');
+  assert.equal(b.data.buffs[3].on,true);
+  advanceTurn(b,true);
+  assert.deepEqual(state().slice(0,3),[[true,4,false],[true,0,false],[true,10,true]],'a buff waiting for combat to end does not count');
+  b.endCombat();
+  assert.deepEqual(state().slice(0,3),[[true,4,false],[false,0,false],[true,10,false]]);
+  assert.deepEqual([b.playActions[0].label,b.data.session.turn],['End combat, Rage ended',1]);
+  b.passTime(10,'1 minute passes');
+  assert.deepEqual(state().slice(0,3).map(x=>x[0]),[false,false,false]);
+  assert.equal(b.playActions[0].label,'1 minute passes, Haste and Afterglow ended');
+  b.undo(); b.undo();
+  assert.deepEqual(state().slice(0,3),[[true,4,false],[true,0,false],[true,10,true]],'undo puts the combat back');
+  assert.equal(useSessionAction(b,card('calm')),'');
+  assert.equal(b.data.buffs[1].on,false,'a step can turn a buff off');
+  // The tick box is the same switch, and an edit to the duration starts a buff that is on over.
+  b.switchBuff(0,false); b.switchBuff(0,true);
+  assert.deepEqual([b.data.buffs[0].rounds,b.playActions[0].label],[5,'Haste on']);
+  b.setBuffDuration(0,'unit','minutes');
+  assert.equal(b.data.buffs[0].rounds,50);
+  b.setBuffDuration(0,'lasts','');
+  assert.deepEqual([b.data.buffs[0].on,b.data.buffs[0].rounds],[true,'']);
+  assert.deepEqual([timeLeftText(3),timeLeftText(14),timeLeftText(600),timeLeftText(905)],['3 rounds','1 min 4 rounds','1 hr','1 hr 30 min']);
+  assert.ok(renderSessionBoard(b).includes('data-session-command="combat-end"'));
+  assert.equal(sessionRollSpec(b,'0:routine')?.parts.length || 0,0,'a buff step copies no roll');
+}
+console.log('Routines: then steps, shared costs, nested branches, the Roll20 copy, cycles, buff steps and the links migration passed');

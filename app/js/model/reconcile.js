@@ -722,6 +722,10 @@ export const FORMULA_FIELDS = [
           id: `buff-${i}-${key}`, place: `buff:${i}:${key}`, name: `${own}: ${label}`,
           formula: b[key], value: b[`${key}Num`], error: b[`${key}Error`],
         })),
+        ...(stringFormula(b.duration) && (b.lasts === 'time' || b.lasts === 'after') ? [{
+          id: `buff-${i}-duration`, place: `buff:${i}:duration`, name: `${own}: duration`,
+          formula: b.duration, value: b.durationNum, error: b.durationError,
+        }] : []),
         ...(b.bonuses || []).flatMap((row, j) => (row && stringFormula(row.value) ? [{
           id: `buff-${i}-bonus-${j}`, place: `buff:${i}:bonuses.${j}.value`, name: `${own}: ${row.target || 'bonus'}`,
           formula: row.value, value: row.valueNum, error: row.valueError,
