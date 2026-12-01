@@ -117,6 +117,11 @@ const set = (s) => s.split(' ').map((x) => (x === '_' ? '' : x));
  * may also `spell` what it has no word for, so that nothing in a line is left
  * in our letters. A language with a `cipher` has no words at all (see
  * `scramble`).
+ *
+ * `latin` gives a sign to each letter of ours the language has no sound for,
+ * so that a name can be spelled in its script, letter for letter, and read
+ * back (see `immersion`, on `speak`). Tengu, whose signs are syllables, gives
+ * one to all twenty-six.
  */
 export const LANGUAGES = {
   dwarven: {
@@ -159,6 +164,7 @@ export const LANGUAGES = {
       l: 'ᛚ', m: 'ᛗ', n: 'ᚾ', o: 'ᛟ', p: 'ᛈ', r: 'ᚱ', s: 'ᛊ', t: 'ᛏ', u: 'ᚢ', w: 'ᚹ',
       z: 'ᛉ', th: 'ᚦ', ng: 'ᛜ',
     },
+    latin: { c: 'ᚳ', q: 'ᛢ', v: 'ᚡ', x: 'ᛪ', y: 'ᚤ' },
     stops: { '.': '᛬', ',': '᛫' },
   },
 
@@ -202,6 +208,7 @@ export const LANGUAGES = {
       m: 'მ', n: 'ნ', o: 'ო', p: 'პ', r: 'რ', s: 'ს', t: 'ტ', u: 'უ', f: 'ფ', h: 'ჰ',
       th: 'თ', sh: 'შ', ch: 'ჩ',
     },
+    latin: { c: 'ც', j: 'ჯ', q: 'ყ', w: 'ჳ', x: 'ხ', y: 'ჲ' },
     stops: {},
   },
 
@@ -245,6 +252,7 @@ export const LANGUAGES = {
       m: 'ⰿ', n: 'ⱀ', o: 'ⱁ', p: 'ⱂ', r: 'ⱃ', s: 'ⱄ', t: 'ⱅ', u: 'ⱆ', f: 'ⱇ', x: 'ⱈ',
       zh: 'ⰶ', dz: 'ⰷ', ts: 'ⱌ', ch: 'ⱍ', sh: 'ⱎ', sht: 'ⱋ',
     },
+    latin: { c: 'ⱌ', h: 'ⱍ', j: 'ⰼ', q: 'ⱊ', w: 'ⱉ', y: 'ⱏ' },
     stops: {},
   },
 
@@ -283,6 +291,7 @@ export const LANGUAGES = {
     },
     // Infernal's letters, large and small as the hand pleases; every word has a large one.
     casing: 'mixed',
+    latin: { c: 'ⱌ', h: 'ⱍ', j: 'ⰼ', q: 'ⱊ', w: 'ⱉ', y: 'ⱏ' },
     stops: {},
   },
 
@@ -327,6 +336,7 @@ export const LANGUAGES = {
       m: 'Ⴋ', n: 'Ⴌ', o: 'Ⴍ', p: 'Ⴎ', r: 'Ⴐ', s: 'Ⴑ', t: 'Ⴒ', u: 'Ⴓ', f: 'Ⴔ', h: 'Ⴠ',
       th: 'Ⴇ', sh: 'Ⴘ', ch: 'Ⴙ',
     },
+    latin: { c: 'Ⴚ', j: 'Ⴟ', q: 'Ⴗ', w: 'Ⴣ', x: 'Ⴞ', y: 'Ⴢ' },
     stops: {},
   },
 
@@ -359,6 +369,7 @@ export const LANGUAGES = {
       k: '𐌊', l: '𐌋', m: '𐌌', n: '𐌍', o: '𐌏', p: '𐌐', sh: '𐌑', q: '𐌒', r: '𐌓', s: '𐌔',
       t: '𐌕', u: '𐌖', x: '𐌗', kh: '𐌙', f: '𐌚',
     },
+    latin: { c: '𐌙', j: '𐌈', w: '𐌘', y: '𐌎' },
     stops: {},
   },
 
@@ -395,6 +406,7 @@ export const LANGUAGES = {
       s: '𐇚', sh: '𐇛', kh: '𐇜', r: '𐇝', m: '𐇞', n: '𐇟', l: '𐇠', h: '𐇡', g: '𐇢', d: '𐇣',
       b: '𐇤', z: '𐇥', th: '𐇦', f: '𐇧', v: '𐇨', x: '𐇩', q: '𐇪',
     },
+    latin: { c: '𐇫', j: '𐇬', w: '𐇭', y: '𐇮' },
     stops: {},
   },
 
@@ -425,6 +437,7 @@ export const LANGUAGES = {
       b: '𐑚', d: '𐑛', g: '𐑜', v: '𐑝', z: '𐑟', zh: '𐑠', j: '𐑡', w: '𐑢', h: '𐑣', l: '𐑤',
       m: '𐑥', i: '𐑦', e: '𐑧', a: '𐑨', o: '𐑪', u: '𐑫', r: '𐑮', n: '𐑯',
     },
+    latin: { c: '𐑗', q: '𐑞', x: '𐑖' },
     stops: {},
   },
 
@@ -459,6 +472,7 @@ export const LANGUAGES = {
       g: '𐑀', f: '𐑁', v: '𐑂', th: '𐑃', s: '𐑅', z: '𐑆', sh: '𐑇', zh: '𐑈', r: '𐑉', l: '𐑊',
       m: '𐑋', n: '𐑌', ng: '𐑍', h: '𐐸', w: '𐐶', y: '𐐷', ch: '𐐽', j: '𐐾',
     },
+    latin: { c: '𐐽', q: '𐑍', x: '𐑇' },
     stops: {},
   },
 
@@ -490,6 +504,7 @@ export const LANGUAGES = {
       m: 'ⲙ', n: 'ⲛ', o: 'ⲟ', p: 'ⲡ', r: 'ⲣ', s: 'ⲥ', t: 'ⲧ', u: 'ⲩ', f: 'ϥ', sh: 'ϣ',
       h: 'ϩ', w: 'ⲱ', y: 'ⲏ', kh: 'ϧ',
     },
+    latin: { c: 'ϭ', j: 'ϫ', q: 'ⲭ', v: 'ⲫ', x: 'ⲝ' },
     stops: {},
   },
 
@@ -524,6 +539,7 @@ export const LANGUAGES = {
       k: '𐌺', l: '𐌻', m: '𐌼', n: '𐌽', j: '𐌾', u: '𐌿', p: '𐍀', r: '𐍂', s: '𐍃', t: '𐍄',
       w: '𐍅', f: '𐍆', x: '𐍇', o: '𐍉',
     },
+    latin: { c: '𐍈', v: '𐍁', y: '𐍊' },
     stops: {},
   },
 
@@ -556,6 +572,7 @@ export const LANGUAGES = {
       r: '𓂋', h: '𓉔', kh: '𓐍', z: '𓊃', s: '𓋴', sh: '𓈙', q: '𓈎', k: '𓎡', g: '𓎼', t: '𓏏',
       tj: '𓍿', d: '𓂧', dj: '𓆓', l: '𓃭', w: '𓏲',
     },
+    latin: { c: '𓍿', j: '𓆓', v: '𓄡', x: '𓐍', y: '𓏭' },
     stops: {},
   },
 
@@ -588,6 +605,7 @@ export const LANGUAGES = {
       m: 'ᚋ', g: 'ᚌ', ng: 'ᚍ', z: 'ᚎ', r: 'ᚏ', a: 'ᚐ', o: 'ᚑ', u: 'ᚒ', e: 'ᚓ', i: 'ᚔ',
       ea: 'ᚕ', oi: 'ᚖ', ui: 'ᚗ', ia: 'ᚘ', ae: 'ᚙ', p: 'ᚚ',
     },
+    latin: { c: 'ᚍ', j: 'ᚘ', v: 'ᚗ', w: 'ᚖ', x: 'ᚙ', y: 'ᚕ' },
     stops: {},
   },
 
@@ -627,6 +645,11 @@ export const LANGUAGES = {
       shu: 'シュ', sho: 'ショ', cha: 'チャ', chu: 'チュ', cho: 'チョ', ja: 'ジャ', ju: 'ジュ', jo: 'ジョ',
       rya: 'リャ', ryu: 'リュ', ryo: 'リョ',
     },
+    latin: {
+      a: 'ア', b: 'ブ', c: 'チ', d: 'ド', e: 'エ', f: 'ヘ', g: 'グ', h: 'フ', i: 'イ', j: 'ジ',
+      k: 'ク', l: 'レ', m: 'ム', n: 'ン', o: 'オ', p: 'プ', q: 'ケ', r: 'ル', s: 'ス', t: 'ト',
+      u: 'ウ', v: 'ビ', w: 'ワ', x: 'キ', y: 'ユ', z: 'ズ',
+    },
     stops: { '.': '。', ',': '、' },
   },
 
@@ -658,6 +681,7 @@ export const LANGUAGES = {
       th: '𐎰', p: '𐎱', b: '𐎲', f: '𐎳', n: '𐎴', m: '𐎶', y: '𐎹', v: '𐎺', r: '𐎼', l: '𐎾',
       s: '𐎿', z: '𐏀', sh: '𐏁', h: '𐏃',
     },
+    latin: { c: '𐎨', e: '𐎮', o: '𐎯', q: '𐎤', w: '𐎻' },
     stops: {},
   },
 
@@ -691,6 +715,7 @@ export const LANGUAGES = {
       m: '𐍜', n: '𐍝', o: '𐍩', p: '𐍟', r: '𐍠', s: '𐍡', t: '𐍢', u: '𐍣', ch: '𐍤', sh: '𐍥',
       f: '𐍫', h: '𐍬', w: '𐍞',
     },
+    latin: { c: '𐍤', j: '𐍖', q: '𐍭', v: '𐍮', x: '𐍦', y: '𐍧' },
     stops: {},
   },
 
@@ -945,18 +970,37 @@ function prepare(lang) {
     }
   }
   const own = alphabet(lang);
-  /** A word as it is written: the script's letters, in whatever case the language keeps. */
-  const draw = (roman) => {
-    const flat = glyphs(roman);
+  /** Written signs in whatever case the language keeps; `key` settles which, the same every time. */
+  const dress = (flat, key) => {
     if (lang.casing !== 'mixed') return flat;
-    const next = rng(hash(`${lang.id}^${roman}`));
+    const next = rng(hash(`${lang.id}^${key}`));
     const letters = [...flat];
     const big = letters.map((c) => c.toUpperCase() !== c && next() < 0.35);
     // Every word has a large letter, which is what tells it from its parent's writing.
     if (!big.includes(true)) big[letters.findIndex((c) => c.toUpperCase() !== c)] = true;
     return letters.map((c, i) => (big[i] ? c.toUpperCase() : c)).join('');
   };
-  p = { there, back, script, draw, own };
+  /** A word as it is written: the script's letters, in whatever case the language keeps. */
+  const draw = (roman) => dress(glyphs(roman), roman);
+  // Our alphabet in the script, a sign to a letter: the language's own where it has the
+  // sound, `latin` where it does not. A name is spelled with these, and read back by them.
+  const abc = new Map();
+  for (const c of 'abcdefghijklmnopqrstuvwxyz') {
+    const sign = lang.latin?.[c] ?? lang.letters[c];
+    if (sign) abc.set(c, sign);
+  }
+  const cba = new Map([...abc].map(([ours, sign]) => [sign.toLowerCase(), ours]));
+  /** Text of ours spelled in the script, an apostrophe standing as it is. */
+  const spellOut = (text) => dress([...text.toLowerCase()].map((c) => (c === "'" ? c : abc.get(c) ?? '')).join(''), `=${text}`);
+  /** And back; null when a sign is none of them. */
+  const spellBack = (signs) => {
+    let out = '';
+    for (const c of signs.toLowerCase()) {
+      if (c === "'") out += c; else if (cba.has(c)) out += cba.get(c); else return null;
+    }
+    return out;
+  };
+  p = { there, back, script, draw, own, spellOut, spellBack };
   prepared.set(lang, p);
   return p;
 }
@@ -1002,7 +1046,7 @@ export function alphabet(language) {
   if (own) return own;
   if (lang.cipher) own = new Set(signs(lang));
   else {
-    own = new Set(Object.values(lang.letters).join(''));
+    own = new Set(Object.values(lang.letters).join('') + Object.values(lang.latin || {}).join(''));
     if (lang.casing === 'mixed') for (const c of [...own]) own.add(c.toUpperCase());
   }
   alphabets.set(lang, own);
@@ -1070,6 +1114,8 @@ function babble(lang, text) {
 /* ---------------------------------------------------------------- a line */
 
 const WORD = /[A-Za-z]+(?:['’][A-Za-z]+)*/y;
+/** The marks that say a written word is spelled out, not a word of the language. */
+export const MARKS = { name: '\u00b0', word: '\u00b7', number: '~' };
 const capital = (s) => /^[A-Z]/.test(s);
 const capitalise = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
@@ -1111,7 +1157,8 @@ function unclip(w) {
   const tail = lower.slice(at + 1);
   if (CLIPPED[tail]) return [head, CLIPPED[tail]];
   if (tail === 's') return IS_AFTER.has(head) ? [head, 'is'] : [`${head}'s`];
-  return [head];   // 'd and the rest: the word without it
+  if (tail === 'd') return [head];   // "I'd": the word without it
+  return [lower];   // no contraction at all: a word with an apostrophe in it
 }
 
 /**
@@ -1123,8 +1170,14 @@ function unclip(w) {
  * as they are. A word with a capital in the middle of a sentence is taken for
  * a name and left alone, in both; so is one that opens a sentence if the line
  * also has it mid-sentence, and anything listed in `names`.
+ *
+ * With `immersion`, nothing in the written line is left in our letters. A
+ * name is spelled in the script behind a small mark (`MARKS.name`), a word the
+ * dictionary lacks behind another, and a number behind a third as the letters
+ * a to j. `hear` reads all three back, so with it no word is unknown. What is
+ * said aloud keeps its names: they are how it is pronounced.
  */
-export function speak(text, language, { names = [], seed } = {}) {
+export function speak(text, language, { names = [], seed, immersion = false } = {}) {
   const lang = need(language);
   if (lang.cipher) {
     const line = String(text ?? '');
@@ -1148,6 +1201,9 @@ export function speak(text, language, { names = [], seed } = {}) {
 
   const unknown = [];
   const between = lang.spacing ? lang.spacing.word : (lang.joiner || ' ');
+  const { spellOut } = prepare(lang);
+  /** A possessive ending on something spelled out: set off, so the two can be told apart. */
+  const ownedSign = (tail) => (tail ? (tail.startsWith("'") ? '' : "'") + write(tail, lang) : '');
   /** A word, or a name, spelled out sign by sign behind the mark that says it is. */
   const spelled = (mark, text) => [mark, ...[...text.toLowerCase()]
     .map((c) => lang.letters[c] ?? lang.spell.digits[c] ?? lang.spell.marks[c]).filter(Boolean)].join(lang.spacing.letter);
@@ -1159,6 +1215,7 @@ export function speak(text, language, { names = [], seed } = {}) {
     if (!stem(w, lang)) {
       // Not in the dictionary. Where the script can spell it, it comes back all the same.
       if (lang.spell) return [word(w, lang) + tail, spelled(lang.spell.word, w) + (tail ? between + write(tail, lang) : '')];
+      if (immersion) return [word(w, lang) + tail, MARKS.word + spellOut(w) + ownedSign(tail)];
       if (!unknown.includes(w)) unknown.push(w);
     }
     const said = owned ? inflect(lang, word(w, lang), 'poss') : word(w, lang);
@@ -1190,6 +1247,7 @@ export function speak(text, language, { names = [], seed } = {}) {
       roman += grown ? lang.joiner : gap;
       let written = grown ? lang.joiner : gap.replace(/[.,]/g, (c) => lang.stops[c] ?? c);
       if (lang.spell) written = tapped(gap);
+      else if (immersion) written = written.replace(/\d+/g, (n) => MARKS.number + spellOut([...n].map((d) => 'abcdefghij'[d]).join('')));
       else if (lang.spacing) written = grown ? lang.spacing.word : written.replace(/[ \t]+/g, lang.spacing.word);
       script += written;
       continue;
@@ -1203,6 +1261,7 @@ export function speak(text, language, { names = [], seed } = {}) {
       const off = !tailRoman || tailRoman.startsWith("'") ? '' : (lang.joiner ? "'" : '-');
       roman += bare + off + tailRoman;
       if (lang.spell) script += spelled(lang.spell.name, bare) + (tailRoman ? between + write(tailRoman, lang) : '');
+      else if (immersion) script += MARKS.name + spellOut(bare.replace(/’/g, "'")) + ownedSign(tailRoman);
       else script += bare + (tailRoman && lang.spacing ? ' ' : '') + write(tailRoman, lang);
       carry = false;
       continue;
@@ -1244,7 +1303,7 @@ export function hear(text, language) {
     const plain = unscramble(lang, source);
     return plain === null ? { english: LOST, unknown: [source.trim()] } : { english: plain, unknown: [] };
   }
-  const { back, own, script } = prepare(lang);
+  const { back, own, script, spellBack } = prepare(lang);
   const stops = Object.fromEntries(Object.entries(lang.stops).map(([ours, theirs]) => [theirs, ours]));
   const owned = inflect(lang, 'x', 'poss').slice(1);
   // A word is a run of letters, ours or the script's (not every script's signs count as
@@ -1305,18 +1364,43 @@ export function hear(text, language) {
     return { text: mark === lang.spell.name ? capitalise(text) : text, name: true };
   };
 
+  /** What stands behind one of the MARKS: a name, a word or a number, spelled out. */
+  const marked = (part, kind) => {
+    const segs = part.split("'");
+    const mine = segs.length > 1 && segs.at(-1).toLowerCase() === bare(script(owned));
+    let text = spellBack(mine ? segs.slice(0, -1).join("'") : part);
+    if (text === null) { unknown.push(part); return LOST; }
+    if (kind === 'number') text = [...text].map((c) => 'abcdefghij'.indexOf(c)).join('');
+    if (kind === 'name') text = capitalise(text);
+    return text + (mine ? "'s" : '');
+  };
+
   let out = '';
   let name = false;    // the last thing heard was a name, as written
   let glue = false;    // the last thing heard opens something, and takes no space after it
+  let mark = null;     // the next thing heard is spelled out: which of the MARKS said so
   for (const p of pieces(source, pattern)) {
     if (p.gap !== undefined) {
-      let gap = lang.spell ? p.gap : [...p.gap].map((c) => stops[c] ?? c).join('');
+      let raw = p.gap;
+      mark = lang.spell ? null : Object.keys(MARKS).find((kind) => raw.endsWith(MARKS[kind])) ?? null;
+      if (mark) raw = raw.slice(0, -MARKS[mark].length);
+      // A join left standing where a mark parted two words.
+      if (lang.joiner && !lang.spacing) raw = raw.replace(/-/g, ' ');
+      let gap = lang.spell ? raw : [...raw].map((c) => stops[c] ?? c).join('');
       if (lang.spacing) gap = gap.replace(/ ?\/ ?/g, ' ');
       out += glue ? gap.replace(/^ +/, '') : gap;
       glue = false;
       continue;
     }
     const token = p.word.replace(/’/g, "'");
+    if (mark) {
+      // Spelled out, and perhaps joined to words that are not.
+      const [first, ...others] = token.split('-');
+      out += [marked(first, mark), ...others.map(one)].join(lang.joiner ? ' ' : '-');
+      mark = null;
+      name = false;
+      continue;
+    }
     // A name's possessive, where the script sets it apart from the name.
     if (lang.spacing && name && token === script(owned)) { out = `${out.trimEnd()}'s`; name = false; continue; }
     const whole = find(token.toLowerCase()) ?? ofName(token);

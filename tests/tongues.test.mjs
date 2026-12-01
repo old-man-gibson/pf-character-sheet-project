@@ -1,5 +1,5 @@
 /** Tests for the languages of the game: there and back. Run: node tests/tongues.test.mjs */
-import { LANGUAGES, LOST, alphabet, detect, findLanguage, hear, speak, stem, word, write } from '../app/js/tongues.js';
+import { LANGUAGES, LOST, MARKS, alphabet, detect, findLanguage, hear, speak, stem, word, write } from '../app/js/tongues.js';
 import { ENDINGS, analyse, inflect } from '../app/js/tongues-english.js';
 import { WORDS } from '../app/js/tongues-words.js';
 
@@ -263,6 +263,27 @@ check('a number has its own taps', speak('3', 'vegepygmy').script, '•••−
 check('a line does not open or close on a stroke', /^[ /]|[ /]$/.test(speak('The spore.', 'vegepygmy').script), false);
 check('what it sounds like still has the name in it', beat.roman.includes('Kyra'), true);
 check('Treant, written in letters, keeps a name as it is', speak('I saw Kyra', 'treant').script.includes('Kyra'), true);
+
+console.log('immersion: nothing left in our letters, in any language');
+const deep = "I saw Kyra and Valeros's 12 xyzzyish swords. We saw D'ziriak sell 305!";
+for (const lang of ALL.filter((l) => !l.spell)) {
+  const there = speak(deep, lang, { immersion: true });
+  const got = hear(there.script).english;
+  check(`${lang.name}: no letter or number of ours is written`, /[A-Za-z0-9]/.test(there.script), false);
+  check(`${lang.name}: and every name, number and unlisted word comes back`,
+    ['Kyra', "Valeros's", '12', 'xyzzyish', "D'ziriak", '305'].filter((w) => !got.includes(w)), []);
+  check(`${lang.name}: so nothing is unknown`, [there.unknown, hear(there.script).unknown], [[], []]);
+  check(`${lang.name}: and the rest is as it is without`, got, hear(speak(deep, lang).script).english.replace(LOST, 'xyzzyish'));
+  check(`${lang.name}: the line still says which language it is`, detect(there.script)?.id, lang.id);
+  const abc = [...'abcdefghijklmnopqrstuvwxyz'].map((c) => lang.latin?.[c] ?? lang.letters[c]);
+  check(`${lang.name}: each letter of ours has a sign of its own`, [abc.includes(undefined), new Set(abc).size], [false, 26]);
+  check(`${lang.name}: what is said aloud keeps its names`, there.roman.includes('Kyra') && there.roman === speak(deep, lang).roman, true);
+}
+check('a name is spelled letter for letter', speak('I saw Kyra', 'dwarven', { immersion: true }).script.endsWith(`${MARKS.name}ᚲᚤᚱᚨ`), true);
+check('without it a name stands as written', speak('I saw Kyra', 'dwarven').script.endsWith(' Kyra'), true);
+check('a word with an apostrophe that opens a sentence', hear(speak("D'ziriak is here.", 'elven', { immersion: true }).script).english, "D'ziriak is here.");
+check('a name alone on a line', hear(speak('Kyra!', 'elven', { immersion: true, names: ['Kyra'] }).script).english, 'Kyra!');
+check('Protean and Vegepygmy were immersed already', ['protean', 'vegepygmy'].map((id) => /[A-Za-z0-9]/.test(speak(deep, id, { immersion: true }).script)), [false, false]);
 
 console.log('Treant and Vegepygmy grow a thought together');
 for (const id of ['treant', 'vegepygmy']) {
