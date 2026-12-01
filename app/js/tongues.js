@@ -44,6 +44,7 @@
  */
 import { ENDINGS, analyse, inflect as inflectEnglish } from './tongues-english.js';
 import { WORDS } from './tongues-words.js';
+import { KIN_MISHEARD, KIN_MOST, kinOf, kinship } from './tongues-kin.js';
 
 /* ------------------------------------------------------------------ hash */
 
@@ -1812,7 +1813,9 @@ function prepare(lang, whole = true) {
     }
     return out;
   };
-  p = { there, back, script, draw, own, spellOut, spellBack };
+  /** The language a root's word was taken from, or null: for telling a cousin's word (see `related`). */
+  const cameFrom = (root) => (Object.hasOwn(lang.words, root) ? null : parentOf(root)?.lang ?? null);
+  p = { there, back, script, draw, own, spellOut, spellBack, cameFrom };
   kept.set(lang, p);
   return p;
 }
@@ -2145,8 +2148,12 @@ export const LOST = '‹?›';
  * that the dictionary does not have is a name if it has a capital, and stands
  * as written. With
  * no language given, the line's own letters say which it is.
+ *
+ * `veil`, when given, stands between the dictionary and the listener: it is
+ * handed each word found (`root`, `ending`, and the word as heard) and says
+ * what the listener makes of it. Only `listen` gives one.
  */
-export function hear(text, language) {
+export function hear(text, language, { veil } = {}) {
   const source = String(text ?? '');
   const lang = language ? need(language) : detect(source);
   if (!lang) throw new Error('No language given, and the line is not in a script that says which.');
@@ -2169,14 +2176,18 @@ export function hear(text, language) {
     pattern = new RegExp(`${sign}(?:${lang.spacing.letter}${sign})*|${pattern.source}`, 'uy');
   }
 
+  const made = (hit, token) => (veil ? veil(hit[0], hit[1], token) : inflectEnglish(hit[0], hit[1]));
   const find = (token) => {
     const hit = back.get(token);
-    if (hit) return inflectEnglish(hit[0], hit[1]);
+    if (hit) return made(hit, token);
     // A possessive of something already carrying an ending.
     for (const tail of [owned, script(owned)]) {
       if (tail && token.endsWith(tail) && token.length > tail.length) {
         const inner = back.get(token.slice(0, -tail.length));
-        if (inner) return `${inflectEnglish(inner[0], inner[1])}'s`;
+        if (inner) {
+          const word = made(inner, token);
+          return veil && (word === LOST || word === token) ? word : `${word}'s`;
+        }
       }
     }
     return null;
@@ -2363,6 +2374,92 @@ export function guess(text, languages = Object.values(LANGUAGES), { quick = fals
   return quick ? null : among(all);
 }
 
+/* ------------------------------------------------------ related languages */
+
+/** How far two spellings are apart: the letters to change, add or drop to make one the other. */
+function apart(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    row = next;
+  }
+  return row[b.length];
+}
+
+/** Per pair of languages: the word of the listener's own that each misheard word was taken for. */
+const friends = new Map();
+
+/**
+ * A line in `lang` as someone hears it who has not got it, but has `vias`,
+ * languages near it (tongues-kin.js). They make out a share of its words,
+ * and which words is settled by the word and the two languages, not by
+ * chance: everyone with the same languages and the same learning reads the
+ * same broken line, and more learning only ever adds words to it.
+ *
+ * The share is the pair's own with `bonus` on it, and falls on the words the
+ * two languages really have in common first: where one comes of the other,
+ * the words it took from it, and the rest only when those are not enough to
+ * make the share up. So a dwarf listening to Undercommon catches the Dwarven
+ * in it.
+ *
+ * A word not made out stands as it was heard; as `LOST` where `gaps` is
+ * set; and where `wrong` is, about a third of them are taken for the word of
+ * the listener's own language that sounds most like it, and nothing in the
+ * line says which.
+ */
+function related(lang, vias, { gaps = false, wrong = false, bonus = 0 } = {}) {
+  const spoken = prepare(lang);
+  const through = vias.map((via) => {
+    const share = Math.min(KIN_MOST, kinship(via.id, lang.id) + Math.max(0, Number(bonus) || 0));
+    // The words the two have in common, and how much of the language they are.
+    const down = (lang.from || []).find((f) => f.language === via.id);
+    const up = (via.from || []).find((f) => f.language === lang.id);
+    const part = (down ?? up)?.share ?? 100;
+    const common = !down && !up ? () => true
+      : down ? (root) => spoken.cameFrom(root) === via : (root) => prepare(via).cameFrom(root) === lang;
+    const theirs = Math.min(KIN_MOST + 2, (share * 100) / part);
+    const others = part < 100 ? Math.max(0, (share * 100 - part * theirs) / (100 - part)) : 0;
+    return { via, share, follows: (root) => hash(`${via.id}~${lang.id}:${root}`) % 100 < (common(root) ? theirs : others) };
+  }).sort((a, b) => b.share - a.share);
+  const [best] = through;
+
+  /** The word of the listener's own that the word for `root` sounds most like: another word altogether. */
+  const friend = (root) => {
+    const key = `${best.via.id}~${lang.id}`;
+    if (!friends.has(key)) friends.set(key, new Map());
+    const found = friends.get(key);
+    if (found.has(root)) return found.get(root);
+    const said = spoken.there.get(root);
+    let nearest = null;
+    let least = Infinity;
+    for (const [other, word] of prepare(best.via).there) {
+      if (other === root || !word || Math.abs(word.length - said.length) >= least) continue;
+      const far = apart(said, word);
+      if (far < least || (far === least && hash(`${key}:${root}:${other}`) < hash(`${key}:${root}:${nearest}`))) {
+        nearest = other;
+        least = far;
+      }
+    }
+    found.set(root, nearest);
+    return nearest;
+  };
+
+  let missed = 0;
+  const veil = (root, ending, token) => {
+    if (through.some((t) => t.follows(root))) return inflectEnglish(root, ending);
+    if (wrong && hash(`${best.via.id}?${lang.id}:${root}`) % 100 < KIN_MISHEARD) {
+      const other = friend(root);
+      if (other) return inflectEnglish(other, ending);
+    }
+    missed += 1;
+    return gaps ? LOST : token;
+  };
+  return { veil, through: best.via, share: best.share, missed: () => missed };
+}
+
 /**
  * A line as `who` hears it. Returns `{ language, understood, english,
  * unknown }`: the language's id, whether they follow it, and if they do, what
@@ -2370,13 +2467,28 @@ export function guess(text, languages = Object.values(LANGUAGES), { quick = fals
  * is looked for among the languages they have (`guess`); when it is none of
  * those, and no language was named, the id is null. Someone who does not follow it gets no English at all: the line is all
  * they have.
+ *
+ * Unless the listener has `related` (`{ gaps, wrong, bonus }`, a campaign's
+ * choice) and one of their languages is near the one spoken. Then they are
+ * still not said to understand it, but the answer is `partly` so, with the
+ * English as far as they make it out (see `related`, above), `through`, the
+ * id of the language of theirs it was read by, and `missed`, the words that
+ * did not come through.
  */
 export function listen(text, who, language) {
   const source = String(text ?? '');
+  const mine = [...having(who).known];
+  const near = who?.related ? mine.flatMap((l) => kinOf(l.id).map((id) => LANGUAGES[id])).filter(Boolean) : [];
   // A line in our letters does not say what it is, but it can only be one of
-  // the languages they have, and its words say which.
-  const lang = language ? need(language) : detect(source) ?? guess(source, [...having(who).known]);
+  // the languages they have (or one near them, where that counts), and its words say which.
+  const lang = language ? need(language) : detect(source) ?? guess(source, [...new Set([...mine, ...near])]);
   if (!lang) return { language: null, understood: false, english: null, unknown: [] };
-  if (!follows(lang, who)) return { language: lang.id, understood: false, english: null, unknown: [] };
+  if (!follows(lang, who)) {
+    const vias = who?.related && !lang.cipher ? mine.filter((l) => !l.cipher && kinship(l.id, lang.id)) : [];
+    if (!vias.length) return { language: lang.id, understood: false, english: null, unknown: [] };
+    const partial = related(lang, vias, who.related);
+    const heard = hear(source, lang, { veil: partial.veil });
+    return { language: lang.id, understood: false, partly: true, through: partial.through.id, ...heard, missed: partial.missed() };
+  }
   return { language: lang.id, understood: true, ...hear(source, lang) };
 }

@@ -61,7 +61,8 @@ for (const id of fixtureIds()) {
     ['mythicTier', 'trials'], ['advancement', 'xp'], ['advancement', 'milestones'], ['mythicTrialRate', 3], ['currency', 'Gold'], ['altTraining', false], ['antiheroes', true],
     ['maxLevel', 6], ['maxLevel', 25], ['maxTier', 5], ['maxTier', 12], ['gestalt', false], ['hitPoints', 'average'], ['hitPoints', 'rolled'],
     ['abpLadder', 'core'], ['craftSpeed', 'multiply'], ['mythicLadder', 'core'], ['mythicFeats', 'even'], ['mythicFeats', 'every'], ['mythicFeatEvery', 3], ['pastColossal', true], ['minLevel', 1], ['minLevel', 8], ['maxLevel', 60],
-    ['skillSystem', 'background'], ['backgroundUse', 'floating'], ['backgroundRanks', 3], ['agingEffects', true], ['vmc', true], ['archetypePackages', true], ['occupations', true], ['traditionPerClass', true], ['traits', 2], ['drawbackTraits', 1], ['mythicFloorLevels', 3]]) {
+    ['skillSystem', 'background'], ['backgroundUse', 'floating'], ['backgroundRanks', 3], ['agingEffects', true], ['vmc', true], ['archetypePackages', true], ['occupations', true], ['traditionPerClass', true], ['traits', 2], ['drawbackTraits', 1], ['mythicFloorLevels', 3],
+    ['relatedTongues', true], ['relatedBy', 'both'], ['relatedAbility', 'wis'], ['relatedGaps', false], ['relatedMisheard', true]]) {
     const m = new Character(loadCharacter(id));
     const before = numbers(m);
     // A coin for money moves the wallet into the coin purse, where it stays.
@@ -551,7 +552,7 @@ console.log('\nmythic feats: odd tiers, even tiers, or every so many');
   const panel = campaignPanel(c, {});
   check('the rules panel lists the tiers', panel.includes('A mythic feat at tiers 3, 6 and 9.'), true);
   check('the rules panel is grouped, and a group counts its changed rows',
-    [(panel.match(/class="campgroup"/g) || []).length, /Mythic <span class="badge player">1 changed<\/span>/.test(panel)], [6, true]);
+    [(panel.match(/class="campgroup"/g) || []).length, /Mythic <span class="badge player">1 changed<\/span>/.test(panel)], [7, true]);
   c.set('campaign.mythicFeatEvery', 12);
   check('past the highest tier: none', campaignPanel(c, {}).includes('No tier grants a mythic feat.'), true);
 }

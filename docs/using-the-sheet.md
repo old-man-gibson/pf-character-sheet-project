@@ -376,6 +376,10 @@ straight there (*xp*, *milestones*, *trials* and *hit points* find it too).
 | **Alternate Training** | offered | Off, its tab goes and the technique grants nothing; what was picked is kept and held back from formulas. |
 | **Past Colossal** | not allowed | A size change past Colossal is counted: the header reads Colossal+1, +2…, and each step past adds 1d6 to a weapon's damage. Attack, AC and maneuver modifiers stay at Colossal's. |
 | **Currency** | Mana | What the Wealth wallet calls its money, and crafting's unit where a crafter has not named one. The coin purse keeps platinum, gold, silver and copper. |
+| **Related Language Intelligibility** | off | On, a character who lacks the language of a line pasted into **Speak and understand** but has one related to it reads part of the line. Each pair of related languages has its own share of words understood, and the two directions differ. Which words come through is fixed by the word and the two languages, so two characters with the same languages and the same learning read the same broken line. |
+| **Modified by** | nothing | *Linguistics ranks*, an *Ability bonus* (Intelligence, Wisdom or Charisma) or *Both*: each rank and each point of bonus adds 2 words in a hundred, to at most 95. More learning only adds words; it never changes which were already understood. |
+| **Gaps possible** | on | A word not understood shows as ‹?›. Off, it stays in the line as it was heard. |
+| **Misunderstandings possible** | off | About a third of the words not understood are read as the wrong word: the one in the character's own language that sounds most like it. Nothing marks them. |
 
 A switch nobody has touched is not saved, and reads as the table's rule, so every sheet
 made before the panel existed, and every new one, opens with its numbers where they were.
@@ -841,7 +845,10 @@ English and one of the character's languages, and gives it back twice: **Written
 language's own script, to paste where everyone can see it, and **Spoken**, in ordinary
 letters, to read aloud. **Understand** takes a line somebody else pasted, in either form, and
 gives the English, but only if the character has that language; otherwise it says which
-language it is and no more. A written line says what it is by its letters. A spoken one is
+language it is and no more. (Where the campaign rules have **Related Language
+Intelligibility** on, a character with a related language reads part of it: Infernal and
+Abyssal, Elven or Dwarven and Undercommon, Orc and Goblin, Halfling and Gnome, Sylvan and
+Aklo, Giant and Cyclops, Boggard and Grippli, Nagaji and Vishkanya.) A written line says what it is by its letters. A spoken one is
 looked for among the character's own languages, so one in a language the character lacks
 is not even named. **Full immersion** also writes names, numbers and words the dictionary
 lacks in the script, so that nothing in the line is left readable. Forty languages have a

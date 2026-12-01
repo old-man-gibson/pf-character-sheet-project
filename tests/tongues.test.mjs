@@ -2,6 +2,7 @@
 import { LANGUAGES, LOST, MARKS, alphabet, detect, findLanguage, follows, guess, hear, listen, made, ready, voices, speak, stem, word, write } from '../app/js/tongues.js';
 import { ENDINGS, analyse, inflect } from '../app/js/tongues-english.js';
 import { WORDS } from '../app/js/tongues-words.js';
+import { KIN, KIN_MOST, kinship } from '../app/js/tongues-kin.js';
 
 let pass = 0;
 let fail = 0;
@@ -458,6 +459,75 @@ check('all of them', EVERY.map((l) => detect(speak('They will not sell gold and 
 check('no two share a sign, but Infernal and Abyssal',
   EVERY.flatMap((a, i) => EVERY.slice(i + 1).filter((b) => [...alphabet(a)].some((c) => alphabet(b).has(c))).map((b) => `${a.id}/${b.id}`)),
   ['infernal/abyssal']);
+
+console.log('\nrelated languages: partly understood, where a campaign has it');
+{
+  const line = 'The dwarves guard their gold under the mountain, and we will not sell it to strangers who betray our trust.';
+  const long = `${line} ${SAMPLE.join(' ')}. ${LIST.slice(200, 500).join(' ')}.`;
+  const words = (text) => text.match(/‹\?›|[^\s.,]+/g);
+  check('every pair names two languages with words', Object.entries(KIN).flatMap(([a, to]) => [a, ...Object.keys(to)])
+    .filter((id) => !LANGUAGES[id] || LANGUAGES[id].cipher), []);
+  check('every share is some and not all', Object.values(KIN).flatMap((to) => Object.values(to)).filter((n) => !(n > 0 && n < KIN_MOST)), []);
+  check('every language that comes of another is near it, both ways',
+    ALL.filter((l) => l.from).flatMap((l) => l.from.flatMap((f) => [[l.id, f.language], [f.language, l.id]]))
+      .filter(([a, b]) => !kinship(a, b)).map((p) => p.join('<')), []);
+  check('strangers share nothing', kinship('dwarven', 'elven'), 0);
+  for (const [listener, to] of Object.entries(KIN)) {
+    for (const spoken of Object.keys(to)) {
+      const pair = `${spoken} to ${listener}`;
+      const said = speak(long, spoken);
+      const full = hear(said.script, spoken).english;
+      const who = { known: [LANGUAGES[listener].name] };
+      check(`${pair}: nothing without the rule`, listen(said.script, who), { language: spoken, understood: false, english: null, unknown: [] });
+      const got = listen(said.script, { ...who, related: { gaps: true } });
+      check(`${pair}: partly, through theirs`, [got.understood, got.partly, got.through, got.language], [false, true, listener, spoken]);
+      const [theirs, whole] = [words(got.english), words(full)];
+      check(`${pair}: a word for a word`, theirs.length, whole.length);
+      const wrong = theirs.filter((w, i) => w !== LOST && w.toLowerCase() !== whole[i].toLowerCase());
+      check(`${pair}: what comes through is what was said`, wrong, []);
+      const gaps = theirs.filter((w) => w === LOST).length;
+      check(`${pair}: and the gaps are counted`, got.missed, gaps);
+      const share = 100 - (gaps * 100) / theirs.length;
+      check(`${pair}: about its share (${Math.round(share)} of ${to[spoken]})`, Math.abs(share - to[spoken]) < 12, true);
+      check(`${pair}: the same every time`, listen(said.script, { ...who, related: { gaps: true } }).english, got.english);
+      check(`${pair}: spoken or written`, listen(said.roman, { ...who, related: { gaps: true } }, spoken).english, got.english);
+      // Learning adds words and takes none away.
+      const better = words(listen(said.script, { ...who, related: { gaps: true, bonus: 20 } }).english);
+      check(`${pair}: learning only adds`, theirs.filter((w, i) => w !== LOST && better[i] === LOST), []);
+      check(`${pair}: and does add`, better.filter((w) => w === LOST).length < gaps, true);
+      const most = words(listen(said.script, { ...who, related: { gaps: true, bonus: 500 } }).english);
+      check(`${pair}: never all of it`, most.includes(LOST), true);
+      // Without gaps the word stands as heard; misheard ones are words, and unmarked.
+      const heard = listen(said.script, { ...who, related: {} });
+      check(`${pair}: no gaps, the same words missed`, [heard.english.includes(LOST), heard.missed], [false, gaps]);
+      const mis = listen(said.script, { ...who, related: { gaps: true, wrong: true } });
+      const misheard = words(mis.english);
+      check(`${pair}: misheard, a word for a word`, misheard.length, whole.length);
+      check(`${pair}: only missed words are misheard`, theirs.filter((w, i) => w !== LOST && misheard[i] !== w), []);
+      const swapped = theirs.filter((w, i) => w === LOST && misheard[i] !== LOST).length;
+      check(`${pair}: about a third of them`, swapped > gaps * 0.2 && swapped < gaps * 0.5, true);
+      check(`${pair}: and not counted as missed`, mis.missed, gaps - swapped);
+      check(`${pair}: for the wrong word`, theirs.filter((w, i) => w === LOST && misheard[i].toLowerCase() === whole[i].toLowerCase()), []);
+      // Someone who has the language is not touched by any of it.
+      check(`${pair}: a speaker still has every word`, listen(said.script, { known: [LANGUAGES[spoken].name, LANGUAGES[listener].name], related: { gaps: true, wrong: true } }).english, full);
+    }
+  }
+  const under = speak(line, 'undercommon');
+  check('a dwarf in Undercommon hears the Dwarven', listen(under.script, { known: ['Dwarven'], related: { gaps: true, bonus: 10 } }).english,
+    '‹?› dwarves ‹?› ‹?› gold ‹?› ‹?› mountain, ‹?› ‹?› ‹?› ‹?› sell ‹?› ‹?› ‹?› ‹?› betray ‹?› ‹?›.');
+  const both = words(listen(under.script, { known: ['Dwarven', 'Elven'], related: { gaps: true } }).english);
+  const [dwarf, elf] = ['Dwarven', 'Elven'].map((l) => words(listen(under.script, { known: [l], related: { gaps: true } }).english));
+  check('two relatives: what either makes out', both.map((w) => w === LOST), dwarf.map((w, i) => w === LOST && elf[i] === LOST));
+  check('read by the nearer', listen(under.script, { known: ['Dwarven', 'Elven'], related: { gaps: true } }).through, 'elven');
+  check('a stranger still gets nothing', listen(under.script, { known: ['Orc'], related: { gaps: true } }),
+    { language: 'undercommon', understood: false, english: null, unknown: [] });
+  check('names come through', listen(speak('Then Valeros will betray Merisiel.', 'abyssal').script, { known: ['Infernal'], related: { gaps: true } }).english
+    .match(/Valeros|Merisiel/g), ['Valeros', 'Merisiel']);
+  check('a spoken line in a relative is told for what it is', listen(speak(line, 'abyssal').roman, { known: ['Infernal'], related: { gaps: true } }).language, 'abyssal');
+  check('and not without the rule', listen(speak(line, 'abyssal').roman, { known: ['Infernal'] }).understood, false);
+  check('comprehend languages has every word, rule or no', listen(under.script, { known: ['Dwarven'], understandsAll: true, related: { gaps: true } }).english,
+    hear(under.script).english);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
