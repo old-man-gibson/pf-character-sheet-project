@@ -7,6 +7,7 @@ import { actionFeatures } from '../model/action-features.js';
 import { STEP_KINDS, stepKindLabel, stepsOf, blankStep, chainTargets, followupChoices, previewChainUse, executeChainAction, dismissFollowup } from '../model/session-chains.js';
 import { sessionRolls } from '../model/session-rolls.js';
 
+const BUFF_SWITCH = [['', 'Turns the buff on'], ['off', 'Turns the buff off']];
 const ATTACK_CHOICES = [['', 'As the card has them'], ['one', 'One attack'], ['full', 'Full attack (iteratives)'], ['top', 'Highest bonus only']];
 
 /**
@@ -22,19 +23,22 @@ export function routineEditor(model, owner, ref) {
   const input = (step, field, label, placeholder = '') => `<label>${label} <input data-step-owner="${ref}" data-step-id="${esc(step.id)}" data-step-field="${field}" value="${esc(String(step[field] ?? ''))}" ${placeholder ? `placeholder="${esc(placeholder)}"` : ''}></label>`;
   const check = (step, field, label) => `<label><input type="checkbox" data-step-owner="${ref}" data-step-id="${esc(step.id)}" data-step-field="${field}" ${step[field] ? 'checked' : ''}> ${label}</label>`;
   const options = (list, value) => list.map(([k, l]) => `<option value="${esc(k)}" ${k === (value || '') ? 'selected' : ''}>${esc(l)}</option>`).join('');
-  const targetOptions = step => `<option value="">Choose a card, feature or attack</option>${step.target && !targets.some(t => t.key === step.target) ? `<option selected value="${esc(step.target)}">Missing target</option>` : ''}
+  const targetOptions = step => `<option value="">Choose a card, feature, attack or buff</option>${step.target && !targets.some(t => t.key === step.target) ? `<option selected value="${esc(step.target)}">Missing target</option>` : ''}
     ${groups.map(g => `<optgroup label="${esc(g)}">${targets.filter(t => t.group === g).map(t => `<option value="${esc(t.key)}" ${t.key === step.target ? 'selected' : ''}>${esc(t.title)}</option>`).join('')}</optgroup>`).join('')}`;
   const row = step => {
     const branch = step.when !== 'then';
+    // A buff has no rolls: its step says only which way it is switched.
+    const buff = String(step.target || '').startsWith('buff:');
     const children = steps.filter(s => s.after === step.id);
     return `<li class="session-step" data-when="${esc(step.when)}">
       <div class="session-step-head">${select(step, 'when', options(STEP_KINDS, step.when), 'When')}${select(step, 'target', targetOptions(step), 'Step')}
         <button class="session-step-add" data-step-add="${ref}" data-step-after="${esc(step.id)}" title="Add a step that follows this one">+ Under</button>
         ${removeControl(`data-step-remove="${esc(step.id)}" data-step-owner="${ref}"`, { what: 'step', tiny: true })}</div>
-      <details class="session-step-more"><summary>Rolls${branch ? ' and cost' : ''}</summary>
+      <details class="session-step-more"><summary>${buff ? 'Buff' : 'Rolls'}${branch ? ' and cost' : ''}</summary>
         <div class="session-settings-grid">
-          <label>Attacks ${select(step, 'attacks', options(ATTACK_CHOICES, step.attacks), 'Attacks')}</label>
-          ${input(step, 'attackModifier', 'Attack modifier', 'e.g. -5')}${input(step, 'extraAttacks', 'Extra attacks', 'e.g. 1')}${input(step, 'extraDamage', 'Extra damage on each hit', 'e.g. 1d6')}
+          ${buff ? `<label>This step ${select(step, 'buffOff', options(BUFF_SWITCH, step.buffOff ? 'off' : ''), 'What this step does to the buff')}</label>`
+    : `<label>Attacks ${select(step, 'attacks', options(ATTACK_CHOICES, step.attacks), 'Attacks')}</label>
+          ${input(step, 'attackModifier', 'Attack modifier', 'e.g. -5')}${input(step, 'extraAttacks', 'Extra attacks', 'e.g. 1')}${input(step, 'extraDamage', 'Extra damage on each hit', 'e.g. 1d6')}`}
           ${branch ? `<label>Action cost ${select(step, 'action', `<option value="">Normal action cost</option>${options(ACTION_TYPES, step.action)}`, 'Action cost')}</label>` : ''}
           ${input(step, 'note', 'Granted by / reminder')}
         </div>
@@ -45,7 +49,7 @@ export function routineEditor(model, owner, ref) {
   // A step whose parent is gone still shows, at the top, so it can be fixed.
   const roots = steps.filter(s => !s.after || !ids.has(s.after));
   return `<details class="session-links" open><summary>Routine (${steps.length})</summary>
-    <p class="hint">Then steps run with this one on the same Use and copy with it. Other steps are offered after it, and copy as buttons under its roll.</p>
+    <p class="hint">Then steps run with this one on the same Use and copy with it. Other steps are offered after it, and copy as buttons under its roll. A buff step turns that buff on or off.</p>
     ${roots.length ? `<ol class="session-routine">${roots.map(row).join('')}</ol>` : ''}
     <button data-step-add="${ref}" data-step-after="">+ Step</button></details>`;
 }
@@ -93,10 +97,10 @@ export function bindChains(root,model,render) {
   root.querySelectorAll('[data-step-field]').forEach(el=>el.addEventListener('change',()=>{
     edit(el.dataset.stepOwner,owner=>{
       const step = stepsOf(owner).find(s=>s.id===el.dataset.stepId);
-      if (step) step[el.dataset.stepField] = el.type==='checkbox'?el.checked:el.value;
+      if (step) step[el.dataset.stepField] = el.type==='checkbox'?el.checked:el.dataset.stepField==='buffOff'?el.value==='off':el.value;
     });
-    // The kind decides which fields a step shows.
-    if (el.dataset.stepField==='when') render();
+    // The kind and the target decide which fields a step shows, and the card's line names the step.
+    if (['when','target','buffOff'].includes(el.dataset.stepField)) render();
   }));
   root.querySelectorAll('[data-chain-use]').forEach(el=>el.addEventListener('click',()=>{
     const pending = sessionState(model).pendingFollowups.find(p=>p.id===el.dataset.chainUse);

@@ -127,6 +127,7 @@ import { hasTokens } from '../../inline.js';
 import { abilityCollapse, abilityHarm, blankClassRow, maneuverDcText, maneuverDetails } from '../../model.js';
 import { colorControl } from '../color-control.js';
 import { TONGUES, tonguesBox } from '../tongues-box.js';
+import { BUFF_LASTS, BUFF_UNITS, buffCounting, timeLeftText } from '../../model/trackers.js';
 import { AGE_CATEGORIES, campaignRules, isAntihero, levelProgress, specialtyInPlay, traitPlan } from '../../model/campaign.js';
 import { abilitySelect, area, check, num, autoNum, roField, roValue, select, text } from '../fields.js';
 import {
@@ -476,7 +477,19 @@ function buffsPanel(model, ctx) {
     const typeOptions = Object.entries(BONUS_TYPES).filter(([k]) => k !== 'untyped').map(([k, t]) => [k, t.name]);
     const typeName = (b) => BONUS_TYPES[b.type]?.name?.toLowerCase() || String(b.type || '').trim().toLowerCase();
     const roundsLeft = (b) => Math.max(0, Math.floor(Number(b.rounds) || 0));
-    const counting = buffs.some((b) => b?.on && roundsLeft(b) > 0);
+    const counting = buffs.some(buffCounting);
+    // End combat shows while a ticked buff waits on it.
+    const inCombat = buffs.some((b) => b?.on && (b.lasts === 'combat' || b.held));
+    const timed = (b) => b.lasts === 'time' || b.lasts === 'after';
+    const lastsBadge = (b) => {
+      const left = roundsLeft(b);
+      // A buff counted in rounds reads in rounds; one in minutes or hours in those.
+      const text = timed(b) && b.unit !== 'rounds' ? timeLeftText(left) : `${left} round${left === 1 ? '' : 's'}`;
+      if (b.on && b.held) return `<span class="badge" title="The time starts when combat ends.">${esc(text)} after combat</span>`;
+      if (left) return `<span class="badge" title="Time left. The buff turns off when it runs out.">${esc(text)}</span>`;
+      if (b.on && b.lasts === 'combat') return '<span class="badge" title="End combat turns this buff off.">until combat ends</span>';
+      return '';
+    };
     // Collapsed, a buff is one line: tick, name, what it comes to. Opened, each
     // dial is a full-width formula field with its working, because the formulas
     // worth writing -- nested if(…) off hit points and essence -- need room.
@@ -502,14 +515,13 @@ function buffsPanel(model, ctx) {
     // grid, tied to the open card by the shared highlight.
     const row = (b, i) => {
       const open = ctx.openBuff === i;
-      const left = roundsLeft(b);
       const stacking = cs.buffStacking?.[i] || [];
       return `<div class="buffcard${b.on ? '' : ' off'}${b.error ? ' invalid' : ''}${open ? ' open' : ''}">
         <div class="buffhead">
           ${itemCheck(list, i, 'on', b.on !== false)}
           <span class="bname">${esc(b.name || 'Unnamed buff')}</span>
           <span class="bsum hint" style="margin:0">${esc(summary(b))}</span>
-          ${left ? `<span class="badge" title="Rounds left. Next turn or Next round lowers it by one, and the buff turns off when it runs out.">${left} round${left === 1 ? '' : 's'}</span>` : ''}
+          ${lastsBadge(b)}
           ${stacking.length ? '<span class="badge">does not stack</span>' : ''}
           ${b.error ? `<span class="badge err" title="${esc(b.error)}">formula problem</span>` : ''}
           <span class="pair" style="margin-left:auto">
@@ -537,6 +549,9 @@ function buffsPanel(model, ctx) {
           <label class="fld"><span>Buff</span>${itemText(list, i, 'name', b.name, 'Citadel banner')}</label>
           <label class="fld"><span>Bonus type</span>${bonusTypeCell(list, i, 'type', b.type, typeOptions, 'Untyped',
     'title="Typed bonuses do not stack with another of the same type: only the largest counts. Untyped, dodge and circumstance stack."')}</label>
+          <label class="fld"><span>Lasts</span>${itemSelect(list, i, 'lasts', b.lasts || '', BUFF_LASTS.filter(([k]) => k), BUFF_LASTS[0][1])}</label>
+          ${timed(b) ? `<label class="fld"><span>Duration</span>${itemExpr(list, i, 'duration', b, { width: '100%', placeholder: 'e.g. level' })}</label>
+          <label class="fld"><span>Unit</span>${itemSelect(list, i, 'unit', b.unit || 'rounds', BUFF_UNITS.map(([k, label]) => [k, label]), null)}</label>` : ''}
           <label class="fld"><span>Rounds left</span>${itemNum(list, i, 'rounds', b.rounds)}</label>
           ${BUFF_MOD_KEYS.map((k) => dial(b, i, k)).join('')}
         </div>
@@ -548,9 +563,10 @@ function buffsPanel(model, ctx) {
         </div>
         <p class="hint">The bonus type applies to every number on this buff. Within a type, only the
           largest bonus counts, including the sheet's own bonuses on saves, AC and ability scores
-          (such as a cloak of resistance or worn armor). Penalties always count. Rounds left drops by
-          one on Next turn or Next round, and the buff turns off when it runs out. Leave it at 0 for a
-          buff that lasts until unticked.</p>
+          (such as a cloak of resistance or worn armor). Penalties always count.</p>
+        <p class="hint">Turning the buff on starts its duration. Rounds left drops by one on Next turn
+          or Next round, and the buff turns off when it runs out. A minute is 10 rounds and an hour
+          is 600. A card's routine can turn a buff on or off.</p>
         <p class="hint">Extra bonuses cover stats the dials do not. An ability score bonus also
           changes everything based on that modifier. <em>Size</em> has three types, which stack
           with each other; within one type only the largest counts. <em>True</em> changes the size
@@ -598,7 +614,11 @@ function buffsPanel(model, ctx) {
       <h3>Buffs ${cs.buffsOn ? `<span class="badge ok">${cs.buffsOn} on</span>` : ''}
         <span class="pair" style="margin-left:auto">
           ${counting ? `<button data-action="buff-round"
-            title="End the round. Every ticked buff with rounds left loses one.">Next round</button>` : ''}
+            title="End the round. Every ticked buff with rounds left loses one.">Next round</button>
+          ${[[10, '1 min', '1 minute passes'], [100, '10 min', '10 minutes pass'], [600, '1 hour', '1 hour passes']].map(([rounds, text, label]) => `<button data-action="buff-time" data-rounds="${rounds}" data-label="${label}"
+            title="${label}. Every ticked buff with time left loses that much.">${text}</button>`).join('')}` : ''}
+          ${inCombat ? `<button data-action="buff-combat-end"
+            title="Start the turns over and end the buffs that last until combat ends.">End combat</button>` : ''}
           <button data-action="buff-add">+ Add buff</button>
         </span>
       </h3>

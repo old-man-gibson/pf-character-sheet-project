@@ -140,8 +140,9 @@ import {
 import {
   addSystemPool, addTracker, ensureMythicPower, isProtectedTracker, loadTrackers, missingSystemPools, moveTracker,
   recomputeBuffs, recomputeTrackers, removeTracker, seedTrackers, stepTracker, tierNow, updateTracker,
-  endedText, tickBuffRounds,
+  endedText, tickBuffRounds, switchBuff,
 } from './trackers.js';
+import { endCombat } from './session.js';
 import { featCount, recomputeLanguages, recomputeSpeeds } from './traits.js';
 import { applyCarry } from './stats/carry.js';
 import { logPlay, playLog } from './play-log.js';
@@ -855,6 +856,21 @@ export class Character {
 
   /* A round off every ticked buff with rounds left; see tickBuffRounds. */
   buffRound() { return this.play((r) => r.ticked && ['Next round', endedText(r.ended)].filter(Boolean).join(', '), () => tickBuffRounds(this)); }
+  /* `rounds` of time off every counting buff, named for the button pressed ("10 minutes pass"). */
+  passTime(rounds, label) { return this.play((r) => r.ticked && [label, endedText(r.ended)].filter(Boolean).join(', '), () => tickBuffRounds(this, rounds)); }
+  /* The tick box on a buff; see switchBuff. */
+  switchBuff(i, on) {
+    const b = (this.data.buffs || [])[i];
+    return this.play(`${String(b?.name || '').trim() || 'buff'} ${on ? 'on' : 'off'}`, () => switchBuff(this, b, on));
+  }
+  /* An edit to how long a buff lasts. A buff that is on starts over with the new duration. */
+  setBuffDuration(i, field, value) {
+    this.setItem('buffs', i, field, value);
+    const b = (this.data.buffs || [])[i];
+    if (b && field === 'lasts' && !value) { b.rounds = ''; delete b.held; }
+    if (b?.on) switchBuff(this, b, true);
+  }
+  endCombat() { return endCombat(this); }
   meterStyle(...a) { return meterStyle(this, ...a); }
   setMeterStyle(...a) { return setMeterStyle(this, ...a); }
   meterSpec(...a) { return meterSpec(this, ...a); }
