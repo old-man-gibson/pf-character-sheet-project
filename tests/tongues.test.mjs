@@ -1,5 +1,5 @@
 /** Tests for the languages of the game: there and back. Run: node tests/tongues.test.mjs */
-import { LANGUAGES, LOST, MARKS, alphabet, detect, findLanguage, hear, speak, stem, word, write } from '../app/js/tongues.js';
+import { LANGUAGES, LOST, MARKS, alphabet, detect, findLanguage, follows, hear, listen, voices, speak, stem, word, write } from '../app/js/tongues.js';
 import { ENDINGS, analyse, inflect } from '../app/js/tongues-english.js';
 import { WORDS } from '../app/js/tongues-words.js';
 
@@ -338,6 +338,29 @@ check('a vowel alone has its own letter', write('i', 'vanaran'), 'इ');
 check('a closing consonant has its own sign in Celestial', [...write('lal', 'celestial')].length, 2);
 check('Terran is whole syllables', [...write('gudu', 'terran')].length, 2);
 check('Rougarou runs right to left, and is the same text', [LANGUAGES.rougarou.rtl, hear(speak('The wolf will howl.', 'rougarou').script).english], [true, 'Wolf will howl.']);
+
+console.log('who is there: a line is only English to someone who follows it');
+const overheard = speak('They will not sell the gold.', 'infernal').script;
+const dwarf = { known: ['Common', 'Dwarven', 'Undercommon'] };
+check('a language they have', follows('dwarven', dwarf), true);
+check('one they do not', follows('infernal', dwarf), false);
+check('a name that is no language here is passed over', follows('dwarven', { known: ['Common', 'Klingon', 'Dwarven'] }), true);
+check('names as a sheet writes them', ['d\'ziriak', 'DARK FOLK', ' Dwarvish '].map((n) => findLanguage(n)?.id), ['dziriak', 'darkfolk', 'dwarven']);
+check('or all on one line', follows('elven', { known: 'Common, Elven; Sylvan' }), true);
+check('someone with nothing follows nothing', [follows('dwarven'), follows('dwarven', {})], [false, false]);
+check('a line they do not follow gives no English', listen(overheard, dwarf),
+  { language: 'infernal', understood: false, english: null, unknown: [] });
+check('one they do, does', listen(overheard, { known: ['Infernal'] }),
+  { language: 'infernal', understood: true, english: 'They will not sell gold.', unknown: [] });
+check('comprehend languages: follows everything', listen(overheard, { known: [], understandsAll: true }).english, 'They will not sell gold.');
+check('but says only what they have', voices({ known: ['Dwarven'], understandsAll: true }).map((l) => l.id), ['dwarven']);
+check('tongues and truespeech: says everything', voices({ speaksAll: true }).length, 40);
+check('and so follows everything', listen(overheard, { speaksAll: true }).understood, true);
+check('every language, with either', Object.values(LANGUAGES).filter((l) => !follows(l, { understandsAll: true }) || !follows(l, { speaksAll: true })), []);
+check('Protean too', listen(speak('a secret', 'protean').script, { understandsAll: true }).english, 'a secret');
+check('what they can say is what they have', voices(dwarf).map((l) => l.id), ['dwarven', 'undercommon']);
+check('a line in our letters needs its language named', listen('zarg ok zund', dwarf), { language: null, understood: false, english: null, unknown: [] });
+check('and is then followed or not like any other', [listen('zarg ok zund', dwarf, 'dwarven').english, listen('zarg ok zund', { known: ['Elven'] }, 'dwarven').understood], ['Gold and fire', false]);
 
 console.log('every script says which language it is');
 const EVERY = Object.values(LANGUAGES);

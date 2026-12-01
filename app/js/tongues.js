@@ -1591,13 +1591,16 @@ const SMALL = set('the a an i me you he him she it we us they them my your his h
   + 'is are am be was were been not no yes and or but of to in on at with for from by this that '
   + 'what who where when why how will have do can all if there here');
 
+/** A name as it is compared: its letters alone, so "D'ziriak" is "dziriak" and "Dark Folk" is "Darkfolk". */
+const plain = (name) => String(name ?? '').toLowerCase().replace(/[^a-z]/g, '');
+
 /** The language a name means ("Dwarven", "dwarvish", the object itself), or null. */
 export function findLanguage(name) {
   if (name && typeof name === 'object') return name;
-  const key = String(name ?? '').trim().toLowerCase();
+  const key = plain(name);
   if (!key) return null;
   for (const lang of Object.values(LANGUAGES)) {
-    if (lang.id === key || lang.name.toLowerCase() === key || lang.aliases.includes(key)) return lang;
+    if (lang.id === key || plain(lang.name) === key || lang.aliases.includes(key)) return lang;
   }
   return null;
 }
@@ -2252,4 +2255,52 @@ export function hear(text, language) {
   out = out.replace(/(^|[.!?]\s+|\n\s*)(["'“‘(]?)(\p{Ll})/gu, (m, a, q, c) => a + q + c.toUpperCase());
   out = out.replace(/\bi\b/g, 'I');
   return { english: out.trim(), unknown };
+}
+
+/* ------------------------------------------------------------ who is there */
+
+/**
+ * Someone at the table, as far as languages go: `{ known, understandsAll,
+ * speaksAll }`. `known` is the languages they have, as a sheet lists them: a
+ * list of names, or one line of them with commas between ("Common, Dwarven").
+ * A name that is no language here is passed over. `understandsAll` is someone
+ * who follows whatever is said without having the language (comprehend
+ * languages); `speaksAll` is someone who can also say it (tongues,
+ * truespeech), and so follows it too.
+ */
+function having(who = {}) {
+  const names = Array.isArray(who.known) ? who.known : String(who.known ?? '').split(/[,;]/);
+  return {
+    known: new Set(names.map(findLanguage).filter(Boolean)),
+    hears: !!(who.understandsAll || who.speaksAll),
+    says: !!who.speaksAll,
+  };
+}
+
+/** Whether `who` follows a line said in `language`. */
+export function follows(language, who) {
+  const lang = need(language);
+  const { known, hears } = having(who);
+  return hears || known.has(lang);
+}
+
+/** The languages `who` can say a line in: the ones they have, or every one. */
+export function voices(who) {
+  const { known, says } = having(who);
+  return Object.values(LANGUAGES).filter((lang) => says || known.has(lang));
+}
+
+/**
+ * A line as `who` hears it. Returns `{ language, understood, english,
+ * unknown }`: the language's id (null when the line is in our letters and none
+ * was named), whether they follow it, and if they do, what `hear` makes of
+ * it. Someone who does not follow it gets no English at all: the line is all
+ * they have.
+ */
+export function listen(text, who, language) {
+  const source = String(text ?? '');
+  const lang = language ? need(language) : detect(source);
+  if (!lang) return { language: null, understood: false, english: null, unknown: [] };
+  if (!follows(lang, who)) return { language: lang.id, understood: false, english: null, unknown: [] };
+  return { language: lang.id, understood: true, ...hear(source, lang) };
 }
