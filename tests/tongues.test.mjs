@@ -115,7 +115,7 @@ check('a word differs between them',
   SAMPLE.filter((w) => new Set(FIRST.map((l) => word(w, l))).size < FIRST.length), []);
 const length = (lang) => SAMPLE.reduce((n, w) => n + word(w, lang).length, 0);
 check('Elven runs longer than Dwarven', length(LANGUAGES.elven) > length(LANGUAGES.dwarven), true);
-check('longest spelling first', write('sht', 'infernal'), 'ⱋ');
+check('longest spelling first', write('shta', 'infernal'), 'ⱋⰰ');
 check('runes', write('thun', 'dwarven'), 'ᚦᚢᚾ');
 
 console.log('a line');
@@ -629,6 +629,38 @@ console.log('a sentence, the grammar\'s way');
   check('whole lines, there and back', ['elven', 'tengu', 'draconic', 'dziriak', 'treant', 'vegepygmy', 'aboleth', 'samsaran', 'nagaji'].map((id) => hear(speak('Their hunters will not open the old gate. Do you know the way?', id).script).english),
     Array(9).fill(0).map((_, k) => hear(speak('Their hunters will not open the old gate. Do you know the way?', ['elven', 'tengu', 'draconic', 'dziriak', 'treant', 'vegepygmy', 'aboleth', 'samsaran', 'nagaji'][k], { plain: true }).script).english));
   check('the words that tell one language from another are untouched', ALL.filter((l) => guess(speak('They will not sell the gold and fire.', l).roman)?.id !== l.id).map((l) => l.id), []);
+}
+
+console.log('a script has habits: what is written is not the sounds one by one');
+{
+  const HABITS = ALL.filter((l) => l.spelling || l.closers);
+  /** How many signs a word would take at a sign to a sound: its letters, the longest first. */
+  const sounds = (roman) => roman.replace(/sht|sh|th|kh|ch|zh|dz|ts|ng|dj|tj/g, '.').replace(/'/g, '').length;
+  check('the alphabets that have them', HABITS.map((l) => l.id),
+    ['dwarven', 'infernal', 'abyssal', 'undercommon', 'orc', 'sylvan', 'aklo', 'necril', 'draconic', 'giant']);
+  for (const lang of [...HABITS, LANGUAGES.elven]) {
+    const off = LIST.slice(0, 3000).filter((w) => word(w, lang) && [...write(word(w, lang), lang)].filter((c) => c !== "'").length !== sounds(word(w, lang))).length;
+    check(`${lang.name}: many a word has more signs or fewer than sounds`, off > 300, true);
+  }
+  const signs = (w, id) => [...write(w, id)];
+  check('Infernal closes a word that ends on a consonant with a sign nobody says', [signs('xush', 'infernal').length, signs('xusha', 'infernal').length], [4, 4]);
+  check('and writes a vowel and its n as one', signs('zenta', 'infernal').length, 4);
+  check('Abyssal keeps Infernal\'s letter where the sound moved', write('cha', 'abyssal').toLowerCase(), write('sha', 'infernal'));
+  check('Undercommon is spelled as Elven was said', write('zaush', 'undercommon'), 'ႧჁႱ');
+  check('Elven writes two vowels said as one with one letter', signs('thaea', 'elven').length, 3);
+  check('Dwarven cuts a doubled letter once, and no n before a stop', [write('zuddok', 'dwarven'), write('dunk', 'dwarven')], [write('zudok', 'dwarven'), write('duk', 'dwarven')]);
+  check('Orc\'s letter for k before u says the u itself', signs('kuk', 'orc').length, 2);
+  check('Aklo writes a vowel caught and said again as one sign', signs("xa'ax", 'aklo').length, 3);
+  check('Giant has one rune for g and k', write('gog', 'giant'), write('kok', 'giant'));
+  check('Orc has three letters for k', new Set(['ka', 'ko', 'ki'].map((w) => signs(w, 'orc')[0])).size, 3);
+  check('Draconic leaves the vowels inside a word unwritten', [signs('shar', 'draconic').length, signs('ashar', 'draconic').length, signs('shara', 'draconic').length], [2, 3, 3]);
+  check('Necril too, and closes every word with a picture', [signs('teshhus', 'necril').length, [...LANGUAGES.necril.closers].includes(signs('teshhus', 'necril').at(-1))], [6, true]);
+  check('the same word is closed by the same picture whatever its ending', new Set(['hunt', 'hunts', 'hunted', 'hunting'].map((w) => signs(word(w, 'necril'), 'necril').at(-1))).size, 1);
+  check('Sylvan writes u with two letters', signs('shush', 'sylvan').length, 4);
+  check('every hand-set word comes back from its script, with its endings', ALL.flatMap((l) => [...SET].flatMap((w) => ['', 's', 'past'].map((e) => inflect(w, e))
+    .filter((f) => word(f, l) && hear(word(f, l), l).english !== hear(write(word(f, l), l), l).english).map((f) => `${l.id}:${f}`))), []);
+  check('a name spelled out is still a sign to a letter', HABITS.filter((l) => hear(speak('I saw Valeros and Merisiel there.', l, { immersion: true, names: ['Valeros', 'Merisiel'] }).script).english
+    !== hear(speak('I saw Valeros and Merisiel there.', l, { plain: true, names: ['Valeros', 'Merisiel'] }).roman, l).english).map((l) => l.id), []);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

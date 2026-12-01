@@ -232,7 +232,15 @@ const set = (s) => s.split(' ').map((x) => (x === '_' ? '' : x));
  *   grammar    which of the GRAMMARS it follows
  *   affixes    affixes set by hand in place of the ones made for it, each as
  *              it is written in `shaped`
- *   letters    our spelling to the script's, longest match first
+ *   letters    our spelling to the script's, longest match first. A key in
+ *              capitals is no sound of ours: a sign only `spelling` writes
+ *   spelling   the script's habits, each `[what is said, what is written]`,
+ *              taken in order before the letters are: a sound that goes
+ *              unwritten, two that share a sign, a sign that is not said. A
+ *              word in the script is then not its sounds one by one, as no
+ *              real writing is, and it is read back whole from the
+ *              dictionary all the same
+ *   closers    signs that are not said, one of which closes every word
  *   stops      punctuation the script has its own marks for
  *
  * A language may come of others (`from`): its word for a thing is then a
@@ -303,10 +311,14 @@ export const LANGUAGES = {
       axe: 'bardak', hammer: 'dolgan', hall: 'garn', kin: 'durn', king: 'karn',
       friend: 'hadrim', enemy: 'gorzak', death: 'murn', fire: 'zund', hello: 'hurrak',
     },
+    // As runes were cut: a letter said twice is cut once, an n before a k not at all,
+    // and two sounds that run together are bound into one rune.
+    spelling: [['(.)\\1', '$1'], ['n(?=k)', '']],
     letters: {
       a: 'ᚨ', b: 'ᛒ', d: 'ᛞ', e: 'ᛖ', f: 'ᚠ', g: 'ᚷ', h: 'ᚺ', i: 'ᛁ', j: 'ᛃ', k: 'ᚲ',
       l: 'ᛚ', m: 'ᛗ', n: 'ᚾ', o: 'ᛟ', p: 'ᛈ', r: 'ᚱ', s: 'ᛊ', t: 'ᛏ', u: 'ᚢ', w: 'ᚹ',
       z: 'ᛉ', th: 'ᚦ', ng: 'ᛜ',
+      ai: 'ᛠ', kr: 'ᚫ', gr: 'ᚸ', dr: 'ᛤ', br: 'ᚮ', sk: 'ᚯ', rk: 'ᚰ', rn: 'ᚬ', rd: 'ᛧ', nd: 'ᚭ', zd: 'ᚼ', rg: 'ᚶ',
     },
     latin: { c: 'ᚳ', q: 'ᛢ', v: 'ᚡ', x: 'ᛪ', y: 'ᚤ' },
     stops: { '.': '᛬', ',': '᛫' },
@@ -348,10 +360,12 @@ export const LANGUAGES = {
       song: 'siorae', water: 'neal', home: 'valea', king: 'tharion', sword: 'liseth',
       friend: 'nethian', enemy: 'vorath', death: 'nuvael', fire: 'fiara', hello: 'sialae',
     },
+    // Two vowels that are said as one are written as one, in letters kept for nothing else.
     letters: {
       a: 'ა', b: 'ბ', g: 'გ', d: 'დ', e: 'ე', v: 'ვ', z: 'ზ', i: 'ი', k: 'კ', l: 'ლ',
       m: 'მ', n: 'ნ', o: 'ო', p: 'პ', r: 'რ', s: 'ს', t: 'ტ', u: 'უ', f: 'ფ', h: 'ჰ',
       th: 'თ', sh: 'შ', ch: 'ჩ',
+      ae: 'ჱ', ia: 'ჴ', ea: 'ჵ', ie: 'ჷ', ai: 'ჸ', io: 'ჹ',
     },
     latin: { c: 'ც', j: 'ჯ', q: 'ყ', w: 'ჳ', x: 'ხ', y: 'ჲ' },
     stops: {},
@@ -393,10 +407,14 @@ export const LANGUAGES = {
       lord: 'archox', mortal: 'mortalix', gold: 'aurix', sword: 'gladax',
       friend: 'sokir', enemy: 'oshtix', death: 'mortix', fire: 'azhur', hello: 'xaresh',
     },
+    // An old book hand. A vowel and the n after it are one sign where no vowel follows,
+    // and a word that ends on a consonant is closed with a sign nobody says.
+    spelling: [['en(?![aeiou])', 'E'], ['on(?![aeiou])', 'O'], ['([^aeiouEO])$', '$1Y']],
     letters: {
       a: 'ⰰ', b: 'ⰱ', v: 'ⰲ', g: 'ⰳ', d: 'ⰴ', e: 'ⰵ', z: 'ⰸ', i: 'ⰻ', k: 'ⰽ', l: 'ⰾ',
       m: 'ⰿ', n: 'ⱀ', o: 'ⱁ', p: 'ⱂ', r: 'ⱃ', s: 'ⱄ', t: 'ⱅ', u: 'ⱆ', f: 'ⱇ', x: 'ⱈ',
       zh: 'ⰶ', dz: 'ⰷ', ts: 'ⱌ', ch: 'ⱍ', sh: 'ⱎ', sht: 'ⱋ',
+      ia: 'ⱑ', E: 'ⱔ', O: 'ⱘ', Y: 'ⱐ',
     },
     latin: { c: 'ⱌ', h: 'ⱍ', j: 'ⰼ', q: 'ⱊ', w: 'ⱉ', y: 'ⱏ' },
     stops: {},
@@ -431,10 +449,13 @@ export const LANGUAGES = {
     },
     // Only where the wearing-down left two words the same.
     words: { on: 'uch', from: 'ogg', were: 'ochad', been: 'ozkad' },
+    // Infernal's spelling where the sound has moved since, and none of its care: no closing sign.
+    spelling: [['cht', 'sht'], ['ch', 'sh'], ['on(?![aeiou])', 'O']],
     letters: {
       a: 'ⰰ', b: 'ⰱ', v: 'ⰲ', g: 'ⰳ', d: 'ⰴ', e: 'ⰵ', z: 'ⰸ', i: 'ⰻ', k: 'ⰽ', l: 'ⰾ',
       m: 'ⰿ', n: 'ⱀ', o: 'ⱁ', p: 'ⱂ', r: 'ⱃ', s: 'ⱄ', t: 'ⱅ', u: 'ⱆ', f: 'ⱇ', x: 'ⱈ',
       zh: 'ⰶ', dz: 'ⰷ', ts: 'ⱌ', ch: 'ⱍ', sh: 'ⱎ', sht: 'ⱋ',
+      O: 'ⱘ',
     },
     // Infernal's letters, large and small as the hand pleases; every word has a large one.
     casing: 'mixed',
@@ -479,10 +500,13 @@ export const LANGUAGES = {
     },
     words: {},
     // The old capitals of Elven's letters.
+    // Spelled as Elven was said before it went under: the letters stayed when the sounds moved.
+    spelling: [['ssh', 'ss'], ['sh', 's'], ['z', 'th'], ['au', 'ae'], ['ua', 'ea'], ['ui', 'ie'], ['oi', 'ai'], ['uo', 'io']],
     letters: {
       a: 'Ⴀ', b: 'Ⴁ', g: 'Ⴂ', d: 'Ⴃ', e: 'Ⴄ', v: 'Ⴅ', z: 'Ⴆ', i: 'Ⴈ', k: 'Ⴉ', l: 'Ⴊ',
       m: 'Ⴋ', n: 'Ⴌ', o: 'Ⴍ', p: 'Ⴎ', r: 'Ⴐ', s: 'Ⴑ', t: 'Ⴒ', u: 'Ⴓ', f: 'Ⴔ', h: 'Ⴠ',
       th: 'Ⴇ', sh: 'Ⴘ', ch: 'Ⴙ',
+      ae: 'Ⴡ', ia: 'Ⴤ', ea: 'Ⴥ', ie: 'Ⴧ', ai: 'Ⴭ',
     },
     latin: { c: 'Ⴚ', j: 'Ⴟ', q: 'Ⴗ', w: 'Ⴣ', x: 'Ⴞ', y: 'Ⴢ' },
     stops: {},
@@ -513,6 +537,10 @@ export const LANGUAGES = {
       war: 'gruk', blood: 'zog', kill: 'grash', chief: 'urzag', enemy: 'skarg',
       friend: 'broz', strong: 'grum', death: 'mog', fire: 'ghaz', hello: 'hrak',
     },
+    // Three letters for one sound, by the vowel that follows: one that says its own u,
+    // and stands before o as well; before i the one that is also g; and the plain one
+    // otherwise. Nothing is written twice.
+    spelling: [['(.)\\1', '$1'], ['ku', 'q'], ['k(?=o)', 'q'], ['k(?=[ie])', 'g']],
     letters: {
       a: '𐌀', b: '𐌁', g: '𐌂', d: '𐌃', e: '𐌄', v: '𐌅', z: '𐌆', h: '𐌇', th: '𐌈', i: '𐌉',
       k: '𐌊', l: '𐌋', m: '𐌌', n: '𐌍', o: '𐌏', p: '𐌐', sh: '𐌑', q: '𐌒', r: '𐌓', s: '𐌔',
@@ -652,10 +680,13 @@ export const LANGUAGES = {
       tree: 'eloth', forest: 'silfeya', moon: 'luneya', dream: 'ashiel', dance: 'riyal',
       friend: 'feyli', flower: 'melis', hello: 'aleya',
     },
+    // Its u is written with two letters, and its ti with one.
+    spelling: [['u', 'ou']],
     letters: {
       a: 'ⲁ', b: 'ⲃ', g: 'ⲅ', d: 'ⲇ', e: 'ⲉ', z: 'ⲍ', th: 'ⲑ', i: 'ⲓ', k: 'ⲕ', l: 'ⲗ',
       m: 'ⲙ', n: 'ⲛ', o: 'ⲟ', p: 'ⲡ', r: 'ⲣ', s: 'ⲥ', t: 'ⲧ', u: 'ⲩ', f: 'ϥ', sh: 'ϣ',
       h: 'ϩ', w: 'ⲱ', y: 'ⲏ', kh: 'ϧ',
+      ti: 'ϯ',
     },
     latin: { c: 'ϭ', j: 'ϫ', q: 'ⲭ', v: 'ⲫ', x: 'ⲝ' },
     stops: {},
@@ -688,6 +719,8 @@ export const LANGUAGES = {
       poss: { suffix: ["'th", "'th"] },
     },
     words: {},
+    // A vowel caught in the throat and said again is one sign, and so is ug.
+    spelling: [["a'a", 'e'], ["u'u", 'i'], ['ug', 'w']],
     letters: {
       a: '𐌰', b: '𐌱', g: '𐌲', d: '𐌳', e: '𐌴', q: '𐌵', z: '𐌶', h: '𐌷', th: '𐌸', i: '𐌹',
       k: '𐌺', l: '𐌻', m: '𐌼', n: '𐌽', j: '𐌾', u: '𐌿', p: '𐍀', r: '𐍂', s: '𐍃', t: '𐍄',
@@ -722,6 +755,10 @@ export const LANGUAGES = {
       death: 'mekhet', dead: 'nekh', bone: 'seqet', soul: 'shenu', tomb: 'khemet',
       king: 'neshu', life: 'unkh', hello: 'hetem',
     },
+    // As the tombs have it: inside a word a, e and o go unwritten, and every word is
+    // closed by a picture that is not said.
+    spelling: [['(?<=[^aeiou])[aeo](?=[^aeiou])', '']],
+    closers: '𓀀𓂻𓏛𓈉',
     letters: {
       a: '𓄿', i: '𓇋', e: '𓇌', u: '𓅱', o: '𓍯', b: '𓃀', p: '𓊪', f: '𓆑', m: '𓅓', n: '𓈖',
       r: '𓂋', h: '𓉔', kh: '𓐍', z: '𓊃', s: '𓋴', sh: '𓈙', q: '𓈎', k: '𓎡', g: '𓎼', t: '𓏏',
@@ -1143,6 +1180,9 @@ export const LANGUAGES = {
     },
     // Carved, not written: its letters were made for stone. They run right to left.
     rtl: true,
+    // Consonants, and little else. Inside a word a, e and o go unwritten; ua and ei are
+    // written by the half-vowel in them.
+    spelling: [['ua', 'u'], ['ei', 'i'], ['(?<=[^aeiou])[aeo](?=[^aeiou])', '']],
     letters: {
       a: '𐩱', e: '𐩲', i: '𐩺', o: '𐩶', u: '𐩥', b: '𐩨', g: '𐩴', d: '𐩵', h: '𐩠', k: '𐩫',
       l: '𐩡', m: '𐩣', n: '𐩬', q: '𐩤', r: '𐩧', s: '𐩯', sh: '𐩦', t: '𐩩', th: '𐩻', x: '𐩭',
@@ -1177,6 +1217,9 @@ export const LANGUAGES = {
       the: '', a: '', an: '', stone: 'grom', big: 'thrum', small: 'bik', crush: 'krond',
       mountain: 'hulg', hello: 'hodr',
     },
+    // Sixteen runes for all of it: one for g and k, one for d and t, one for b and p,
+    // nothing cut twice, and no n before a stop.
+    spelling: [['(.)\\1', '$1'], ['n(?=[kgdt])', ''], ['g', 'k'], ['d', 't'], ['b', 'p']],
     letters: {
       a: 'ᚪ', b: 'ᛓ', d: 'ᛑ', e: 'ᛂ', g: 'ᚵ', h: 'ᚻ', i: 'ᛇ', k: 'ᚴ', l: 'ᛛ', m: 'ᛘ',
       n: 'ᚿ', o: 'ᚩ', p: 'ᛔ', r: 'ᛦ', s: 'ᛋ', t: 'ᛐ', u: 'ᚣ', th: 'ᚧ', z: 'ᛎ', w: 'ᚥ',
@@ -2060,6 +2103,7 @@ function unmark(lang, token, depth = 2) {
   // Written, a script that sets its letters apart sets the mark apart too.
   const apart = lang.spacing?.letter ?? '';
   for (const [id, roman] of marksOf(lang)) {
+    // Written, the mark is spelled on its own beside the word, whatever the script's habits.
     for (const piece of new Set([roman, grammar.lead ? script(roman) + apart : apart + script(roman)])) {
       if (token.length <= piece.length || !(grammar.lead ? token.startsWith(piece) : token.endsWith(piece))) continue;
       const inner = unmark(lang, grammar.lead ? token.slice(piece.length) : token.slice(0, -piece.length), depth - 1);
@@ -2134,25 +2178,41 @@ function prepare(lang, whole = true) {
       0xac00 + ((i ? initials[i] : 11) * 21 + vowels[v]) * 28 + (f ? finals[f] : 0)));
   } else if (lang.spacing) {
     glyphs = (roman) => (roman.match(letter) || []).map((m) => lang.letters[m]).join(lang.spacing.letter);
-  } else glyphs = (roman) => roman.replace(letter, (m) => lang.letters[m]);
+  } else {
+    // A script has habits of its own, and what is written is not the sounds one by one.
+    const habits = (lang.spelling ?? []).map(([from, to]) => [new RegExp(from, 'g'), to]);
+    const closers = lang.closers ? [...lang.closers] : null;
+    glyphs = (roman) => {
+      let spelt = roman;
+      for (const [from, to] of habits) spelt = spelt.replace(from, to);
+      const written = spelt.replace(letter, (m) => lang.letters[m]);
+      // A sign that is not said closes the word: which, the word's opening settles.
+      return closers && /[a-z]/.test(roman) ? written + closers[hash(/^[^aeiou]*[aeiou]*/.exec(roman)[0]) % closers.length] : written;
+    };
+  }
   // What a written word is looked up under: its letters, large or small alike.
   const script = (roman) => glyphs(roman).toLowerCase();
   const there = new Map();
   const back = new Map();
   const forms = (word) => ['', ...ENDINGS].map((e) => [inflect(lang, word, e), e]);
   // A spelling is free when none of its forms is anything yet, and no two of them are the same.
+  // The forms last looked at, each with how it is written: `free` and then `enter` want the same ones.
+  let seen = null;
+  const formsOf = (word) => {
+    if (seen?.word !== word) seen = { word, list: forms(word).map(([f, e]) => [f, e, script(f)]) };
+    return seen.list;
+  };
   const free = (word) => {
-    const ours = forms(word).map(([f]) => f);
-    const theirs = ours.map(script);
-    return [...ours, ...theirs].every((f) => !back.has(f))
-      && new Set(ours).size === ours.length && new Set(theirs).size === theirs.length;
+    const list = formsOf(word);
+    if (list.some(([f, , written]) => back.has(f) || back.has(written))) return false;
+    return new Set(list.map(([f]) => f)).size === list.length && new Set(list.map(([, , written]) => written)).size === list.length;
   };
   const enter = (root, word, all) => {
     there.set(root, word);
-    for (const [f, e] of forms(word)) {
-      if (!all && (back.has(f) || back.has(script(f)))) continue;
+    for (const [f, e, written] of formsOf(word)) {
+      if (!all && (back.has(f) || back.has(written))) continue;
       back.set(f, [root, e]);
-      back.set(script(f), [root, e]);
+      back.set(written, [root, e]);
     }
   };
 
@@ -2352,7 +2412,7 @@ export function alphabet(language) {
   if (own) return own;
   if (lang.cipher) own = new Set(signs(lang));
   else {
-    own = new Set(Object.values(lang.letters).join('') + Object.values(lang.latin || {}).join(''));
+    own = new Set(Object.values(lang.letters).join('') + Object.values(lang.latin || {}).join('') + (lang.closers ?? ''));
     if (lang.abugida) {
       const { consonants, vowels, virama } = lang.abugida;
       for (const c of Object.values(consonants).join('') + Object.values(vowels).flat().join('') + virama) own.add(c);
@@ -2533,7 +2593,16 @@ export function speak(text, language, { names = [], seed, immersion = false, pla
 
   const unknown = [];
   const between = lang.spacing ? lang.spacing.word : (lang.joiner || ' ');
-  const { spellOut, particles, script: lookup } = prepare(lang);
+  const { spellOut, particles, script: lookup, draw } = prepare(lang);
+  const apart = lang.spacing?.letter ?? '';
+  /** A word with marks on it, written: the word as it is always written, and each mark written beside it. */
+  const marked_ = (plain, ids, pen) => {
+    let out = pen(ids[0] === 'soft' ? soften(lang, plain) : plain);
+    for (const id of ids) {
+      if (id !== 'soft') out = grammar.lead ? pen(marksOf(lang).get(id)) + apart + out : out + apart + pen(marksOf(lang).get(id));
+    }
+    return out;
+  };
   const grammar = GRAMMARS[lang.grammar];
   /** A possessive ending on something spelled out: set off, so the two can be told apart. */
   const ownedSign = (tail) => (tail ? (tail.startsWith("'") ? '' : "'") + write(tail, lang) : '');
@@ -2615,7 +2684,7 @@ export function speak(text, language, { names = [], seed, immersion = false, pla
       continue;
     }
     // What the word wears for its part in the sentence.
-    if (p.marks?.length) said = said.map(([ours]) => [mark(lang, ours, p.marks), write(mark(lang, ours, p.marks), lang)]);
+    if (p.marks?.length) said = said.map(([ours]) => [mark(lang, ours, p.marks), marked_(ours, p.marks, draw)]);
     const big = carry || p.big;
     carry = false;
     const joined = said.map(([ours]) => ours).join(lang.joiner || ' ');
@@ -2629,7 +2698,7 @@ export function speak(text, language, { names = [], seed, immersion = false, pla
   const sound = (plain, ids) => {
     const worn = mark(lang, plain, ids);
     const same = (found, stem) => !!found && found.stem === stem && found.ids.join() === ids.join();
-    return same(unmark(lang, worn), plain) && same(unmark(lang, lookup(worn)), lookup(plain));
+    return same(unmark(lang, worn), plain) && same(unmark(lang, marked_(plain, ids, lookup)), lookup(plain));
   };
   /** What a clause asks of the words about it: the small words that say so. */
   const HEARD = /^(say|says|said|tell|tells|told|hear|hears|heard|rumor|rumors|rumour|rumours|story|stories|legend|legends)$/;
