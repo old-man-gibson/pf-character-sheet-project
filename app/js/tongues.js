@@ -52,7 +52,7 @@
  *
  * Nothing here touches the document or the page.
  */
-import { AFFIXES, ENDINGS, analyse, inflect as inflectEnglish, parts, roles, shape } from './tongues-english.js';
+import { AFFIXES, ENDINGS, STRONG, analyse, inflect as inflectEnglish, parts, roles, shape } from './tongues-english.js';
 import { KINDS, WORDS } from './tongues-words.js';
 
 /* ------------------------------------------------------------------ hash */
@@ -230,6 +230,20 @@ const set = (s) => s.split(' ').map((x) => (x === '_' ? '' : x));
  *   words      the words set by hand, each its own; an empty one is not said
  *              at all, and so does not come back
  *   grammar    which of the GRAMMARS it follows
+ *   rigid      how set in its ways the people who speak it are, 0 to 4 (2 if
+ *              not given). A stiff old language (4) keeps every old odd form
+ *              of its commonest words, says every mark the grammar asks, and
+ *              lets no sound give way to the next; a loose one (0) has worn
+ *              the odd forms smooth, drops a mark as often as not, and runs
+ *              its sounds together
+ *   spread     how far apart its speakers live for how easily they meet, 0
+ *              to 3 (1 if not given). Past 1 there is more than one way to
+ *              end a word or build one, and a word takes whichever it fell to
+ *   loans      what it has other people's words for, each kind of thing (see
+ *              DOMAINS) to the language it had them from. A borrowed word is
+ *              the lender's, said with the borrower's own sounds
+ *   says       small words it says beside its grammar's (see GRAMMARS): `up`
+ *              and `down`, for speaking to one's better or one's lesser
  *   affixes    affixes set by hand in place of the ones made for it, each as
  *              it is written in `shaped`
  *   letters    our spelling to the script's, longest match first. A key in
@@ -281,6 +295,9 @@ export const LANGUAGES = {
     aliases: ['dwarvish'],
     script: 'Runic',
     grammar: 'norse',
+    rigid: 3,
+    spread: 1,
+    loans: { forest: 'elven', magic: 'elven' },
     initials: set('k kh g d t th b r z m n h l d g b z k dr kr gr br thr sk st _'),
     onsets: set('k g d t b r z m n l d g z r'),
     clusters: set('dr gr kr br zd'),
@@ -330,6 +347,9 @@ export const LANGUAGES = {
     aliases: ['elvish'],
     script: 'Georgian',
     grammar: 'finnish',
+    rigid: 3,
+    spread: 2,
+    loans: { craft: 'dwarven' },
     initials: set('l n m s th v r f h t d l s n _ _ _ _'),
     onsets: set('l n m s th v r f t d l n r l'),
     clusters: set('lth nd ll nn ss rn lv'),
@@ -377,6 +397,10 @@ export const LANGUAGES = {
     aliases: [],
     script: 'Glagolitic',
     grammar: 'latin',
+    rigid: 3,
+    spread: 1,
+    loans: { grace: 'celestial' },
+    says: 'up down',
     initials: set('z x v sh zh k r t ts b g m n s d z x v vr zr kr shk dz _'),
     onsets: set('z x v sh zh k r t ts b g m n s d l'),
     clusters: set('vr zr kr shk xt st zg'),
@@ -426,6 +450,8 @@ export const LANGUAGES = {
     aliases: [],
     script: 'Glagolitic',
     grammar: 'latin',
+    rigid: 0,
+    spread: 3,
     // Infernal's words, worn down: its hisses gone to growls, its vowels darkened.
     from: [{
       language: 'infernal',
@@ -469,6 +495,9 @@ export const LANGUAGES = {
     aliases: [],
     script: 'Old Georgian',
     grammar: 'finnish',
+    rigid: 1,
+    spread: 1,
+    loans: { trade: 'halfling' },
     // Elven underneath, hushed and darkened, with Dwarven words taken as they are.
     from: [
       {
@@ -518,6 +547,9 @@ export const LANGUAGES = {
     aliases: ['orcish'],
     script: 'Old Italic',
     grammar: 'turkic',
+    rigid: 1,
+    spread: 3,
+    loans: { law: 'infernal', learning: 'elven' },
     initials: set('g gr k kr z zg r m n b d sh t g k z ur _'),
     onsets: set('g k z r m n b d sh t g z'),
     clusters: set('gr kr zg br dr'),
@@ -556,6 +588,9 @@ export const LANGUAGES = {
     aliases: [],
     script: 'Pictures',
     grammar: 'turkic',
+    rigid: 0,
+    spread: 2,
+    loans: { craft: 'dwarven', learning: 'elven' },
     // Orc said higher and faster: every vowel a step up, every stop a step sharper.
     from: [{
       language: 'orc',
@@ -594,6 +629,9 @@ export const LANGUAGES = {
     aliases: [],
     script: 'Shavian',
     grammar: 'dutch',
+    rigid: 1,
+    spread: 1,
+    loans: { war: 'dwarven', magic: 'elven' },
     initials: set('p b t d m n l w h f s th k p b t m h _'),
     onsets: set('p b t d m n l w f s k b m l'),
     clusters: set('bl pl mb nd'),
@@ -626,6 +664,9 @@ export const LANGUAGES = {
     aliases: ['gnomish'],
     script: 'Deseret',
     grammar: 'dutch',
+    rigid: 1,
+    spread: 1,
+    loans: { war: 'dwarven', law: 'infernal' },
     // Halfling with every vowel given a run-up, and endings that take their time.
     from: [{
       language: 'halfling',
@@ -662,6 +703,9 @@ export const LANGUAGES = {
     aliases: [],
     script: 'Coptic',
     grammar: 'celtic',
+    rigid: 2,
+    spread: 2,
+    loans: { craft: 'dwarven', trade: 'halfling' },
     initials: set('l n m s sh f w y r th h t l s f _ _ _'),
     onsets: set('l n m s sh f w y r th t l n'),
     clusters: set('ly ny sy lw'),
@@ -698,6 +742,8 @@ export const LANGUAGES = {
     aliases: [],
     script: 'Gothic',
     grammar: 'celtic',
+    rigid: 4,
+    spread: 0,
     // Sylvan from the far side: soft sounds gone hard, bright vowels gone under.
     from: [{
       language: 'sylvan',
@@ -736,6 +782,8 @@ export const LANGUAGES = {
     aliases: [],
     script: 'Hieroglyphs',
     grammar: 'semitic',
+    rigid: 4,
+    spread: 0,
     initials: set('kh sh h n m r t s k q dj tj n s kh _'),
     onsets: set('kh sh h n m r t s k q dj n t'),
     clusters: set('nkh skh'),
@@ -1115,6 +1163,10 @@ export const LANGUAGES = {
     aliases: [],
     script: 'Ethiopic',
     grammar: 'semitic',
+    rigid: 3,
+    spread: 1,
+    loans: { vice: 'infernal' },
+    says: 'up down',
     // Bright and sonorous. Written a syllable to a sign, a closing consonant with a sign of its own.
     initials: set('l r m n v th s h z sh _ _'),
     onsets: set('l r m n v th s z'),
@@ -1159,6 +1211,8 @@ export const LANGUAGES = {
     aliases: [],
     script: 'Old South Arabian',
     grammar: 'draconic',
+    rigid: 4,
+    spread: 0,
     // Hard and hissing, with a rasp at the back of the throat.
     initials: set('th x k s v d r z sh kr dr vr th x'),
     onsets: set('th x k s v d r z sh l'),
@@ -1198,6 +1252,9 @@ export const LANGUAGES = {
     aliases: [],
     script: 'Younger Runes',
     grammar: 'norse',
+    rigid: 1,
+    spread: 3,
+    loans: { craft: 'dwarven', learning: 'elven' },
     // Few sounds, all of them big. Its runes are cousins of the Dwarven ones, and no two are shared.
     initials: set('g gr th thr k b d h m r st _'),
     onsets: set('g th k b d m r l n'),
@@ -1271,6 +1328,9 @@ export const LANGUAGES = {
     aliases: [],
     script: 'Lycian',
     grammar: 'turkic',
+    rigid: 1,
+    spread: 3,
+    loans: { craft: 'orc', law: 'infernal' },
     // Yips, snarls and something too like laughing.
     initials: set('y g gn h hr r k n sn y h'),
     onsets: set('y g r k n h'),
@@ -1305,6 +1365,8 @@ export const LANGUAGES = {
     aliases: [],
     script: 'Orbs',
     grammar: 'navajo',
+    rigid: 4,
+    spread: 0,
     // Older than speech, and not made for a mouth. Written in rings and discs: whole, halved,
     // quartered, crossed. They are shapes any device can draw, which its first script was not.
     morae: set('bu bo ba boo buu bao gu go ga goo guu gao lu lo la loo luu lao mu mo ma moo muu mao nu no na noo nuu nao phu pho pha phoo phuu phao thu tho tha thoo thuu thao khu kho kha khoo khuu khao glu glo gla gloo gluu glao blu blo bla bloo bluu blao u o a oo uu ao glu blu gloo bloo uu oo'),
@@ -1902,13 +1964,13 @@ function invent(lang, key, salt, only = 0) {
 
 /** A root with its ending put on the language's way. */
 function inflect(lang, word, ending) {
-  let rule = lang.endings[ending];
+  let rule = endingsOf(lang)[ending];
   if (!rule || !word) return word;
   if (Array.isArray(rule)) rule = rule[hash(`${word}:${ending}`) % rule.length];
   if (rule.echo) return word + (/[^aeiou']*[aeiou]+[^aeiou']*$/.exec(word)?.[0] ?? word);
   if (rule.prefix) return rule.prefix + word;
   if (rule.within) { const at = /^[^aeiou]*[aeiou]+/.exec(word)?.[0].length ?? 0; return word.slice(0, at) + rule.within + word.slice(at); }
-  return word + rule.suffix[/[aeiou]$/.test(word) ? 1 : 0];
+  return join(lang, word, rule.suffix[/[aeiou]$/.test(word) ? 1 : 0]);
 }
 
 /** Where a grammar puts an affix: 'back' unless it says otherwise. */
@@ -1952,8 +2014,8 @@ const affixed = new Map();
  * `front` and `back` each a piece in its two forms. Made once, from the
  * language's sounds alone, so they are the same whatever else has been made.
  * A language that comes of another has its parent's, shifted as its words
- * are, where the two share a grammar; and one whose endings are whichever a
- * word fell into (Abyssal) keeps its own beside them, and a word takes either.
+ * are, where the two share a grammar; and one whose speakers live far apart
+ * (`spread`) has rivals beside each, and a word takes whichever it fell to.
  */
 function affixes(lang) {
   let made = affixed.get(lang);
@@ -1965,7 +2027,8 @@ function affixes(lang) {
   const parent = from && LANGUAGES[from.language].grammar === lang.grammar ? affixes(LANGUAGES[from.language]) : null;
   const keys = Object.keys(from?.shifts ?? {}).sort((a, b) => b.length - a.length);
   const shift = (piece) => (keys.length ? piece.replace(new RegExp(keys.join('|'), 'g'), (m) => from.shifts[m]) : piece);
-  const erratic = Object.values(lang.endings).some(Array.isArray);
+  // How many ways there are to build a word: more where the speakers live far apart.
+  const ways = Math.max(1, temper(lang).spread, Object.values(lang.endings).some(Array.isArray) ? 2 : 1);
   // What is taken: the endings, and each piece as it is made.
   const taken = new Set(Object.values(lang.endings).flat()
     .flatMap((rule) => [rule.prefix && `<${rule.prefix}`, rule.within && `<${rule.within}`, ...(rule.suffix ?? []).map((piece) => `>${piece}`)]).filter(Boolean));
@@ -1986,7 +2049,7 @@ function affixes(lang) {
       const theirs = parent?.get(affix)[side === '<' ? 'front' : 'back'];
       let pairs = [set ? [set, set] : theirs ? theirs[0].map(shift) : fresh(affix, side)];
       if (pairs[0].some((piece) => taken.has(side + piece))) pairs = [fresh(affix, side)];
-      else if (theirs && erratic) pairs.push(fresh(affix, side));
+      for (let n = 1; n < ways; n++) pairs.push(fresh(`${affix}~${n}`, side));
       if (!grammar.harmony) pairs = pairs.map(([piece]) => [piece, piece]);
       for (const pair of pairs) for (const piece of pair) taken.add(side + piece);
       entry[side === '<' ? 'front' : 'back'] = pairs;
@@ -2030,7 +2093,7 @@ function build(lang, word, affix, there) {
       return word + (joined || form(back));
     }
     case 'front': return before(form(front));
-    default: return word + form(back);
+    default: return join(lang, word, form(back));
   }
 }
 
@@ -2141,6 +2204,134 @@ function unhop(cells) {
   }
 }
 
+/* ------------------------------------------------- what a people is like */
+
+/** How set in its ways a language is, and how far spread: what it gives, or the middle of each. */
+const temper = (lang) => ({ rigid: lang.rigid ?? 2, spread: lang.spread ?? 1 });
+/** How many of the commonest odd forms (STRONG) a language keeps, by how rigid it is. */
+const KEPT = [4, 12, 30, 60, STRONG.length];
+/** The small words a language says: its grammar's, and its own. */
+const saysOf = (lang) => [...listed_(GRAMMARS[lang.grammar], 'says'), ...listed_(lang, 'says')];
+
+/**
+ * Kinds of thing a people may have had no word for until they met someone
+ * who did. A language's `loans` names a lender for some of these, and its
+ * words for them are then the lender's, reshaped (`adapt`).
+ */
+const DOMAINS = {
+  war: 'war battle army soldier sword shield armor siege spear helmet captain fortress',
+  craft: 'forge anvil iron steel hammer mine ore smith metal furnace chisel tongs',
+  law: 'law contract oath court judge debt tax prison witness guilty treaty verdict',
+  learning: 'book write read letter page ink scroll library scholar school pen study',
+  magic: 'magic spell wizard rune enchant potion wand ritual sorcerer arcane curse charm',
+  trade: 'coin market price merchant trade bargain profit shop wage loan customer goods',
+  forest: 'tree leaf branch deer moss grove bark fern',
+  grace: 'mercy love kind forgive pity hope joy friend gentle peace',
+  vice: 'sin lie cheat steal betray greed envy murder bribe treason',
+};
+
+/** A sound as where in the mouth it is made, how, and whether with the voice. */
+const SOUNDS = {
+  p: [0, 0, 0], b: [0, 0, 1], f: [0, 1, 0], v: [0, 1, 1], m: [0, 3, 1], w: [0, 4, 1],
+  t: [1, 0, 0], d: [1, 0, 1], th: [1, 1, 0], s: [1, 1, 0], z: [1, 1, 1], ts: [1, 2, 0], tz: [1, 2, 0], dz: [1, 2, 1], n: [1, 3, 1], l: [1, 4, 1], r: [1, 4, 1],
+  sh: [2, 1, 0], zh: [2, 1, 1], ch: [2, 2, 0], tj: [2, 2, 0], j: [2, 2, 1], dj: [2, 2, 1], y: [2, 4, 1],
+  k: [3, 0, 0], g: [3, 0, 1], q: [3, 0, 0], kh: [3, 1, 0], x: [3, 1, 0], h: [3, 1, 0], ng: [3, 3, 1],
+};
+const VOWELS = { a: ['e', 'o', 'u', 'i'], e: ['i', 'a', 'o', 'u'], i: ['e', 'u', 'a', 'o'], o: ['u', 'a', 'e', 'i'], u: ['o', 'i', 'a', 'e'] };
+const UNIT = new RegExp(`${Object.keys(SOUNDS).sort((a, b) => b.length - a.length).join('|')}|[aeiou]|.`, 'g');
+const sounded = new Map();
+
+/**
+ * A word of one language as another would say it, having borrowed it: each
+ * sound the borrower lacks becomes the nearest it has, a pair of vowels it
+ * does not say becomes one, and a word that ends as none of its own do gets
+ * a vowel to end on. A word that already fits is left as it is.
+ */
+function adapt(word, borrower) {
+  let own = sounded.get(borrower);
+  if (!own) {
+    const units = [borrower.initials, borrower.onsets, borrower.codas, borrower.finals].flat().join(' ').match(UNIT) ?? [];
+    own = {
+      consonants: [...new Set(units.filter((u) => SOUNDS[u]))],
+      vowels: new Set(borrower.nuclei.join('')),
+      pairs: new Set(borrower.nuclei.filter((n) => n.length > 1)),
+      open: borrower.finals.filter((f) => !f).length * 2 >= borrower.finals.length,
+    };
+    sounded.set(borrower, own);
+  }
+  const near = (unit) => {
+    if (own.consonants.includes(unit) || !own.consonants.length) return unit;
+    const [place, manner, voice] = SOUNDS[unit];
+    let best = own.consonants[0];
+    let least = Infinity;
+    for (const c of own.consonants) {
+      const [p, m, v] = SOUNDS[c];
+      const far = Math.abs(p - place) * 3 + Math.abs(m - manner) * 2 + Math.abs(v - voice);
+      if (far < least) { least = far; best = c; }
+    }
+    return best;
+  };
+  const vowel = (v) => (own.vowels.has(v) ? v : VOWELS[v].find((o) => own.vowels.has(o)) ?? v);
+  let out = '';
+  for (const run of word.match(/[aeiou]+|[^aeiou]+/g) ?? []) {
+    if (/[aeiou]/.test(run)) out += own.pairs.has(run) ? run : vowel(run[0]);
+    else out += (run.match(UNIT) ?? []).map((u) => (SOUNDS[u] ? near(u) : u)).join('');
+  }
+  if (own.open && /[^aeiou]$/.test(out)) out += vowel(/[aeiou](?=[^aeiou]*$)/.exec(out)?.[0] ?? 'a');
+  return out;
+}
+
+/**
+ * A word and what goes on the end of it, joined as the language joins them.
+ * A stiff language sets one against the other and changes nothing. Others
+ * let an n lean to the lips before b, p or m; a looser one drops a vowel
+ * before a vowel; the loosest also harden a sound before a hard one.
+ */
+function join(lang, word, piece) {
+  const { rigid } = temper(lang);
+  if (lang.morae || rigid > 3 || !word || !piece) return word + piece;
+  let stem = word;
+  if (/n$/.test(stem) && /^[bpm]/.test(piece)) stem = `${stem.slice(0, -1)}m`;
+  if (rigid < 3 && stem.length > 2 && /[^aeiou][aeiou]$/.test(stem) && /^[aeiou]/.test(piece)) stem = stem.slice(0, -1);
+  if (rigid < 2 && /[^aeiou][bdgz]$/.test(stem) && /^(p|t|k|s|sh|ch|f|th|kh)/.test(piece)) stem = stem.slice(0, -1) + { b: 'p', d: 't', g: 'k', z: 's' }[stem.at(-1)];
+  return stem + piece;
+}
+
+const ended = new Map();
+/**
+ * A language's endings as they are used. Where its speakers live far apart
+ * (`spread`), the plural and the past have a rival or two beside the one the
+ * language gives, made of its sounds, and a word takes whichever it fell to.
+ */
+function endingsOf(lang) {
+  let made = ended.get(lang);
+  if (made) return made;
+  made = { ...lang.endings };
+  ended.set(lang, made);
+  const rivals = Math.max(0, temper(lang).spread - 1);
+  const taken = new Set(Object.values(lang.endings).flat().flatMap((rule) => rule.suffix ?? []));
+  for (const ending of ['s', 'past']) {
+    const rule = lang.endings[ending];
+    if (!rivals || Array.isArray(rule) || !rule.suffix) continue;
+    const list = [rule];
+    for (let n = 1; n <= rivals; n++) {
+      // A language with few sounds may have no room for another; it then goes without.
+      for (let salt = 0; salt < 200; salt++) {
+        const next = rng(hash(`${lang.id}/${ending}${n}:${salt}`));
+        const close = lang.morae ? pick(lang.morae, next) : (pick(lang.finals.filter((f) => f.length === 1), next) ?? pick(lang.onsets, next));
+        const vowel = pick(lang.nuclei.filter((v) => v.length === 1), next);
+        const suffix = lang.morae ? [close, close] : [vowel + close, pick(lang.onsets, next) + vowel + close];
+        if (suffix.some((piece) => taken.has(piece))) continue;
+        suffix.forEach((piece) => taken.add(piece));
+        list.push({ suffix });
+        break;
+      }
+    }
+    made[ending] = list;
+  }
+  return made;
+}
+
 /**
  * The dictionary: `there`, an English root to the language's; `back`, every
  * form of every word, in our letters and in the script's, to the English
@@ -2154,7 +2345,10 @@ function unhop(cells) {
  * other once it is in, so it is found again the way every word is.
  */
 function prepare(lang, whole = true) {
-  const kept = whole ? prepared : sketched;
+  // Three depths: the whole dictionary; its start (`sketch`); and the start of that, the
+  // words a language has of itself before any it borrows, which is what it lends from.
+  const depth = whole === 'own' ? 0 : whole ? 2 : 1;
+  const kept = [owned_, sketched, prepared][depth];
   let p = kept.get(lang);
   if (p) return p;
   if (lang.cipher) throw new Error(`${lang.name} has no words.`);
@@ -2194,22 +2388,50 @@ function prepare(lang, whole = true) {
   const script = (roman) => glyphs(roman).toLowerCase();
   const there = new Map();
   const back = new Map();
-  const forms = (word) => ['', ...ENDINGS].map((e) => [inflect(lang, word, e), e]);
+  // The commonest words keep an odd form of their own in place of an ending: more of them the stiffer the language.
+  const odd = new Set(STRONG.slice(0, KEPT[temper(lang).rigid]));
+  const lastVowel = new RegExp(`(${[...new Set(lang.nuclei)].sort((a, b) => b.length - a.length).join('|')})([^aeiou]*)$`);
+  /** An odd form: the word with its last vowel another, and no ending at all. */
+  const strong = (word, key) => {
+    // The word is in the key, so that a word spelled again is odd in another way.
+    const next = rng(hash(`${lang.id}!${key}!${word}`));
+    if (lang.morae) {
+      const last = [...lang.morae].sort((a, b) => b.length - a.length).find((m) => word.endsWith(m));
+      return last ? word.slice(0, -last.length) + pick(lang.morae.filter((m) => m !== last), next) : null;
+    }
+    // Its last vowel as the language counts vowels: "yu" is one of Samsaran's.
+    const m = lastVowel.exec(word);
+    const others = m && [...new Set(lang.nuclei)].filter((n) => n !== m[1]);
+    return others?.length ? word.slice(0, m.index) + pick(others, next) + m[2] : null;
+  };
+  /** A root's word with an ending, the ordinary way or its own. */
+  const form = (root, word, e) => {
+    const own = word && odd.has(`${root}:${e}`) ? strong(word, `${root}:${e}`) : null;
+    // Unless that is already another word, said or written: then it takes its ending like any other.
+    const taken = (f) => { const hit = back.get(f); return !!hit && !(hit[0] === root && hit[1] === e); };
+    return own && !taken(own) && !taken(script(own)) ? own : inflect(lang, word, e);
+  };
+  const forms = (word, root) => ['', ...ENDINGS].map((e) => [form(root, word, e), e]);
   // A spelling is free when none of its forms is anything yet, and no two of them are the same.
   // The forms last looked at, each with how it is written: `free` and then `enter` want the same ones.
   let seen = null;
-  const formsOf = (word) => {
-    if (seen?.word !== word) seen = { word, list: forms(word).map(([f, e]) => [f, e, script(f)]) };
+  const formsOf = (word, root) => {
+    if (seen?.word !== word || seen.root !== root) seen = { word, root, list: forms(word, root).map(([f, e]) => [f, e, script(f)]) };
     return seen.list;
   };
-  const free = (word) => {
-    const list = formsOf(word);
+  const free = (word, root) => {
+    const list = formsOf(word, root);
     if (list.some(([f, , written]) => back.has(f) || back.has(written))) return false;
     return new Set(list.map(([f]) => f)).size === list.length && new Set(list.map(([, , written]) => written)).size === list.length;
   };
   const enter = (root, word, all) => {
     there.set(root, word);
-    for (const [f, e, written] of formsOf(word)) {
+    // A word set by hand is not asked whether it is free. Its forms go in one at a
+    // time, each made knowing the ones before it, and one that is taken is left out.
+    const list = all ? formsOf(word, root) : ['', ...ENDINGS].map((e) => [null, e]);
+    for (const [made, e, drawn] of list) {
+      const f = made ?? form(root, word, e);
+      const written = drawn ?? script(f);
       if (!all && (back.has(f) || back.has(written))) continue;
       back.set(f, [root, e]);
       back.set(written, [root, e]);
@@ -2223,7 +2445,7 @@ function prepare(lang, whole = true) {
     return {
       ...f,
       lang: LANGUAGES[f.language],
-      there: prepare(LANGUAGES[f.language], whole).there,
+      there: prepare(LANGUAGES[f.language], whole).there,   // to the same depth
       shift: (word) => (sound ? word.replace(sound, (m) => f.shifts[m]) : word),
     };
   });
@@ -2237,8 +2459,21 @@ function prepare(lang, whole = true) {
     for (const f of parents) { if (n < f.share) return f; n -= f.share; }
     return null;
   };
-  /** A spelling for a root: a parent's word shifted, or one made here. */
+  // The roots this language has from another, each to the language it had it from.
+  // A lender must have the word of itself: two languages do not lend each other the same thing.
+  const lent = new Map();
+  if (!lang.morae) {
+    for (const [domain, lender] of Object.entries(lang.loans ?? {})) {
+      if (LANGUAGES[lender].loans?.[domain]) continue;
+      for (const root of DOMAINS[domain].split(' ')) if (!Object.hasOwn(lang.words, root)) lent.set(root, LANGUAGES[lender]);
+    }
+  }
+  /** A spelling for a root: a lender's or a parent's word reshaped, or one made here. */
   const coin = (root, salt) => {
+    // A borrowed word: the lender's, as this language's mouths make it.
+    const lender = lent.get(root);
+    const theirs_ = lender && prepare(lender, 'own').there.get(root);
+    if (theirs_) return adapt(theirs_, lang) + (salt ? invent(lang, `${root}+`, salt, 1 + Math.floor(salt / 6)) : '');
     const f = parentOf(root);
     const theirs = f?.there.get(root);
     if (theirs === undefined) {
@@ -2262,7 +2497,7 @@ function prepare(lang, whole = true) {
   for (const [root, word] of set) if (word) enter(root, word, false);
   // The small words the grammar says: each a spelling nothing else may have, which means nothing in English.
   const particles = new Map();
-  for (const id of listed_(GRAMMARS[lang.grammar], 'says')) {
+  for (const id of saysOf(lang)) {
     for (let salt = 0; ; salt++) {
       const word = invent(lang, `~${id}`, salt, lang.morae ? 2 : 1);
       if (back.has(word) || back.has(script(word))) continue;
@@ -2279,25 +2514,30 @@ function prepare(lang, whole = true) {
   const place = (root, built) => {
     if (there.has(root)) return;
     // A word built on another is that one's word built on the same way, where that is free.
-    if (built) {
+    if (built && !lent.has(root)) {
       place(built[0], builds().get(built[0]));
       const base = there.get(built[0]);
       const plain = base ? build(lang, base, built[1], there) : '';
       // Taken already: the same with a syllable on the end, as a parent's word has.
       for (let salt = 0; plain && salt < 4; salt++) {
         const word = plain + (salt ? invent(lang, `${root}+`, salt, 1) : '');
-        if (free(word)) { enter(root, word, true); grown.set(root, built); return; }
+        if (free(word, root)) { enter(root, word, true); grown.set(root, built); return; }
       }
     }
     for (let salt = 0; ; salt++) {
       const word = coin(root, salt);
       if (!word) { there.set(root, ''); break; }
-      if (free(word)) { enter(root, word, true); break; }
+      if (free(word, root)) { enter(root, word, true); break; }
     }
   };
   // The words said most are never built: they are spelled before anything they could be built on.
   for (const root of [...parents.flatMap((f) => Object.keys(f.lang.words)), ...SMALL]) place(root);
-  if (whole) for (const root of english()) place(root, builds().get(root));
+  // Then the words languages lend each other, a language's own before the ones it borrowed:
+  // its own are spelled before any dictionary but its own is needed, so a borrower can ask for them.
+  const lendable = Object.values(DOMAINS).flatMap((list) => list.split(' ')).filter((root) => english().has(root));
+  for (const root of lendable) if (!lent.has(root)) place(root);
+  if (depth > 0) for (const root of lendable) place(root);
+  if (depth > 1) for (const root of english()) place(root, builds().get(root));
   const own = alphabet(lang);
   /** Written signs in whatever case the language keeps; `key` settles which, the same every time. */
   const dress = (flat, key) => {
@@ -2329,7 +2569,7 @@ function prepare(lang, whole = true) {
     }
     return out;
   };
-  p = { there, back, grown, particles, script, draw, own, spellOut, spellBack };
+  p = { there, back, grown, lent, particles, script, draw, own, spellOut, spellBack, form: (root, e) => form(root, there.get(root), e) };
   kept.set(lang, p);
   return p;
 }
@@ -2343,6 +2583,7 @@ function prepare(lang, whole = true) {
  * would have known a parent's word that this does not.)
  */
 const sketched = new Map();
+const owned_ = new Map();
 const sketch = (lang) => prepare(lang, false);
 
 /** Make a language's whole dictionary now, if it is not made: the wait a first line in it would have. */
@@ -2382,7 +2623,7 @@ export function word(english_, language) {
   const w = String(english_).toLowerCase();
   const a = stem(w, lang);
   if (!a) return stranger(lang, w);
-  return inflect(lang, prepare(lang).there.get(a.root), a.ending);
+  return prepare(lang).form(a.root, a.ending);
 }
 
 /**
@@ -2396,6 +2637,16 @@ export function built(english_, language) {
   const a = stem(String(english_).toLowerCase(), lang);
   const made = a && prepare(lang).grown.get(a.root);
   return made ? { base: made[0], affix: made[1] } : null;
+}
+
+/**
+ * The language a word was borrowed from, by id: Gnome has its word for
+ * "sword" from Dwarven. Null for a word that is the language's own.
+ */
+export function borrowed(english_, language) {
+  const lang = need(language);
+  const a = stem(String(english_).toLowerCase(), lang);
+  return (a && prepare(lang).lent.get(a.root)?.id) ?? null;
 }
 
 /** A word in our letters, written in the language's script. */
@@ -2704,6 +2955,7 @@ export function speak(text, language, { names = [], seed, immersion = false, pla
   const HEARD = /^(say|says|said|tell|tells|told|hear|hears|heard|rumor|rumors|rumour|rumours|story|stories|legend|legends)$/;
   const LONG_AGO = /^(ago|once|ancient|old|long|before|age|ages|century|centuries|year|years)$/;
   const PAIR = /^(two|both|pair)$/;
+  const BETTERS = /^(lord|lady|master|mistress|sire|majesty|highness|sir|madam|grace|excellency|king|queen|prince|princess)$/;
 
   /**
    * A sentence's pieces put the grammar's way: words moved and marked, small
@@ -2712,7 +2964,7 @@ export function speak(text, language, { names = [], seed, immersion = false, pla
    */
   const stage = (sentence) => {
     const wears = listed_(grammar, 'marks');
-    const says = listed_(grammar, 'says');
+    const says = saysOf(lang);
     // Every word a piece of its own: "don't" is two.
     const out = [];
     for (const p of sentence) {
@@ -2723,7 +2975,8 @@ export function speak(text, language, { names = [], seed, immersion = false, pla
       });
     }
     const all = out.filter((p) => p.gap === undefined).map((p) => p.word.toLowerCase());
-    const erratic = Object.values(lang.endings).some(Array.isArray);
+    // A loose language leaves a mark off as the word falls: half the time, or a quarter.
+    const lax = [2, 4][temper(lang).rigid] ?? 0;
     const closing = [];     // small words that close the sentence
     let last = -1;          // the last word said, after which they go
     // The runs of words with nothing but a space between them.
@@ -2750,7 +3003,7 @@ export function speak(text, language, { names = [], seed, immersion = false, pla
       const start = [...cells];
       const wear = (c, id) => {
         if (!c.plain || !marksOf(lang).has(id) && id !== 'soft') return false;
-        if (erratic && !hop(id) && hash(`${c.word}*${id}`) % 2) return false;
+        if (lax && !hop(id) && hash(`${c.word}*${id}`) % lax === 0) return false;
         if (!sound(c.plain, [...c.marks, id])) return false;
         c.marks.push(id);
         return true;
@@ -2840,7 +3093,8 @@ export function speak(text, language, { names = [], seed, immersion = false, pla
     }
     if (last < 0) return out;
     // What closes the sentence: the row that says what each word was doing, whom it is said to, and that it asks.
-    if (says.includes('down') && all.some((w) => /^(you|your|yours)$/.test(w))) closing.push('down');
+    if (says.includes('up') && all.some((w) => BETTERS.test(w))) closing.push('up');
+    else if (says.includes('down') && all.some((w) => /^(you|your|yours)$/.test(w))) closing.push('down');
     else if (says.includes('level') && all.some((w) => /^(we|us|our|ours)$/.test(w))) closing.push('level');
     if (says.includes('question') && sentence.some((p) => p.gap?.includes('?'))) closing.push('question');
     out[last].after = [...(out[last].after ?? []), ...closing];
@@ -2850,7 +3104,7 @@ export function speak(text, language, { names = [], seed, immersion = false, pla
   // Sentence by sentence. Each is put the grammar's way only if it then reads back as the plain one does.
   let roman = '';
   let script = '';
-  const plainly = plain || !(grammar.verb || grammar.adjective || grammar.preposition || grammar.object || grammar.marks || grammar.says);
+  const plainly = plain || !(grammar.verb || grammar.adjective || grammar.preposition || grammar.object || grammar.marks || saysOf(lang).length);
   for (let i = 0; i < list.length;) {
     let end = i;
     while (end < list.length && !(list[end].gap !== undefined && /[.!?\n]/.test(list[end].gap))) end += 1;
@@ -2878,7 +3132,7 @@ export function speak(text, language, { names = [], seed, immersion = false, pla
  */
 function ungrammar(lang, source, pattern) {
   const grammar = GRAMMARS[lang.grammar];
-  if (!(grammar.verb || grammar.adjective || grammar.preposition || grammar.object || grammar.marks || grammar.says)) return source;
+  if (!(grammar.verb || grammar.adjective || grammar.preposition || grammar.object || grammar.marks || saysOf(lang).length)) return source;
   const { back } = prepare(lang);
   const signs = Object.values(MARKS);
   // Every word a piece of its own, where a language grows them together; and

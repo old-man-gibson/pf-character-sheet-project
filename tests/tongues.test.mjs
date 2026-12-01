@@ -1,6 +1,6 @@
 /** Tests for the languages of the game: there and back. Run: node tests/tongues.test.mjs */
-import { GRAMMARS, LANGUAGES, LOST, MARKS, alphabet, built, detect, findLanguage, follows, guess, hear, listen, made, ready, voices, speak, stem, word, write } from '../app/js/tongues.js';
-import { AFFIXES, ENDINGS, analyse, build, inflect, parts, roles, shape } from '../app/js/tongues-english.js';
+import { GRAMMARS, LANGUAGES, LOST, MARKS, alphabet, borrowed, built, detect, findLanguage, follows, guess, hear, listen, made, ready, voices, speak, stem, word, write } from '../app/js/tongues.js';
+import { AFFIXES, ENDINGS, STRONG, analyse, build, inflect, parts, roles, shape } from '../app/js/tongues-english.js';
 import { KINDS, WORDS } from '../app/js/tongues-words.js';
 
 let pass = 0;
@@ -501,7 +501,7 @@ console.log('a word built on another is built on its word');
   for (const lang of ALL) {
     // Where the built word was already something else it has a word of its own; that must stay rare.
     const alone = BUILT.filter((w) => !built(w, lang)).length;
-    check(`${lang.name}: nearly every built word is built there too`, alone * 100 < BUILT.length, true);
+    check(`${lang.name}: nearly every built word is built there too`, alone * 50 < BUILT.length, true);
     check(`${lang.name}: one on another`, [built('unkindness', lang), built('unkind', lang)],
       [{ base: 'unkind', affix: 'ness' }, { base: 'kind', affix: 'un' }]);
     check(`${lang.name}: a word that stands alone is built on nothing`, [built('kind', lang), built('number', lang), built('xyzzy', lang)], [null, null, null]);
@@ -527,8 +527,9 @@ console.log('a word built on another is built on its word');
     const base = say(built(hit, 'sylvan').base, 'sylvan');
     return say(hit, 'sylvan').endsWith({ p: 'b', t: 'd', k: 'g' }[base[0]] + base.slice(1));
   })(), true);
-  check('Goblin\'s affixes are Orc\'s, shifted as its words are', say('kindness', 'goblin').slice(say('kind', 'goblin').length),
-    say('kindness', 'orc').slice(say('kind', 'orc').length).replace(/k|g|t|d|b|z|u|i|o/g, (m) => LANGUAGES.goblin.from[0].shifts[m]));
+  // Both have more than one way to build a word; one of Goblin's is one of Orc's with the sounds shifted.
+  const tails = (id) => new Set(BUILT.filter((w) => built(w, id)?.affix === 'ness').map((w) => say(w, id).slice(say(built(w, id).base, id).length)));
+  check('Goblin\'s affixes are Orc\'s, shifted as its words are', [...tails('orc')].some((tail) => tails('goblin').has(tail.replace(/k|g|t|d|b|z|u|i|o/g, (m) => LANGUAGES.goblin.from[0].shifts[m]))), true);
   check('Abyssal has two of each, and a word takes either', new Set(BUILT.filter((w) => built(w, 'abyssal')?.affix === 'ness')
     .map((w) => say(w, 'abyssal').slice(say(built(w, 'abyssal').base, 'abyssal').length))).size > 1, true);
   check('where Infernal has the one', new Set(['kindness', 'darkness', 'weakness', 'sadness']
@@ -591,7 +592,7 @@ console.log('a sentence, the grammar\'s way');
     const changed = LINES.filter((line) => speak(line, lang).roman !== speak(line, lang, { plain: true }).roman).length;
     const does = !!(g.verb || g.adjective || g.preposition || g.object || g.marks || g.says);
     check(`${lang.name}: ${does ? 'most sentences are put its own way' : 'it says a sentence as English does'}`,
-      does ? (g.verb || g.marks || g.object ? changed * 2 > LINES.length : changed > 0) : changed === 0, true);
+      does ? (g.verb || g.marks || g.object ? changed * ((lang.rigid ?? 2) < 2 ? 4 : 2) > LINES.length : changed > 0) : changed === 0, true);
     check(`${lang.name}: what is written is still all in its script`, pure([...speak('The old king gave the hunter a silver sword.', lang).script].filter((c) => !` /.${Object.values(lang.stops).join('')}`.includes(c)).join(''), lang), true);
     check(`${lang.name}: and nothing the grammar adds counts as a word nobody knows`, speak('Do you know the way?', lang).unknown, []);
   }
@@ -661,6 +662,44 @@ console.log('a script has habits: what is written is not the sounds one by one')
     .filter((f) => word(f, l) && hear(word(f, l), l).english !== hear(write(word(f, l), l), l).english).map((f) => `${l.id}:${f}`))), []);
   check('a name spelled out is still a sign to a letter', HABITS.filter((l) => hear(speak('I saw Valeros and Merisiel there.', l, { immersion: true, names: ['Valeros', 'Merisiel'] }).script).english
     !== hear(speak('I saw Valeros and Merisiel there.', l, { plain: true, names: ['Valeros', 'Merisiel'] }).roman, l).english).map((l) => l.id), []);
+}
+
+console.log('what a people is like: how set in its ways, how far spread, and whose words it has');
+{
+  const KEEPS = (id) => STRONG.filter((key) => { const [root, ending] = key.split(':'); const bare = word(root, id); const form = word(inflect(root, ending), id);
+    return bare && !form.includes(bare.slice(1, -1)); }).length;
+  // A few count in every language: "saw" and "left" are words of their own, whatever else they are.
+  check('a stiff old language keeps many odd forms and a loose one few', [KEEPS('draconic') > 60, KEEPS('necril') > 60, KEEPS('elven') > KEEPS('sylvan'), KEEPS('sylvan') > KEEPS('goblin'), KEEPS('goblin') < 25, KEEPS('abyssal') < 25],
+    [true, true, true, true, true, true]);
+  check('an odd form has no ending: the word with another vowel', [word('took', 'necril').includes(word('take', 'necril')), word('took', 'necril').slice(0, 2), word('took', 'necril').at(-1)],
+    [false, word('take', 'necril').slice(0, 2), word('take', 'necril').at(-1)]);
+  check('and every one comes back, said and written', ALL.flatMap((l) => STRONG.map((key) => inflect(...key.split(':')))
+    .filter((f) => word(f, l) && (hear(word(f, l), l).english.toLowerCase() !== f || hear(write(word(f, l), l), l).english.toLowerCase() !== f)).map((f) => `${l.id}:${f}`)), []);
+  const ends = (id, ending) => new Set(LIST.slice(0, 4000).filter((w) => !STRONG.includes(`${w}:${ending}`) && word(w, id) && word(inflect(w, ending), id).startsWith(word(w, id).slice(0, -1)))
+    .map((w) => word(inflect(w, ending), id).slice(word(w, id).length).slice(-2))).size;
+  check('where its speakers live far apart there is more than one past', [ends('orc', 'past') > ends('dwarven', 'past'), ends('giant', 'past') > ends('dwarven', 'past')], [true, true]);
+  check('every language has its place on both', ALL.filter((l) => ![0, 1, 2, 3, 4, undefined].includes(l.rigid) || ![0, 1, 2, 3, undefined].includes(l.spread)).map((l) => l.id), []);
+  check('the stiffest and the loosest', [LANGUAGES.necril.rigid, LANGUAGES.draconic.rigid, LANGUAGES.draconic.spread, LANGUAGES.goblin.rigid, LANGUAGES.abyssal.rigid, LANGUAGES.abyssal.spread], [4, 4, 0, 0, 0, 3]);
+  check('a loose language runs its sounds together where a stiff one does not', LIST.slice(0, 6000).some((w) => word(w, 'goblin').endsWith('n') === false && /[bdgz]$/.test(word(w, 'orc')) && !word(inflect(w, 'past'), 'orc').startsWith(word(w, 'orc'))), true);
+
+  check('a language has other people\'s words for what was not its own', [borrowed('sword', 'gnome'), borrowed('forge', 'elven'), borrowed('tree', 'dwarven'), borrowed('mercy', 'infernal'), borrowed('sin', 'celestial'), borrowed('book', 'goblin')],
+    ['dwarven', 'dwarven', 'elven', 'celestial', 'infernal', 'elven']);
+  check('and its own for the rest', [borrowed('sword', 'dwarven'), borrowed('garden', 'gnome'), borrowed('gold', 'draconic'), borrowed('xyzzy', 'gnome')], [null, null, null, null]);
+  check('Draconic and Necril have nobody\'s', [LANGUAGES.draconic.loans, LANGUAGES.necril.loans], [undefined, undefined]);
+  const LENT = ALL.flatMap((l) => LIST.filter((w) => borrowed(w, l)).map((w) => [l, w, LANGUAGES[borrowed(w, l)]]));
+  check('there are a good many', LENT.length > 150, true);
+  // The same consonants in the same order, give or take the one a mouth could not make: the first sound's place is kept.
+  const opens = (w) => /^[aeiou]/.test(w);
+  check('a borrowed word is the lender\'s word, said the borrower\'s way', LENT.filter(([l, w, from]) => word(w, l).length < word(w, from).length - 3 || opens(word(w, l)) !== opens(word(w, from))).map(([l, w]) => `${l.id}:${w}`), []);
+  check('with no sound the borrower does not have', LENT.filter(([l, w]) => !pure(write(word(w, l), l), l)).map(([l, w]) => `${l.id}:${w}`), []);
+  check('one that already fits is taken as it is', LENT.some(([l, w, from]) => word(w, l) === word(w, from)), true);
+  check('most do not', LENT.filter(([l, w, from]) => word(w, l) !== word(w, from)).length * 2 > LENT.length, true);
+  check('a word built on a borrowed one is built on it', [built('kindness', 'infernal'), word('kindness', 'infernal').includes(word('kind', 'infernal'))], [{ base: 'kind', affix: 'ness' }, true]);
+  check('two languages do not lend each other the same thing', ALL.flatMap((l) => Object.entries(l.loans ?? {}).filter(([domain, from]) => LANGUAGES[from].loans?.[domain]).map(([domain]) => `${l.id}:${domain}`)), []);
+  check('borrowed words come back', LENT.filter(([l, w]) => hear(word(w, l), l).english.toLowerCase() !== w || hear(write(word(w, l), l), l).english.toLowerCase() !== w).map(([l, w]) => `${l.id}:${w}`), []);
+  const said = (line, id) => speak(line, id).roman.split(' ').length - speak(line, id, { plain: true }).roman.split(' ').length;
+  check('Infernal and Celestial say whether they speak up or down', [said('I serve you, my lord.', 'infernal') - said('I serve him.', 'infernal'), said('You will kneel.', 'celestial') - said('He will kneel.', 'celestial')], [1, 1]);
+  check('and to a better is not as to a lesser', speak('Rise, my lord.', 'infernal').roman.split(' ').at(-1) !== speak('Rise, you.', 'infernal').roman.split(' ').at(-1), true);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

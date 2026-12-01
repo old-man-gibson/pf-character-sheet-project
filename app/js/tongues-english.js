@@ -56,6 +56,13 @@ const IRREGULAR = {
   forgot: ['forget', 'past'], woke: ['wake', 'past'], struck: ['strike', 'past'], slew: ['slay', 'past'],
 };
 
+/**
+ * The roots of that table with the ending each is odd in, the commonest
+ * first as far as the table goes: what a language of the game may be odd in
+ * too (tongues.js), since it is the words said most that keep an old form.
+ */
+export const STRONG = [...new Set(Object.values(IRREGULAR).map(([root, ending]) => `${root}:${ending}`))];
+
 /** The same table the other way: `go:past` -> went. */
 const REGULAR_NOT = {};
 for (const [form, [root, ending]] of Object.entries(IRREGULAR)) REGULAR_NOT[`${root}:${ending}`] ??= form;
