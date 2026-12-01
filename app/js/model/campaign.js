@@ -98,6 +98,11 @@ export const CAMPAIGN_DEFAULTS = Object.freeze({
   /** Alternate Training techniques are offered: their tab, and what they grant. */
   altTraining: true,
   /**
+   * Temporary hit points from different sources add together. Off, the core
+   * rule: only the highest applies. One source never stacks with itself.
+   */
+  tempHpStack: false,
+  /**
    * Size may grow past Colossal: the steps beyond are counted rather than
    * lost. Colossal's modifiers are the last the rules give, so they hold;
    * each step past adds 1d6 to a weapon's damage.
@@ -276,6 +281,7 @@ export function campaignRules(d) {
     mythicFeats: MYTHIC_FEAT_TIERS.includes(c.mythicFeats) ? c.mythicFeats : CAMPAIGN_DEFAULTS.mythicFeats,
     mythicFeatEvery: Math.max(1, count(c.mythicFeatEvery, CAMPAIGN_DEFAULTS.mythicFeatEvery)),
     altTraining: bool('altTraining'),
+    tempHpStack: bool('tempHpStack'),
     pastColossal: bool('pastColossal'),
     advancement: ADVANCEMENT_MODES.includes(c.advancement) ? c.advancement : CAMPAIGN_DEFAULTS.advancement,
     xpTrack: Object.hasOwn(XP_TRACKS, c.xpTrack) ? c.xpTrack : CAMPAIGN_DEFAULTS.xpTrack,
@@ -536,6 +542,7 @@ export const RULE_TITLES = Object.freeze({
   craftSpeed: 'Crafting speed',
   optionalArray: 'Optional array',
   altTraining: 'Alternate Training',
+  tempHpStack: 'Temporary hit points',
   pastColossal: 'Past Colossal',
   currency: 'Currency',
   skillSystem: 'Background',

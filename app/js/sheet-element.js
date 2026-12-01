@@ -660,6 +660,11 @@ export class CharacterSheetElement extends HTMLElement {
    * ({ until: 'release' | 'picker', timer }), or null; see `#oweRender`.
    */
   #renderOwed = null;
+  /**
+   * Text being dragged out of one of the sheet's boxes
+   * ({ source, target, owed }), or null; see `#onTextDragStart`.
+   */
+  #textDrag = null;
   /** Each deck face's last measured height, by its `data-face` key, so a redraw's placeholders are exact (see `#watchFaces`). */
   #faceHeights = new Map();
   /** Each face's last observed height, drawn or placeholder, for the hand-rolled anchoring in `#watchFaces`. */
@@ -1006,6 +1011,9 @@ export class CharacterSheetElement extends HTMLElement {
     // On the document, so a press let go of off the sheet still ends.
     this.ownerDocument.addEventListener('pointerup', this.#onPointerUp, true);
     this.ownerDocument.addEventListener('pointercancel', this.#onPointerUp, true);
+    this.shadowRoot.addEventListener('dragstart', this.#onTextDragStart, true);
+    this.shadowRoot.addEventListener('drop', this.#onTextDrop, true);
+    this.ownerDocument.addEventListener('dragend', this.#onTextDragEnd, true);
     // Column edges can be dragged on every table; the widths are a browser
     // preference, kept beside the roll format rather than in any document.
     this.#unbindColumnResize = bindColumnResize(this.shadowRoot,
@@ -1047,6 +1055,9 @@ export class CharacterSheetElement extends HTMLElement {
     this.shadowRoot.removeEventListener('pointerdown', this.#onPointerDownAway, true);
     this.ownerDocument.removeEventListener('pointerup', this.#onPointerUp, true);
     this.ownerDocument.removeEventListener('pointercancel', this.#onPointerUp, true);
+    this.shadowRoot.removeEventListener('dragstart', this.#onTextDragStart, true);
+    this.shadowRoot.removeEventListener('drop', this.#onTextDrop, true);
+    this.ownerDocument.removeEventListener('dragend', this.#onTextDragEnd, true);
     this.#unbindColumnResize?.();
     this.#unbindColumnResize = null;
     this.ownerDocument.removeEventListener('scroll', this.#onViewportChange, true);
@@ -2526,6 +2537,7 @@ export class CharacterSheetElement extends HTMLElement {
   }
 
   #rerender(activeInput) {
+    if (this.#heldForTextDrag()) return;
     const key = controlKey(activeInput);
     const caret = activeInput?.selectionStart ?? null;
     /*
@@ -2769,6 +2781,7 @@ export class CharacterSheetElement extends HTMLElement {
 
   #render() {
     if (!this.#model) return;
+    if (this.#heldForTextDrag()) return;
     // The picker a search list hangs under is about to be replaced.
     this.#closeSearchList();
     if (this.#renderOwed) clearTimeout(this.#renderOwed.timer);
@@ -5491,6 +5504,8 @@ export class CharacterSheetElement extends HTMLElement {
     // because the player clicked somewhere else must not hand focus back to
     // the cell they were leaving.
     this.#lastPress = { target: path[0] || null, at: Date.now(), up: 0 };
+    // A new press means any text drag is over, whether or not it said so.
+    if (this.#textDrag) this.#endTextDrag(this.#textDrag);
     // A press on a text box may be on its resize grip; `#onPointerUp` looks
     // at the box's height again to tell.
     const box = path[0];
@@ -5540,6 +5555,49 @@ export class CharacterSheetElement extends HTMLElement {
     this.#tabColorFor = null;
     this.#render();
   };
+
+  /**
+   * Text dragged from one box and dropped in another. The browser moves it:
+   * the words go into the box dropped on, which says nothing until it is
+   * left, and come out of the box they were in, which reports its change at
+   * once. Drawing the sheet for that change put the box dropped on back to
+   * what was saved, so the words were in neither. While the drag lasts no
+   * render runs; when it ends the box dropped on reports its change too, and
+   * the sheet is drawn once with both.
+   */
+  #onTextDragStart = (e) => {
+    const source = e.composedPath()[0];
+    this.#textDrag = source?.matches?.('input, textarea') ? { source, target: null, owed: false } : null;
+  };
+
+  #onTextDrop = (e) => {
+    const drag = this.#textDrag;
+    const target = e.composedPath()[0];
+    if (drag && target !== drag.source && target?.matches?.('input, textarea')) drag.target = target;
+  };
+
+  // A task later, so the box the words left has reported its change.
+  #onTextDragEnd = () => {
+    const drag = this.#textDrag;
+    if (drag) setTimeout(() => this.#endTextDrag(drag), 0);
+  };
+
+  #endTextDrag(drag) {
+    if (this.#textDrag !== drag) return;
+    this.#textDrag = null;
+    if (!drag.owed) return;
+    const to = drag.target?.isConnected ? drag.target : null;
+    if (to) to.dispatchEvent(new Event('change', { bubbles: true }));
+    // That change may have drawn the sheet already; the old boxes are gone if so.
+    if (drag.source.isConnected) this.#rerender(to || this.shadowRoot.activeElement);
+  }
+
+  /** Whether a render must wait for a text drag to end; asking marks it owed. */
+  #heldForTextDrag() {
+    if (!this.#textDrag) return false;
+    this.#textDrag.owed = true;
+    return true;
+  }
 
   /**
    * The end of a press, for `#oweRender`: when it let go, and the render it

@@ -8,7 +8,7 @@
  * step with the tier.
  */
 
-import { BUFF_MOD_KEYS } from '../rules.js';
+import { BUFF_MOD_KEYS, BUFF_TURN_KEYS } from '../rules.js';
 import { companionById, companionEntries, companionHeading } from '../companions.js';
 import { evaluateFormula } from '../formula.js';
 import { isDefaultStyle, normalizeStyle, resolveZones } from '../tracker-style.js';
@@ -16,6 +16,7 @@ import { forwarded, scopeIfFormulas } from './scope.js';
 import { markUndo, rowLabel } from './undo.js';
 import { campaignRules, heroPointsInPlay, mythicTierOf } from './campaign.js';
 import { evaluateAmount, slug, trackerForwardKey } from './util.js';
+import { grantTempHp } from './stats/defenses.js';
 
 /**
  * Mythic Power is the one tracker every character carries -- granted at tier 1
@@ -603,6 +604,17 @@ export function timeLeftText(rounds) {
 }
 
 /**
+ * A buff that ends takes the temporary hit points it last granted with it,
+ * as far as any are left. `tempGiven` is written by the turn that grants.
+ */
+function takeBuffTempHp(model, b) {
+  const given = Math.max(0, Number(b.tempGiven) || 0);
+  delete b.tempGiven;
+  const hp = model.data.hp;
+  if (given && hp) hp.temp = Math.max(0, (Number(hp.temp) || 0) - given);
+}
+
+/**
  * Switch a buff on or off. On, a timed buff starts its duration over; one
  * that lasts a set time after combat holds it until the combat ends. This is
  * the one switch: the tick box and a card's step both come through here.
@@ -611,12 +623,19 @@ export function switchBuff(model, b, on) {
   if (!b || typeof b !== 'object') return;
   b.on = !!on;
   delete b.held;
+  if (!b.on) takeBuffTempHp(model, b);
   if (b.on && b.lasts) {
     const length = buffLength(model, b);
     b.rounds = length || '';
     if (b.lasts === 'after' && length) b.held = true;
   }
   model.recompute();
+  // Turning it on grants its temporary hit points at once; the turns renew them.
+  const temp = b.on ? Math.max(0, Number(b.turnTempHpNum) || 0) : 0;
+  if (temp) {
+    grantTempHp(model, temp, { had: Number(b.tempGiven) || 0 });
+    b.tempGiven = temp;
+  }
 }
 
 /** The buff a card's step names. A name two buffs share names neither. */
@@ -642,6 +661,7 @@ export function tickBuffRounds(model, by = 1) {
     b.rounds = Math.max(0, roundsOf(b) - by);
     if (b.rounds === 0) {
       b.on = false;
+      takeBuffTempHp(model, b);
       ended.push(String(b.name || '').trim() || 'Buff');
     }
   }
@@ -659,7 +679,7 @@ export function endCombatBuffs(model) {
   let changed = 0;
   for (const b of model.data.buffs || []) {
     if (!b?.on) continue;
-    if (b.lasts === 'combat') { b.on = false; ended.push(String(b.name || '').trim() || 'Buff'); changed += 1; }
+    if (b.lasts === 'combat') { b.on = false; takeBuffTempHp(model, b); ended.push(String(b.name || '').trim() || 'Buff'); changed += 1; }
     else if (b.held) { delete b.held; changed += 1; }
   }
   if (changed) model.recompute();
@@ -687,7 +707,7 @@ export function recomputeBuffs(model) {
   // The dials feed the size the scope reads, so it is built here, and only
   // when a dial or a bonus row is written as a formula.
   const scope = scopeIfFormulas(model, buffs.flatMap((b) => (b && typeof b === 'object'
-    ? [...BUFF_MOD_KEYS.map(([key]) => b[key]), b.duration, ...(Array.isArray(b.bonuses) ? b.bonuses.map((r) => r?.value) : [])]
+    ? [...BUFF_MOD_KEYS.map(([key]) => b[key]), ...BUFF_TURN_KEYS.map(([key]) => b[key]), b.duration, ...(Array.isArray(b.bonuses) ? b.bonuses.map((r) => r?.value) : [])]
     : [])));
   for (const b of buffs) {
     if (!b || typeof b !== 'object') continue;
@@ -702,6 +722,12 @@ export function recomputeBuffs(model) {
     };
     for (const [key] of BUFF_MOD_KEYS) {
       b[`${key}Num`] = resolve(b[key], key, (e) => { b[`${key}Error`] = e; });
+    }
+    // The each-turn amounts, kept only on a buff that has them, so a buff
+    // without any saves as it always did.
+    for (const [key, label] of BUFF_TURN_KEYS) {
+      if (String(b[key] ?? '').trim() === '') { delete b[`${key}Num`]; delete b[`${key}Error`]; continue; }
+      b[`${key}Num`] = Math.max(0, resolve(b[key], label, (e) => { b[`${key}Error`] = e; }));
     }
     // How long it lasts, where it is written at all: an old buff has no such field.
     if (b.duration !== undefined) b.durationNum = resolve(b.duration, 'duration', (e) => { b.durationError = e; });

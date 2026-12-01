@@ -118,7 +118,7 @@ import { loadLine, weaponsPanel, wealthPanel } from './gear.js';
 import { playLogPanel } from '../play-log.js';
 import {
   ABILITIES, ABILITY_LABELS, ALT_ATTACK_OF, ATTACK_MODES, ATTACK_MODE_KEY,
-  ATTACK_MODE_LABELS, BONUS_TYPES, BUFF_MOD_KEYS, BUFF_TARGETS, CONDITIONS, CONDITION_CATS, GAME_SYSTEMS,
+  ATTACK_MODE_LABELS, BONUS_TYPES, BUFF_MOD_KEYS, BUFF_TARGETS, BUFF_TURN_KEYS, CONDITIONS, CONDITION_CATS, GAME_SYSTEMS,
   SIZE_MODIFIERS, WEAPON_GROUPS, WEAPON_FAMILIARITY, WEAPON_HANDEDNESS,
   ARMOR_PROFICIENCIES, SHIELD_PROFICIENCIES, attackModeTotal, castingNoun,
   conditionInfo, conditionTotals, fmt, prepStyle, skillConditionDelta, skillLabel, statModDelta,
@@ -506,8 +506,12 @@ function buffsPanel(model, ctx) {
             : row.target === 'sizeStacking' ? `${signed(v)} size (stacks)`
               : `${fmt(v)} ${targetLabels.get(row.target) || row.target}`);
       }
-      const out = bits.join(' · ') || 'no numbers yet';
-      return typeName(b) && bits.length ? `${out} (${typeName(b)})` : out;
+      const typed = bits.length;
+      // What it gives each turn is not a bonus, so it sits outside the type.
+      const turn = [b.turnHealNum ? `heal ${b.turnHealNum}` : '', b.turnTempHpNum ? `${b.turnTempHpNum} temporary hit points` : '']
+        .filter(Boolean).join(', ');
+      const out = bits.join(' · ') || (turn ? '' : 'no numbers yet');
+      return [typeName(b) && typed ? `${out} (${typeName(b)})` : out, turn && `${turn} each turn`].filter(Boolean).join(' · ');
     };
     const dial = (b, i, [key, label]) => `<label class="fld"><span>${label}</span>
       ${itemExpr(list, i, key, b, { width: '100%', placeholder: '0, or a formula' })}</label>`;
@@ -554,6 +558,8 @@ function buffsPanel(model, ctx) {
           <label class="fld"><span>Unit</span>${itemSelect(list, i, 'unit', b.unit || 'rounds', BUFF_UNITS.map(([k, label]) => [k, label]), null)}</label>` : ''}
           <label class="fld"><span>Rounds left</span>${itemNum(list, i, 'rounds', b.rounds)}</label>
           ${BUFF_MOD_KEYS.map((k) => dial(b, i, k)).join('')}
+          ${BUFF_TURN_KEYS.map((k) => dial(b, i, k)).join('')}
+          <label class="fld"><span>Each turn at</span>${itemSelect(list, i, 'turnAt', b.turnAt === 'end' ? 'end' : 'start', [['start', 'Start of turn'], ['end', 'End of turn']], null)}</label>
         </div>
         ${BUFF_MOD_KEYS.filter(([key]) => typeof b[key] === 'string' && b[key].trim() !== '')
     .map(([key, label]) => formulaMeta(model, label.toLowerCase(), b[key])).join('')}
@@ -567,6 +573,8 @@ function buffsPanel(model, ctx) {
         <p class="hint">Turning the buff on starts its duration. Rounds left drops by one on Next turn
           or Next round, and the buff turns off when it runs out. A minute is 10 rounds and an hour
           is 600. A card's routine can turn a buff on or off.</p>
+        <p class="hint">Each-turn healing and temporary hit points apply on Next turn or End turn.
+          The temporary hit points are also granted when the buff turns on and removed when it ends.</p>
         <p class="hint">Extra bonuses cover stats the dials do not. An ability score bonus also
           changes everything based on that modifier. <em>Size</em> has three types, which stack
           with each other; within one type only the largest counts. <em>True</em> changes the size
@@ -855,7 +863,7 @@ function dashQuickCard(model, ctx) {
     hp.shift ? `Base ${hp.baseCurrent}/${hp.baseMax}. Negative levels and buffs change both current and maximum hit points.` : 'Current over maximum')}
         ${fig('Temp', hp.temp || '—', hp.tempGranted
     ? `${hp.typedTemp} of your own and ${hp.tempGrantLeft} of ${hp.tempGranted} granted by a rule. Damage uses these first.`
-    : 'Temporary hit points. Damage uses these first. They do not stack; the highest applies.')}
+    : `Temporary hit points. Damage uses these first. ${campaignRules(model.data).tempHpStack ? 'They stack with other sources.' : 'They do not stack; the highest applies.'}`)}
         ${fig('Nonlethal', hp.nonlethal || '—', 'You fall unconscious when nonlethal damage equals your current hit points.')}
         ${fig('Dead at', minus(hp.deathAt), `−(Con ${hp.conScore}${hp.deathBonus ? ` + ${hp.deathBonus}` : ''}). You fall unconscious at 0.`,
     hp.dying ? 'bad' : '')}
@@ -870,7 +878,7 @@ function dashQuickCard(model, ctx) {
         <button data-action="quick-heal"
           title="Heal up to maximum hit points. Healing also removes the same amount of nonlethal damage.">Heal</button>
         <button data-action="quick-temp"
-          title="Gain temporary hit points. They do not stack; you keep the higher amount.">+ Temp</button>
+          title="Gain temporary hit points. ${campaignRules(model.data).tempHpStack ? 'They stack with other sources.' : 'They do not stack; you keep the higher amount.'}">+ Temp</button>
         <span class="dashsep" aria-hidden="true"></span>
         ${restButtons()}
       </div>

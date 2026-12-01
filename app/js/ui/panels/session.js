@@ -10,8 +10,9 @@ import { bindSessionDrag } from '../session-drag.js';
 import { actionFeatures, linkedFeature, effectiveAction } from '../../model/action-features.js';
 import { previewChainUse, stepsOf, unfold, routineBranches } from '../../model/session-chains.js';
 import { routineEditor, pendingChains } from '../session-chains.js';
+import { campaignRules } from '../../model/campaign.js';
 import { ACTION_TYPES, ACTION_POOLS, sessionState, actionBudget, useSessionAction,
-  advanceTurn, endCombat, sessionShortcuts } from '../../model/session.js';
+  advanceTurn, endCombat, sessionShortcuts, cardGains } from '../../model/session.js';
 
 const button = (command, text, attrs = '') => `<button data-session-command="${command}" ${attrs}>${text}</button>`;
 const input = (field, value, attrs = '') => `<input data-session-field="${field}" value="${esc(String(value ?? ''))}" ${attrs}>`;
@@ -24,6 +25,15 @@ export function renderSessionBoard(model) {
   // more than four attacks (so the attack line does not wrap into a
   // paragraph), three for several steps.
   const width = (card, attackCount = 0) => { const steps = stepsOf(card).length; return Math.max(1,Math.min(3,Number(card.width) || (steps>1?3:(steps || card.kind==='choice' || attackCount>4)?2:1))); };
+  // The picker's choices by kind, each kind a group the search list can name.
+  const KIND_GROUPS = [['attack', 'Attacks'], ['class feature', 'Class features'], ['ability', 'Abilities'], ['maneuver', 'Maneuvers'], ['veil', 'Veils']];
+  const shortcutOptions = (type) => {
+    const fit = shortcuts.filter(s => !s.actionType || s.actionType === type);
+    return KIND_GROUPS.map(([kind, name]) => {
+      const rows = fit.filter(s => s.kind === kind);
+      return rows.length ? `<optgroup label="${name}">${rows.map(s => `<option value="${esc(s.key)}">${esc(s.title)}${s.detail ? ` (${esc(s.detail)})` : ''}</option>`).join('')}</optgroup>` : '';
+    }).join('');
+  };
   const typeLabel = { standard: 'Standard', move: 'Move', swift: 'Swift', immediate: 'Immediate', aoo: 'AoO', full: 'Full round', free: 'Free' };
   const typeTag = card => `<span class="session-type-tag" data-type="${esc(card.type || '')}" title="${esc(ACTION_TYPES.find(([k]) => k === card.type)?.[1] || card.type || '')}">${esc(typeLabel[card.type] || card.type || '')}</span>`;
   // "Attack: …" errors belong under the field they name as well as at the foot of the card.
@@ -93,10 +103,18 @@ export function renderSessionBoard(model) {
     // One muted line under the title: what it is, its facts, and what it costs.
     const facts = [['range','Range'],['targets','Targets'],['save','Save'],['duration','Duration']].filter(([key]) => values[key])
       .map(([key,label]) => `<span><small>${label}</small> ${renderedProse(model, String(values[key]))}</span>`);
+    // What a Use gives, as it will be given. A broken amount is the card's
+    // reason for being unavailable, so it is not repeated here.
+    let gain = null;
+    try { gain = cardGains(model, card); } catch { gain = null; }
+    const gainTracker = model.trackers.find(t => t.id === card.gain);
     const subtitle = [
       source?.detail ? `<span>${esc(source.detail)}</span>` : '',
       ...facts,
       card.resource ? `<span><small>Cost</small> ${costShown} ${esc(tracker?.name || 'missing resource')}</span>` : '',
+      gain?.resource ? `<span><small>Gain</small> ${gain.resource.amount} ${esc(gain.resource.tracker.name)}</span>` : '',
+      gain?.heal ? `<span><small>Heal</small> ${gain.heal}</span>` : '',
+      gain?.temp ? `<span><small>Temp HP</small> ${gain.temp}</span>` : '',
     ].filter(Boolean).join(' · ');
     return `<article class="session-option session-width-${width(card, values.attackCount)} ${reason ? 'unavailable' : ''}" data-session-drop="${index}" data-type="${esc(card.type || '')}">
       ${handle(index, title)}${typeTag(card)}
@@ -144,6 +162,17 @@ export function renderSessionBoard(model) {
             </div>
             <p class="hint">Using adds this cost to the resource’s spent / accumulated amount.</p>
           </fieldset>
+          <fieldset class="session-fields"><legend>Gain</legend>
+            <div class="session-settings-grid">
+              <label>Resource <select data-session-field="${edit}.gain"><option value="">No resource gained</option>
+                ${card.gain && !gainTracker ? `<option value="${esc(card.gain)}" selected>Missing resource; choose another</option>` : ''}
+                ${model.trackers.map(t => `<option value="${esc(t.id)}" ${card.gain === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>
+              <label>Amount (number or formula) ${input(`${edit}.gainAmount`, card.gainAmount ?? '1')}</label>
+              <label>Healing (number or formula) ${input(`${edit}.heal`, card.heal)}</label>
+              <label>Temporary hit points (number or formula) ${input(`${edit}.tempHp`, card.tempHp)}</label>
+            </div>
+            <p class="hint">${campaignRules(model.data).tempHpStack ? 'Temporary hit points stack with other sources.' : 'Temporary hit points do not stack.'}</p>
+          </fieldset>
           ${routineEditor(model,card,linkedFeature(model,card)?`feature:${actionFeatures(model).indexOf(linkedFeature(model,card))}`:`card:${index}`)}
           ${button('up', 'Move earlier', `data-index="${index}"`)}
           ${button('down', 'Move later', `data-index="${index}"`)}
@@ -182,7 +211,7 @@ export function renderSessionBoard(model) {
         <div class="session-options" data-session-type-drop="${key}">${cards.map(({ c, i }) => cardHtml(c, i)).join('')}<div class="session-type-drop">Drop here to place an option at the end</div></div>
         <div class="session-add">${button('add', '+ Custom option', `data-kind="${key}"`)}
           ${button('choice-add', '+ Choice group', `data-kind="${key}"`)}
-          <select data-session-shortcut="${key}" aria-label="Add ${label} shortcut"><option value="">+ Link an attack or ability…</option>${shortcuts.filter(s => !s.actionType || s.actionType === key).map(s => `<option value="${esc(s.key)}">${esc(s.kind)} · ${esc(s.title)}${s.detail ? ` (${esc(s.detail)})` : ''}</option>`).join('')}</select></div>
+          <select data-session-shortcut="${key}" data-search aria-label="Add ${label} shortcut"><option value="" disabled selected>+ Link an attack or ability…</option>${shortcutOptions(key)}</select></div>
       </details>`;
     }).join('')}</div>
     <p class="hint">Drag by ⠿ to reorder, move between action types, or drop into a choice group. A group shows only the selected option. Choosing an option spends nothing. Use spends that option’s action and resource. Undo restores edits.</p>
