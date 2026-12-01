@@ -1,5 +1,5 @@
 /** Tests for the languages of the game: there and back. Run: node tests/tongues.test.mjs */
-import { LANGUAGES, LOST, MARKS, alphabet, detect, findLanguage, follows, guess, hear, listen, voices, speak, stem, word, write } from '../app/js/tongues.js';
+import { LANGUAGES, LOST, MARKS, alphabet, detect, findLanguage, follows, guess, hear, listen, made, ready, voices, speak, stem, word, write } from '../app/js/tongues.js';
 import { ENDINGS, analyse, inflect } from '../app/js/tongues-english.js';
 import { WORDS } from '../app/js/tongues-words.js';
 
@@ -417,6 +417,38 @@ console.log('the sheet: who a character is to the languages');
   c.set('identity.tongues', '');
   check('set back to nothing', speaker(c).speaksAll, false);
 }
+
+console.log('telling a spoken line without making every dictionary');
+{
+  const { execFileSync } = await import('node:child_process');
+  const fresh = (code) => JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e',
+    `import * as T from ${JSON.stringify(new URL('../app/js/tongues.js', import.meta.url).href)}; const out = await (async () => { ${code} })(); console.log(JSON.stringify(out));`], { encoding: 'utf8' }));
+  const told = fresh(`
+    const line = T.speak('They will not sell the gold to us, and I saw Kyra with the king.', 'draconic').roman;
+    const before = T.made();
+    const t = Date.now();
+    const found = T.guess(line, undefined, { quick: true });
+    return { before, found: found && found.id, after: T.made(), ms: Date.now() - t };`);
+  check('saying the line made one dictionary', told.before, ['draconic']);
+  check('and out of forty its language was told', told.found, 'draconic');
+  check('by making no other', told.after, ['draconic']);
+  const cousins = fresh(`
+    const line = T.speak('They will not sell the gold to us.', 'abyssal').roman;
+    const found = T.guess(line, undefined, { quick: true });
+    return { found: found && found.id, made: T.made().sort() };`);
+  check('a cousin is told from its parent', cousins.found, 'abyssal');
+  check('by making only theirs', cousins.made, ['abyssal', 'infernal']);
+  const shout = fresh(`
+    const line = T.speak('Gold!', 'orc').roman;
+    return { quick: T.guess(line, undefined, { quick: true }), slow: (T.guess(line) || {}).id || null, made: T.made().length };`);
+  check('a line with none of the common words is not told cheaply', shout.quick, null);
+  check('and has every language looked through when asked', [shout.slow, shout.made > 30], ['orc', true]);
+  const warmed = fresh(`const before = T.made(); T.ready('elven'); T.ready('protean'); return { before, after: T.made() };`);
+  check('a dictionary can be made ahead of its first line', warmed, { before: [], after: ['elven'] });
+}
+const everyLine = ALL.map((l) => [l.id, guess(speak('They will not sell the gold to us, and I saw Kyra with the king.', l).roman)?.id]);
+check('every language is told from all the rest by a spoken line', everyLine.filter(([id, got]) => id !== got), []);
+check('ready and made agree', [ready('dwarven'), made().includes('dwarven')], [true, true]);
 
 console.log('every script says which language it is');
 const EVERY = Object.values(LANGUAGES);

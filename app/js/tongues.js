@@ -1680,8 +1680,9 @@ function inflect(lang, word, ending) {
  * a word whose spelling, or any form of it, is already something else is
  * spelled again until it is its own.
  */
-function prepare(lang) {
-  let p = prepared.get(lang);
+function prepare(lang, whole = true) {
+  const kept = whole ? prepared : sketched;
+  let p = kept.get(lang);
   if (p) return p;
   if (lang.cipher) throw new Error(`${lang.name} has no words.`);
   // Longest spelling first, so "sht" is one letter and not "sh" and a "t".
@@ -1733,7 +1734,7 @@ function prepare(lang) {
     return {
       ...f,
       lang: LANGUAGES[f.language],
-      there: prepare(LANGUAGES[f.language]).there,
+      there: prepare(LANGUAGES[f.language], whole).there,
       shift: (word) => (sound ? word.replace(sound, (m) => f.shifts[m]) : word),
     };
   });
@@ -1771,7 +1772,7 @@ function prepare(lang) {
   }
   for (const [root, word] of set) if (word) enter(root, word, false);
   // The parents' hand-set words next, so the words said most keep their plain shifted form.
-  const rest = [...parents.flatMap((f) => Object.keys(f.lang.words)), ...SMALL, ...english()];
+  const rest = [...parents.flatMap((f) => Object.keys(f.lang.words)), ...SMALL, ...(whole ? english() : [])];
   for (const root of rest) {
     if (there.has(root)) continue;
     for (let salt = 0; ; salt++) {
@@ -1812,8 +1813,31 @@ function prepare(lang) {
     return out;
   };
   p = { there, back, script, draw, own, spellOut, spellBack };
-  prepared.set(lang, p);
+  kept.set(lang, p);
   return p;
+}
+
+/**
+ * The start of a language's dictionary and no more: the words it sets by hand
+ * and the words said most. They go in first, so they are spelled here as they
+ * will be in the whole of it, and there are few enough to make at once: this
+ * is what tells one language from another without making either. (A language
+ * that comes of two may differ in a word or so, where the whole dictionary
+ * would have known a parent's word that this does not.)
+ */
+const sketched = new Map();
+const sketch = (lang) => prepare(lang, false);
+
+/** Make a language's whole dictionary now, if it is not made: the wait a first line in it would have. */
+export function ready(language) {
+  const lang = need(language);
+  if (!lang.cipher) prepare(lang);
+  return true;
+}
+
+/** The languages whose whole dictionaries are made, by id. */
+export function made() {
+  return [...prepared.keys()].map((lang) => lang.id);
 }
 
 /** A word nobody listed: a spelling of its own, which is nothing in the dictionary. */
@@ -2302,22 +2326,41 @@ export function voices(who) {
  * The language a line in our letters is in, out of `languages`: the one whose
  * dictionary has most of its words, if that is at least half of them and no
  * other has as many. Null otherwise: nothing like any of them, or too short
- * to tell two cousins apart. Each language looked at has its dictionary made,
- * so this is as slow as the list is long the first time it is asked.
+ * to tell two cousins apart.
+ *
+ * Making a dictionary takes a moment and there are forty, so they are not
+ * all made to find out. Half of any sentence is the words said most, and
+ * those can be had for every language at once (`sketch`): the languages that
+ * know most of the line's are the only ones whose dictionaries are made, to
+ * be sure of it. Only a line with none of those words in it, a shout or a
+ * single noun, has every language looked through, and `quick` says not to
+ * bother: null then means it could not be told cheaply.
  */
-export function guess(text, languages = Object.values(LANGUAGES)) {
+export function guess(text, languages = Object.values(LANGUAGES), { quick = false } = {}) {
   const words = String(text ?? '').toLowerCase().replace(/’/g, "'").match(/[a-z]+(?:'[a-z]+)*/g) || [];
   if (!words.length) return null;
-  let best = null;
-  let most = 0;
-  let tied = false;
-  for (const lang of languages.map(findLanguage)) {
-    if (!lang || lang.cipher) continue;
-    const { back } = prepare(lang);
-    const found = words.filter((w) => back.has(w)).length;
-    if (found > most) { best = lang; most = found; tied = false; } else if (found === most && found) tied = true;
+  const all = languages.map(findLanguage).filter((lang) => lang && !lang.cipher);
+  /** Of `pool`, the one whose dictionary has most of the line, with the conditions above. */
+  const among = (pool) => {
+    let best = null;
+    let most = 0;
+    let tied = false;
+    for (const lang of pool) {
+      const { back } = prepare(lang);
+      const found = words.filter((w) => back.has(w)).length;
+      if (found > most) { best = lang; most = found; tied = false; } else if (found === most && found) tied = true;
+    }
+    return best && !tied && most * 2 >= words.length ? best : null;
+  };
+  const known = all.map((lang) => [lang, words.filter((w) => sketch(lang).back.has(w)).length]);
+  const most = Math.max(0, ...known.map(([, n]) => n));
+  if (most) {
+    // Cousins share words, so anything within one of the best is still in the running.
+    const likely = known.filter(([, n]) => n >= most - 1).map(([lang]) => lang);
+    const found = among(likely);
+    if (found || likely.length === all.length) return found;
   }
-  return best && !tied && most * 2 >= words.length ? best : null;
+  return quick ? null : among(all);
 }
 
 /**

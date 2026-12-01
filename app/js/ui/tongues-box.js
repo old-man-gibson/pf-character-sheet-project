@@ -211,8 +211,11 @@ function fill(body, model, T, doc) {
     let got = T.listen(d.heard, who, d.from || undefined);
     if (!got.language && (who.understandsAll || who.speaksAll)) {
       // In ordinary letters, and this character follows everything: it could be any
-      // of them. Finding out makes every dictionary, so it is done a language at a
-      // time, with the page left free between them, and says how far it has got.
+      // of them. Its commonest words usually say which at once. When they do not,
+      // finding out makes every dictionary, so that is done a language at a time,
+      // with the page left free between them, and says how far it has got.
+      const cheap = T.guess(d.heard, every, { quick: true });
+      if (cheap) { shown(T.listen(d.heard, who, cheap)); return; }
       put('english', '');
       const all = every.filter((l) => !l.cipher);
       const likely = [];
@@ -275,6 +278,21 @@ function fill(body, model, T, doc) {
   });
   say();
   understand();
+
+  // The dictionaries of the languages it has, one at a time while nothing else is
+  // going on, so that the first line in each does not have to wait for its own.
+  const idle = doc.defaultView?.requestIdleCallback
+    ? (fn) => doc.defaultView.requestIdleCallback(fn, { timeout: 2000 })
+    : (fn) => setTimeout(fn, 250);
+  const waiting = T.voices({ known: who.known });
+  const warm = () => {
+    if (!body.isConnected) return;
+    const next = waiting.find((l) => !T.made().includes(l.id));
+    if (!next) return;
+    T.ready(next);
+    idle(warm);
+  };
+  idle(warm);
 }
 
 /** Open the dialog over the sheet, and fill it when the engine is here. */
