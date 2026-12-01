@@ -34,7 +34,9 @@
  *
  * Each language is written in a real Unicode script, so the line is plain
  * text and pastes anywhere: Dwarven in runes, Elven in Georgian letters,
- * Infernal in Glagolitic. Whether a reader's device draws the rarer ones is
+ * Infernal in Glagolitic. A language may also come of others, and share
+ * their words: Abyssal is Infernal worn down, and Undercommon is Elven with
+ * Dwarven words in it (see `from`, below). Whether a reader's device draws the rarer ones is
  * up to its fonts; the page that shows these should bring a font with it
  * (the Noto families cover all three, under the Open Font License).
  *
@@ -96,6 +98,17 @@ const set = (s) => s.split(' ').map((x) => (x === '_' ? '' : x));
  *              at all, and so does not come back
  *   letters    our spelling to the script's, longest match first
  *   stops      punctuation the script has its own marks for
+ *
+ * A language may come of others (`from`): its word for a thing is then a
+ * parent's, with its sounds shifted (`shifts`, each spelling to what it
+ * became), so the two are heard to be kin. With several parents, `share` is
+ * how much of the vocabulary each gives, out of a hundred; what is left over
+ * is the language's own. A `core` parent gives every word it sets by hand --
+ * the grammar's words -- and `always` names roots a parent gives regardless.
+ * Its own profile spells the rest, and whatever a shift left sounding like
+ * another word. An ending may be a list, and a word then takes whichever of
+ * them its spelling falls to. `casing: 'mixed'` writes large and small
+ * letters as they come.
  */
 export const LANGUAGES = {
   dwarven: {
@@ -226,6 +239,88 @@ export const LANGUAGES = {
     },
     stops: {},
   },
+
+  abyssal: {
+    id: 'abyssal',
+    name: 'Abyssal',
+    aliases: [],
+    script: 'Glagolitic',
+    // Infernal's words, worn down: its hisses gone to growls, its vowels darkened.
+    from: [{
+      language: 'infernal',
+      share: 100,
+      shifts: { sht: 'cht', sh: 'ch', zh: 'zh', dz: 'dz', ts: 't', ch: 'ch', kv: 'gr', x: 'g', z: 'dz', s: 'z', i: 'u', e: 'o', f: 'p' },
+    }],
+    initials: set('g gr k kr b br d dz z zh r m n ch t g k d _'),
+    onsets: set('g k b d dz z r m n ch t l g r'),
+    clusters: set('gr kr br zg cht'),
+    nuclei: set('a a a o o u u u ua'),
+    codas: set('g z r k l n m ch'),
+    open: 0.45,
+    finals: set('g g z ch r k l n zh rg cht zk g dz'),
+    syllables: [1, 3, 0],
+    // Where Infernal has one way to end a word, Abyssal has whichever the word fell into.
+    endings: {
+      s: [{ suffix: ['ug', 'g'] }, { suffix: ['ak', 'k'] }, { suffix: ['udz', 'dz'] }],
+      past: [{ prefix: "dza'" }, { suffix: ['ad', 'd'] }, { prefix: "gra'" }],
+      prog: [{ suffix: ['ach', 'ch'] }, { suffix: ['ugg', 'gg'] }],
+      poss: { suffix: ["'g", "'g"] },
+    },
+    // Only where the wearing-down left two words the same.
+    words: { on: 'uch', from: 'ogg', were: 'ochad', been: 'ozkad' },
+    letters: {
+      a: 'ⰰ', b: 'ⰱ', v: 'ⰲ', g: 'ⰳ', d: 'ⰴ', e: 'ⰵ', z: 'ⰸ', i: 'ⰻ', k: 'ⰽ', l: 'ⰾ',
+      m: 'ⰿ', n: 'ⱀ', o: 'ⱁ', p: 'ⱂ', r: 'ⱃ', s: 'ⱄ', t: 'ⱅ', u: 'ⱆ', f: 'ⱇ', x: 'ⱈ',
+      zh: 'ⰶ', dz: 'ⰷ', ts: 'ⱌ', ch: 'ⱍ', sh: 'ⱎ', sht: 'ⱋ',
+    },
+    // Infernal's letters, large and small as the hand pleases; every word has a large one.
+    casing: 'mixed',
+    stops: {},
+  },
+
+  undercommon: {
+    id: 'undercommon',
+    name: 'Undercommon',
+    aliases: [],
+    script: 'Old Georgian',
+    // Elven underneath, hushed and darkened, with Dwarven words taken as they are.
+    from: [
+      {
+        language: 'elven',
+        share: 55,
+        core: true,
+        shifts: { ae: 'au', ea: 'ua', ie: 'ui', ai: 'oi', io: 'uo', th: 'z', f: 'p', ss: 'ssh', s: 'sh' },
+      },
+      {
+        language: 'dwarven',
+        share: 30,
+        always: ['gold', 'stone', 'mountain', 'ale', 'beard', 'axe', 'hammer', 'hall'],
+        shifts: {},
+      },
+    ],
+    initials: set('z sh v r n m k g d t p ch zr vr sk _'),
+    onsets: set('z sh v r n m k g d t p ch l r'),
+    clusters: set('zr vr sk shk rz'),
+    nuclei: set('a a o o u u i e au oi'),
+    codas: set('r n sh z l k'),
+    open: 0.55,
+    finals: set('r n sh z l k th rn sh _ _'),
+    syllables: [1, 3, 0],
+    endings: {
+      s: { suffix: ['ir', 'r'] },
+      past: { suffix: ['ut', 't'] },
+      prog: { suffix: ['ul', 'l'] },
+      poss: { suffix: ['os', 's'] },
+    },
+    words: {},
+    // The old capitals of Elven's letters.
+    letters: {
+      a: 'Ⴀ', b: 'Ⴁ', g: 'Ⴂ', d: 'Ⴃ', e: 'Ⴄ', v: 'Ⴅ', z: 'Ⴆ', i: 'Ⴈ', k: 'Ⴉ', l: 'Ⴊ',
+      m: 'Ⴋ', n: 'Ⴌ', o: 'Ⴍ', p: 'Ⴎ', r: 'Ⴐ', s: 'Ⴑ', t: 'Ⴒ', u: 'Ⴓ', f: 'Ⴔ', h: 'Ⴠ',
+      th: 'Ⴇ', sh: 'Ⴘ', ch: 'Ⴙ',
+    },
+    stops: {},
+  },
 };
 
 /** The language a name means ("Dwarven", "dwarvish", the object itself), or null. */
@@ -256,7 +351,7 @@ function english() {
 export function stem(word, language) {
   const w = String(word).toLowerCase();
   const lang = language ? findLanguage(language) : null;
-  const known = (r) => english().has(r) || (lang ? Object.hasOwn(lang.words, r) : false);
+  const known = (r) => (lang ? prepare(lang).there.has(r) : english().has(r));
   if (known(w)) return { root: w, ending: '' };
   return analyse(w, known);
 }
@@ -267,13 +362,13 @@ export function stem(word, language) {
 const prepared = new Map();
 
 /** A made-up root for an English one: the same every time, in this language's sounds. */
-function invent(lang, key, salt) {
+function invent(lang, key, salt, only = 0) {
   const [fewest, most, lean] = lang.syllables;
   const natural = key.length <= 5 ? 1 : key.length <= 9 ? 2 : 3;
   const next = rng(hash(`${lang.id}:${key}${salt ? `:${salt}` : ''}`));
   const sway = pick([0, 0, 0, 0, -1, 1], next);
   // A spelling that was taken is tried again a syllable longer, so there is always room.
-  const count = Math.max(fewest, Math.min(most, natural + lean + sway)) + Math.floor(salt / 4);
+  const count = only || Math.max(fewest, Math.min(most, natural + lean + sway)) + Math.floor(salt / 4);
   let word = '';
   let closed = false;
   for (let s = 0; s < count; s++) {
@@ -293,8 +388,9 @@ function invent(lang, key, salt) {
 
 /** A root with its ending put on the language's way. */
 function inflect(lang, word, ending) {
-  const rule = lang.endings[ending];
+  let rule = lang.endings[ending];
   if (!rule || !word) return word;
+  if (Array.isArray(rule)) rule = rule[hash(`${word}:${ending}`) % rule.length];
   if (rule.prefix) return rule.prefix + word;
   return word + rule.suffix[/[aeiou]$/.test(word) ? 1 : 0];
 }
@@ -314,7 +410,9 @@ function prepare(lang) {
   // Longest spelling first, so "sht" is one letter and not "sh" and a "t".
   const spellings = Object.keys(lang.letters).sort((a, b) => b.length - a.length);
   const letter = new RegExp(spellings.join('|'), 'g');
-  const script = (roman) => roman.replace(letter, (m) => lang.letters[m]);
+  const glyphs = (roman) => roman.replace(letter, (m) => lang.letters[m]);
+  // What a written word is looked up under: its letters, large or small alike.
+  const script = (roman) => glyphs(roman).toLowerCase();
   const there = new Map();
   const back = new Map();
   const forms = (word) => ['', ...ENDINGS].map((e) => [inflect(lang, word, e), e]);
@@ -328,6 +426,37 @@ function prepare(lang) {
     }
   };
 
+  // The languages this one comes of, each with its own dictionary made first.
+  const parents = (lang.from || []).map((f) => {
+    const keys = Object.keys(f.shifts).sort((a, b) => b.length - a.length);
+    const sound = keys.length ? new RegExp(keys.join('|'), 'g') : null;
+    return {
+      ...f,
+      lang: LANGUAGES[f.language],
+      there: prepare(LANGUAGES[f.language]).there,
+      shift: (word) => (sound ? word.replace(sound, (m) => f.shifts[m]) : word),
+    };
+  });
+  /** The parent a root's word is taken from; null when the word is this language's own. */
+  const parentOf = (root) => {
+    const named = parents.find((f) => f.always?.includes(root));
+    if (named) return named;
+    const core = parents.find((f) => f.core && Object.hasOwn(f.lang.words, root));
+    if (core) return core;
+    let n = hash(`${lang.id}<${root}`) % 100;
+    for (const f of parents) { if (n < f.share) return f; n -= f.share; }
+    return null;
+  };
+  /** A spelling for a root: a parent's word shifted, or one made here. */
+  const coin = (root, salt) => {
+    const f = parentOf(root);
+    const theirs = f?.there.get(root);
+    if (theirs === undefined) return invent(lang, root, salt);
+    if (!theirs) return '';
+    // Taken already: the same word with a syllable of this language's on the end.
+    return f.shift(theirs) + (salt ? invent(lang, `${root}+`, salt, 1 + Math.floor(salt / 6)) : '');
+  };
+
   const set = Object.entries(lang.words);
   // Every hand-set word as it stands before any of their forms, so "his" is
   // "his" and not "he" with an ending that happens to spell the same.
@@ -337,14 +466,30 @@ function prepare(lang) {
     if (!back.has(word)) { back.set(word, [root, '']); back.set(script(word), [root, '']); }
   }
   for (const [root, word] of set) if (word) enter(root, word, false);
-  for (const root of english()) {
+  // The parents' hand-set words next, so the words said most keep their plain shifted form.
+  const rest = [...parents.flatMap((f) => Object.keys(f.lang.words)), ...english()];
+  for (const root of rest) {
     if (there.has(root)) continue;
     for (let salt = 0; ; salt++) {
-      const word = invent(lang, root, salt);
+      const word = coin(root, salt);
+      if (!word) { there.set(root, ''); break; }
       if (free(word)) { enter(root, word, true); break; }
     }
   }
-  p = { there, back, script, own: new Set(Object.values(lang.letters).join('')) };
+  const own = new Set(Object.values(lang.letters).join(''));
+  if (lang.casing === 'mixed') for (const c of [...own]) own.add(c.toUpperCase());
+  /** A word as it is written: the script's letters, in whatever case the language keeps. */
+  const draw = (roman) => {
+    const flat = glyphs(roman);
+    if (lang.casing !== 'mixed') return flat;
+    const next = rng(hash(`${lang.id}^${roman}`));
+    const letters = [...flat];
+    const big = letters.map((c) => c.toUpperCase() !== c && next() < 0.35);
+    // Every word has a large letter, which is what tells it from its parent's writing.
+    if (!big.includes(true)) big[letters.findIndex((c) => c.toUpperCase() !== c)] = true;
+    return letters.map((c, i) => (big[i] ? c.toUpperCase() : c)).join('');
+  };
+  p = { there, back, script, draw, own };
   prepared.set(lang, p);
   return p;
 }
@@ -379,17 +524,19 @@ export function word(english_, language) {
 /** A word in our letters, written in the language's script. */
 export function write(roman, language) {
   const lang = need(language);
-  return prepare(lang).script(String(roman).toLowerCase());
+  return prepare(lang).draw(String(roman).toLowerCase());
 }
 
 /** The language a line is written in, by its letters; null when they are ours. */
 export function detect(text) {
-  for (const ch of String(text ?? '')) {
-    for (const lang of Object.values(LANGUAGES)) {
-      if (Object.values(lang.letters).some((l) => l.includes(ch))) return lang;
-    }
-  }
-  return null;
+  // The letters of the line that are some language's, and the languages that have them all.
+  // Of two that do, the one with fewer letters to choose from: Infernal's small
+  // letters are Abyssal's too, but an Abyssal line has large ones in it.
+  const all = Object.values(LANGUAGES).map((lang) => [lang, prepare(lang).own]);
+  const seen = [...new Set(String(text ?? ''))].filter((ch) => all.some(([, own]) => own.has(ch)));
+  if (!seen.length) return null;
+  const fit = all.filter(([, own]) => seen.every((ch) => own.has(ch))).sort((a, b) => a[1].size - b[1].size);
+  return fit.length ? fit[0][0] : null;
 }
 
 /* ---------------------------------------------------------------- a line */
@@ -493,7 +640,8 @@ export function speak(text, language, { names = [] } = {}) {
       // A name: as written, and its possessive in the language's way.
       const owned = bare.length < p.word.length;
       const tailRoman = owned ? inflect(lang, 'x', 'poss').slice(1) : '';
-      roman += bare + tailRoman;
+      // In our letters the ending is set off, or "Valerosul" would be a name of its own.
+      roman += bare + (tailRoman && !tailRoman.startsWith("'") ? '-' : '') + tailRoman;
       script += bare + write(tailRoman, lang);
       carry = false;
       continue;
@@ -513,7 +661,7 @@ export function speak(text, language, { names = [] } = {}) {
   return { roman: roman.trimEnd(), script: script.trimEnd(), unknown };
 }
 
-const HEARD = /[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*/uy;
+const HEARD = /[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*/uy;
 /** What stands for a word that could not be found. */
 export const LOST = '‹?›';
 
@@ -558,12 +706,18 @@ export function hear(text, language) {
     if (found !== null) { out += found; continue; }
     // A name, with the language's possessive on it or without.
     const ours = /^[A-Za-z]+/.exec(token)?.[0] ?? '';
-    const rest = token.slice(ours.length);
-    if (ours && !rest) {
-      const bare = capital(ours) && ours.endsWith(owned) && ours.length > owned.length + 1;
-      out += bare && owned ? `${ours.slice(0, -owned.length)}'s` : ours;
-    } else if (ours && (rest === script(owned) || rest === owned)) {
+    const rest = token.slice(ours.length).replace(/^-/, '');
+    if (ours && rest && (rest.toLowerCase() === script(owned) || rest === owned)) {
       out += `${ours}'s`;
+    } else if (token.includes('-')) {
+      // Two words joined: each is looked for on its own.
+      out += token.split('-').map((part) => {
+        const part_ = find(part.toLowerCase());
+        if (part_ !== null) return part_;
+        if (![...part].some((c) => own.has(c))) return part;
+        unknown.push(part);
+        return LOST;
+      }).join('-');
     } else if ([...token].some((c) => own.has(c)) || !ours) {
       unknown.push(p.word);
       out += LOST;
