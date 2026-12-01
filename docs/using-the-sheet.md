@@ -835,7 +835,8 @@ want it read. The caret in the heading folds the whole panel down to one line â€
 every language the character speaks, native ones first, in a box with a **Copy**
 button beside it, which is the form a table or a post asks for.
 
-Under the list, folded or open, is **Speak and understand**. **Say** takes a line of plain
+Under the list, folded or open, is **Speak and understandâ€¦**, which opens a dialog over
+the sheet with room for a line in runes. **Say** takes a line of plain
 English and one of the character's languages, and gives it back twice: **Written**, in the
 language's own script, to paste where everyone can see it, and **Spoken**, in ordinary
 letters, to read aloud. **Understand** takes a line somebody else pasted and gives the
@@ -846,8 +847,11 @@ dictionary, and a name in the list that is none of them (Common, a regional tong
 passed over. **Any other language**, among the fields above the list, is for magic that
 does the understanding: *Understands any* translates whatever is pasted, and *Speaks and
 understands any* also offers every language under **Say**. Nothing is loaded until the
-fold is first opened, and most of the scripts want a font the device may not have: a line
-copies and pastes correctly even where it shows as empty boxes.
+dialog is first opened. Most of the scripts want a font a device does not have, so the
+fonts come with the app (`app/vendor/noto`, the Noto families) and each is fetched the
+first time a line is shown in a language that wants it. Pasted somewhere else, a line is
+drawn in whatever that place has, and may show as empty boxes there; it is still the
+right text, and reads back.
 
 **Base attack bonus** is worked out from the Classes table rather than typed: at each
 character level the best BAB progression among the classes present at it, summed and

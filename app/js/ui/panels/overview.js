@@ -1328,9 +1328,9 @@ function specialtyPanel(model) {
    * neighbours by the grip, which is what keeps the trade tongues at the front
    * and the dead ones at the back.
    *
-   * Under either is a fold for saying a line in one of them and reading one
-   * somebody else said (ui/tongues-box.js). It is there folded or open because
-   * it is used at the table, which is when the panel is folded.
+   * Under either is the button for saying a line in one of them and reading
+   * one somebody else said (ui/tongues-box.js). It is there folded or open
+   * because it is used at the table, which is when the panel is folded.
    */
 function languagesPanel(model) {
     const c = model.data;
@@ -1399,7 +1399,7 @@ function languagesPanel(model) {
       <p class="hint">Native languages are free. You get one slot per point of Int bonus and one per
         Linguistics rank. <strong>Extra</strong> takes a number or a formula for slots a race
         or a trait adds. <strong>Any other language</strong> is for magic that does the understanding:
-        it decides what the box below will translate, and takes no slot.</p>
+        it decides what <strong>Speak and understand</strong> will translate, and takes no slot.</p>
       ${tonguesBox(model)}
     </section>`;
   }

@@ -5,10 +5,16 @@
  * The engine is tongues.js, and it is not small: a list of twenty thousand
  * words, and a dictionary made for each language the first time it is used.
  * So nothing of it is loaded until the box is opened, and a sheet nobody
- * opens it on costs nothing. That is also why the box is drawn in two goes.
- * `tonguesBox` is the panel's part, a string like the rest of the panel: a
- * fold with nothing in it. `bindTonguesBox` fills it once it is open, and
- * owns everything inside from then on.
+ * opens it on costs nothing. That is also why it is in two parts.
+ * `tonguesBox` is the panel's part, a string like the rest of the panel: one
+ * button. `bindTonguesBox` makes the button open a dialog, and owns everything
+ * inside it. A dialog, because the panel is a third of a row wide and a line
+ * in runes needs room: it was cramped the day it was put under the list.
+ *
+ * Most of the scripts want a font the device does not have. The fonts are in
+ * app/vendor/noto, a file to a script, and none is in a stylesheet: `FONTS`
+ * says which script wants which, and a file is fetched the first time a line
+ * is shown in a language that wants it.
  *
  * Nothing here changes the character. What the box reads from it is the
  * languages it has (native ones and learned ones, as the panel lists them)
@@ -19,9 +25,55 @@
  * is not translated, which is the whole point of saying it in one.
  *
  * What was typed is kept beside the model for as long as the character is
- * open, so a render of the panel does not lose a half-written line.
+ * open, so shutting the dialog, or a render of the sheet behind it, does not
+ * lose a half-written line.
  */
 import { esc } from '../html-escape.js';
+
+/**
+ * The font files a script is drawn with, by the script's name in tongues.js:
+ * files of app/vendor/noto, without the extension. A script with none is one
+ * every device draws already.
+ */
+export const FONTS = {
+  Runic: ['runic'], 'Younger Runes': ['runic'],
+  Georgian: ['georgian'], 'Old Georgian': ['georgian'],
+  Glagolitic: ['glagolitic'], 'Old Italic': ['old-italic'], Shavian: ['shavian'], Deseret: ['deseret'],
+  Coptic: ['coptic'], Gothic: ['gothic'], Hieroglyphs: ['egyptian-hieroglyphs'], Ogham: ['ogham'],
+  'Old Permic': ['old-permic'], Sinhala: ['sinhala'], 'Ol Chiki': ['ol-chiki'], Carian: ['carian'],
+  Cuneiform: ['cuneiform'], Ethiopic: ['ethiopic'], 'Old South Arabian': ['old-south-arabian'],
+  'Linear A': ['linear-a'], 'Linear B': ['linear-b'], Lycian: ['lycian'], Elbasan: ['elbasan'],
+  Vithkuqi: ['vithkuqi'], Osmanya: ['osmanya'], 'Caucasian Albanian': ['caucasian-albanian'],
+  Anatolian: ['anatolian-hieroglyphs'], Brahmi: ['brahmi'], Bengali: ['bengali'], Devanagari: ['devanagari'],
+  'Old Hungarian': ['old-hungarian'], Tifinagh: ['tifinagh'],
+  Dots: ['braille'], Symbols: ['symbols', 'symbols-2'],
+  Katakana: [], Hangul: [], Pictures: [], Orbs: [], Taps: [],
+};
+
+/** Per document: each font file asked for, as the promise of its family's name. */
+const asked = new WeakMap();
+
+/**
+ * The font families a language's script is drawn with, fetched if they have
+ * not been: a CSS `font-family` list, empty for a script that needs none. A
+ * file that does not arrive is left out, and the line is drawn in whatever
+ * the device has.
+ */
+export async function fontFor(doc, lang) {
+  const files = FONTS[lang.script] || [];
+  if (!files.length || !doc?.fonts || typeof FontFace === 'undefined') return '';
+  let mine = asked.get(doc);
+  if (!mine) { mine = new Map(); asked.set(doc, mine); }
+  const families = await Promise.all(files.map((file) => {
+    if (!mine.has(file)) {
+      const family = `Tongues ${file}`;
+      const face = new FontFace(family, `url(${new URL(`../../vendor/noto/${file}.woff2`, import.meta.url).href})`);
+      mine.set(file, face.load().then(() => { doc.fonts.add(face); return family; }, () => null));
+    }
+    return mine.get(file);
+  }));
+  return families.filter(Boolean).map((f) => `"${f}"`).join(', ');
+}
 
 /** What `identity.tongues` may be, and how the panel words it. */
 export const TONGUES = [
@@ -48,13 +100,12 @@ export function speaker(model) {
   return { known, understandsAll: i.tongues === 'understand', speaksAll: i.tongues === 'speak' };
 }
 
-/** The fold, shut or open, with nothing in it yet. */
+/** The panel's part: the button that opens the dialog. */
 export function tonguesBox(model) {
-  const d = draft(model);
-  return `<details class="tongues" data-tongues${d.open ? ' open' : ''}>
-      <summary data-view title="Say a line in a language this character has, or read one somebody else said.">Speak and understand</summary>
-      <div class="tonguesbody" data-tongues-body></div>
-    </details>`;
+  draft(model);
+  return `<div class="pair tonguesopen">
+      <button data-view data-tongues-open title="Say a line in a language this character has, or read one somebody else said.">Speak and understand…</button>
+    </div>`;
 }
 
 /** A read-only box with a Copy button beside it. */
@@ -66,7 +117,7 @@ const out = (id, label, cls = '') => `<div class="tonguesout">
     </div>
   </div>`;
 
-function fill(body, model, T) {
+function fill(body, model, T, doc) {
   const d = draft(model);
   const who = speaker(model);
   const voices = T.voices(who);
@@ -113,6 +164,17 @@ function fill(body, model, T) {
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
   };
+  /** Draw a box in a language's script, once its font is here. A later call wins over an earlier. */
+  const dress = (el, id) => {
+    const lang = id && T.findLanguage(id);
+    if (!el || !lang) return;
+    el.dataset.tonguesFont = lang.id;
+    fontFor(doc, lang).then((family) => {
+      if (!el.isConnected || el.dataset.tonguesFont !== lang.id) return;
+      el.style.fontFamily = family ? `${family}, var(--cs-font)` : '';
+      if (el.readOnly) put(el.dataset.tonguesOut, el.value);
+    });
+  };
   const note = (which, text) => {
     const el = $(`[data-tongues-note="${which}"]`);
     if (!el) return;
@@ -124,6 +186,7 @@ function fill(body, model, T) {
     if (!voices.length) return;
     if (!d.line.trim()) { put('script', ''); put('roman', ''); note('say', ''); return; }
     const said = T.speak(d.line, d.language, { immersion: d.immersion });
+    dress(box('script'), d.language);
     put('script', said.script);
     put('roman', T.findLanguage(d.language).cipher ? '' : said.roman);
     note('say', said.unknown.length
@@ -134,6 +197,7 @@ function fill(body, model, T) {
     const got = T.listen(d.heard, speaker(model), d.from || undefined);
     if (!got.language) { put('english', ''); note('hear', 'These are ordinary letters, so pick the language it is in.'); return; }
     const name = T.findLanguage(got.language).name;
+    dress($('[data-tongues-in="heard"]'), got.language);
     if (!got.understood) { put('english', ''); note('hear', `This is ${name}, which this character does not understand.`); return; }
     put('english', got.english);
     note('hear', got.unknown.length ? `From ${name}. ${got.unknown.length === 1 ? 'One word is' : `${got.unknown.length} words are`} not in its dictionary, shown as ${T.LOST}.` : `From ${name}.`);
@@ -167,27 +231,49 @@ function fill(body, model, T) {
   understand();
 }
 
-/** Fill the fold once it is open, and keep track of whether it is. */
-export function bindTonguesBox(root, model) {
-  root.querySelectorAll('[data-tongues]').forEach((fold) => {
-    const d = draft(model);
-    const body = fold.querySelector('[data-tongues-body]');
-    const open = async () => {
-      if (body.dataset.filled) return;
-      body.dataset.filled = '1';
-      body.innerHTML = '<p class="hint">Opening the dictionaries…</p>';
-      try {
-        const T = await import('../tongues.js');
-        if (body.isConnected) fill(body, model, T);
-      } catch {
-        delete body.dataset.filled;
-        if (body.isConnected) body.innerHTML = '<p class="hint">The dictionaries did not load. Shut this and open it again to retry.</p>';
-      }
-    };
-    fold.addEventListener('toggle', () => {
-      d.open = fold.open;
-      if (fold.open) open();
-    });
-    if (fold.open) open();
+/** Open the dialog over the sheet, and fill it when the engine is here. */
+function show(root, model) {
+  const d = draft(model);
+  const doc = root.ownerDocument || root.host?.ownerDocument;
+  root.querySelector('dialog.tongues')?.remove();
+  const dlg = doc.createElement('dialog');
+  dlg.className = 'tongues';
+  dlg.innerHTML = `<div class="tonguesbox">
+      <header>
+        <h2>Speak and understand</h2>
+        <button data-view data-tongues-shut title="Close (Esc)" aria-label="Close">×</button>
+      </header>
+      <div class="tonguesbody" data-tongues-body><p class="hint">Opening the dictionaries…</p></div>
+    </div>`;
+  const shut = () => {
+    d.open = false;
+    if (dlg.open) dlg.close();
+    dlg.remove();
+  };
+  dlg.addEventListener('close', shut);
+  dlg.querySelector('[data-tongues-shut]').addEventListener('click', shut);
+  // A click on the dimmed sheet around the box shuts it, as it does the sheet's other dialogs.
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) shut(); });
+  root.append(dlg);
+  dlg.showModal();
+  d.open = true;
+  const body = dlg.querySelector('[data-tongues-body]');
+  import('../tongues.js').then((T) => {
+    if (!body.isConnected) return;
+    fill(body, model, T, doc);
+    body.querySelector('[data-tongues-in]')?.focus();
+  }, () => {
+    if (body.isConnected) body.innerHTML = '<p class="hint">The dictionaries did not load. Close this and open it again to retry.</p>';
   });
+}
+
+/**
+ * Make the panel's button open the dialog. A render of the sheet throws the
+ * dialog away with everything else, so one that was open is opened again.
+ */
+export function bindTonguesBox(root, model) {
+  root.querySelectorAll('[data-tongues-open]').forEach((b) => {
+    b.addEventListener('click', () => show(root, model));
+  });
+  if (draft(model).open && !root.querySelector('dialog.tongues')) show(root, model);
 }

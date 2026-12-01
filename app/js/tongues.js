@@ -384,7 +384,7 @@ export const LANGUAGES = {
     id: 'goblin',
     name: 'Goblin',
     aliases: [],
-    script: 'Phaistos',
+    script: 'Pictures',
     // Orc said higher and faster: every vowel a step up, every stop a step sharper.
     from: [{
       language: 'orc',
@@ -407,13 +407,13 @@ export const LANGUAGES = {
       poss: { suffix: ['ek', 'k'] },
     },
     words: {},
-    // Goblins do not write. They draw.
+    // Goblins do not write. They draw: stars, moons, crowns, pointing hands.
     letters: {
-      a: '𐇐', e: '𐇑', i: '𐇒', o: '𐇓', u: '𐇔', k: '𐇕', ch: '𐇖', ts: '𐇗', t: '𐇘', p: '𐇙',
-      s: '𐇚', sh: '𐇛', kh: '𐇜', r: '𐇝', m: '𐇞', n: '𐇟', l: '𐇠', h: '𐇡', g: '𐇢', d: '𐇣',
-      b: '𐇤', z: '𐇥', th: '𐇦', f: '𐇧', v: '𐇨', x: '𐇩', q: '𐇪',
+      a: '★', e: '☼', i: '☽', o: '☾', u: '☉', k: '☇', ch: '☈', ts: '☙', t: '☚', p: '☛',
+      s: '☞', sh: '☟', kh: '☥', r: '☩', m: '☬', n: '☻', l: '♔', h: '♕', g: '♖', d: '♗',
+      b: '♘', z: '♚', th: '♜', f: '♞', v: '♡', x: '♤', q: '♧',
     },
-    latin: { c: '𐇫', j: '𐇬', w: '𐇭', y: '𐇮' },
+    latin: { c: '♪', j: '♫', w: '⚐', y: '⚑' },
     stops: {},
   },
 
