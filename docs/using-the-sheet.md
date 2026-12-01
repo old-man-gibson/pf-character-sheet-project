@@ -850,8 +850,9 @@ passed over. **Any other language**, among the fields above the list, is for mag
 does the understanding: *Understands any* translates whatever is pasted, and *Speaks and
 understands any* also offers every language under **Say**. Nothing is loaded until the
 dialog is first opened. Most of the scripts want a font a device does not have, so the
-fonts come with the app (`app/vendor/noto`, the Noto families) and each is fetched the
-first time a line is shown in a language that wants it. Pasted somewhere else, a line is
+fonts come with the app (`app/vendor/noto`, the Noto families). Opening the dialog
+fetches the ones for the character's own languages, and any other is fetched when a line
+in it is pasted in, or when a character who speaks any language picks it. Pasted somewhere else, a line is
 drawn in whatever that place has, and may show as empty boxes there; it is still the
 right text, and reads back.
 

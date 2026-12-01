@@ -399,7 +399,7 @@ console.log('the sheet: who a character is to the languages');
   check('the panel draws a button, and none of the engine', [/<button data-view data-tongues-open/.test(tonguesBox(c)), /textarea|select/.test(tonguesBox(c))], [true, false]);
 
   console.log('the sheet: a font for every script that wants one');
-  const { FONTS, fontFor } = await import('../app/js/ui/tongues-box.js');
+  const { FONTS, fontFiles, fontFor } = await import('../app/js/ui/tongues-box.js');
   const { existsSync, readdirSync } = await import('node:fs');
   const folder = new URL('../app/vendor/noto/', import.meta.url);
   const scripts = [...new Set(Object.values(LANGUAGES).map((l) => l.script))];
@@ -409,6 +409,9 @@ console.log('the sheet: who a character is to the languages');
   check('every font named is in the folder', files.filter((f) => !existsSync(new URL(`${f}.woff2`, folder))), []);
   check('and the folder holds no font nothing names', readdirSync(folder).filter((f) => f.endsWith('.woff2') && !files.includes(f.slice(0, -6))), []);
   check('with its licence', existsSync(new URL('OFL.txt', folder)), true);
+  check('opening the dialog wants the fonts of the languages the character has', fontFiles(voices({ known: speaker(c).known })), ['runic', 'georgian', 'caucasian-albanian']);
+  check('and no more of them for a character who can say anything', fontFiles(voices({ known: ['Dwarven'] })), ['runic']);
+  check('two languages in one script want its font once', fontFiles(voices({ known: ['Dwarven', 'Giant', 'Tengu'] })), ['runic']);
   check('where there is no page there is nothing to load', await fontFor(undefined, LANGUAGES.dwarven), '');
   check('a script every device draws asks for nothing', await fontFor({ fonts: {} }, LANGUAGES.tengu), '');
   c.set('identity.tongues', '');

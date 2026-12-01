@@ -13,8 +13,11 @@
  *
  * Most of the scripts want a font the device does not have. The fonts are in
  * app/vendor/noto, a file to a script, and none is in a stylesheet: `FONTS`
- * says which script wants which, and a file is fetched the first time a line
- * is shown in a language that wants it.
+ * says which script wants which. Opening the dialog fetches the ones for the
+ * languages the character has, since those are the ones it is about to write
+ * in, so a line is never drawn first in empty boxes and then again in runes.
+ * Any other is fetched when a line in it turns up: one pasted in to be read,
+ * or one a character with tongues chooses to say.
  *
  * Nothing here changes the character. What the box reads from it is the
  * languages it has (native ones and learned ones, as the panel lists them)
@@ -49,6 +52,11 @@ export const FONTS = {
   Dots: ['braille'], Symbols: ['symbols', 'symbols-2'],
   Katakana: [], Hangul: [], Pictures: [], Orbs: [], Taps: [],
 };
+
+/** The font files a list of languages wants between them, each once. */
+export function fontFiles(languages) {
+  return [...new Set(languages.flatMap((lang) => FONTS[lang.script] || []))];
+}
 
 /** Per document: each font file asked for, as the promise of its family's name. */
 const asked = new WeakMap();
@@ -122,6 +130,9 @@ function fill(body, model, T, doc) {
   const who = speaker(model);
   const voices = T.voices(who);
   if (!voices.some((l) => l.id === d.language)) d.language = voices[0]?.id ?? '';
+  // The fonts of the languages it has, now. Not of every language a character with
+  // tongues could say a line in: those wait until one is chosen.
+  for (const lang of T.voices({ known: who.known })) fontFor(doc, lang);
   const every = Object.values(T.LANGUAGES);
   const option = (l, picked) => `<option value="${esc(l.id)}"${l.id === picked ? ' selected' : ''}>${esc(l.name)}</option>`;
 
