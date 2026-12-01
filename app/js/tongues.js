@@ -1,34 +1,36 @@
 /**
- * tongues.js -- a line of dialogue, as it sounds to someone who does not
- * speak the language it was said in.
+ * tongues.js -- a line of dialogue in a language of the game, and back.
  *
- * A prototype of the generator only: text in, text out, nothing on the page
+ * A prototype of the engine only: text in, text out, nothing on the page
  * reads it yet. `speak("The dwarves guard their gold.", 'dwarven')` gives the
  * line twice over -- in the language's own letters, and in ours so it can be
- * said aloud at the table.
+ * said aloud at the table -- and `hear` of either gives the English again.
  *
- * There is no dictionary to write or to ship. A language is a small sound
- * profile: the consonants a word may start on, the vowels, the ways a
- * syllable may close. A word of English is hashed with the language's name
- * and the hash picks the syllables, so "sword" is the same Dwarven word in
- * every session and on every machine, and any word anyone types has one. It
- * runs one way: the made-up word says nothing about the one it stands for,
- * so the line can be posted where everyone reads it, and whoever shares the
- * language is handed the original by some other road.
+ * Each language is a dictionary, and nobody wrote it. A language is a small
+ * sound profile: the consonants a word may start on, the vowels, the ways a
+ * syllable may close. Every word of a list of English (tongues-words.js,
+ * some twenty thousand, commonest first) is hashed with the language's name
+ * and the hash picks its syllables, so "sword" is the same Dwarven word in
+ * every session and on every machine. The dictionary is made the first time
+ * a language is used and read both ways: no two English words share a word,
+ * so what was said can be found from what was heard.
  *
- * Three things make the result read as a language and not a cipher:
+ * Four things make the result read as a language and not a cipher:
  *
  *   - The words said most (I, you, not, and, of ...) are set by hand per
  *     language (`words`), since half of any sentence is made of them and they
  *     are what an ear learns to recognise. A handful of flavour words sit
  *     beside them. Everything else is generated.
- *   - Endings are taken off before the hash and put back in the language's
- *     own way (`endings`): "guard", "guards" and "guarded" share a root.
- *     The stemmer is light and often wrong about English, which does not
- *     matter -- nobody reads the result back; it only has to be the same
- *     every time.
+ *   - Endings are taken off first and put back in the language's own way
+ *     (`endings`): "guard", "guards" and "guarded" share a root, there and
+ *     back (tongues-english.js).
  *   - Names are left alone, so a listener catches "... Valeros ..." in a run
  *     of Infernal, as they would.
+ *   - A language may not say a word at all (Dwarven has no "the"). Those do
+ *     not come back, and the English reads the way a translation does.
+ *
+ * A word that is not on the list still gets a word, the same every time, but
+ * it cannot be found again from the other side; `speak` says which they were.
  *
  * Each language is written in a real Unicode script, so the line is plain
  * text and pastes anywhere: Dwarven in runes, Elven in Georgian letters,
@@ -36,8 +38,10 @@
  * up to its fonts; the page that shows these should bring a font with it
  * (the Noto families cover all three, under the Open Font License).
  *
- * Nothing is imported and nothing here touches the document or the page.
+ * Nothing here touches the document or the page.
  */
+import { ENDINGS, analyse, inflect as inflectEnglish } from './tongues-english.js';
+import { WORDS } from './tongues-words.js';
 
 /* ------------------------------------------------------------------ hash */
 
@@ -88,7 +92,8 @@ const set = (s) => s.split(' ').map((x) => (x === '_' ? '' : x));
  *              the English one, pushed by `lean`
  *   endings    plural/-s, past, -ing and possessive: a prefix, or a suffix
  *              as [after a consonant, after a vowel]
- *   words      the words set by hand; an empty one is not said at all
+ *   words      the words set by hand, each its own; an empty one is not said
+ *              at all, and so does not come back
  *   letters    our spelling to the script's, longest match first
  *   stops      punctuation the script has its own marks for
  */
@@ -113,11 +118,12 @@ export const LANGUAGES = {
       poss: { suffix: ['ul', 'l'] },
     },
     words: {
-      the: '', a: '',
-      i: 'ak', me: 'ak', you: 'dum', he: 'hur', him: 'hur', she: 'hir', it: 'ut',
-      we: 'mun', us: 'mun', they: 'thun', them: 'thun',
+      the: '', a: '', an: '',
+      i: 'ak', me: 'akin', you: 'dum', he: 'hur', him: 'hurin', she: 'hir', it: 'ut',
+      we: 'mun', us: 'munin', they: 'thun', them: 'thunin',
       my: 'akul', your: 'dumul', his: 'hurul', her: 'hirul', its: 'utul', our: 'munul', their: 'thunul',
-      is: 'az', was: 'azud', not: 'nuk', no: 'nu', yes: 'hai',
+      is: 'az', are: 'azan', am: 'azam', be: 'azun', was: 'azud', were: 'azudan', been: 'azund',
+      not: 'nuk', no: 'nu', yes: 'hai',
       and: 'ok', or: 'ur', but: 'brok', of: 'ul', to: 'du', in: 'im', on: 'ath', at: 'at',
       with: 'gan', for: 'zur', from: 'bar', by: 'bi', this: 'dak', that: 'dok',
       what: 'mak', who: 'man', where: 'mar', when: 'mund', why: 'maz', how: 'mog',
@@ -155,11 +161,12 @@ export const LANGUAGES = {
       poss: { suffix: ['eva', 'va'] },
     },
     words: {
-      the: 'a', a: '',
-      i: 'ne', me: 'ne', you: 'sa', he: 'elo', him: 'elo', she: 'ela', it: 'eli',
-      we: 'nei', us: 'nei', they: 'elai', them: 'elai',
+      the: 'a', a: '', an: '',
+      i: 'ne', me: 'nen', you: 'sa', he: 'elo', him: 'elon', she: 'ela', it: 'eli',
+      we: 'nei', us: 'nein', they: 'elai', them: 'elain',
       my: 'neva', your: 'sava', his: 'elova', her: 'elava', its: 'eliva', our: 'neiva', their: 'elaiva',
-      is: 'se', was: 'sene', not: 'vae', no: 'vai', yes: 'sia',
+      is: 'se', are: 'sei', am: 'sen', be: 'sea', was: 'sene', were: 'senei', been: 'senea',
+      not: 'vae', no: 'vai', yes: 'sia',
       and: 'eth', or: 'oth', but: 'nal', of: 'va', to: 'ti', in: 'en', on: 'sol', at: 'ath',
       with: 'lia', for: 'fae', from: 'aval', by: 'ria', this: 'thi', that: 'tha',
       what: 'hia', who: 'hio', where: 'hiel', when: 'hian', why: 'hiva', how: 'hise',
@@ -197,11 +204,12 @@ export const LANGUAGES = {
       poss: { suffix: ["'z", "'z"] },
     },
     words: {
-      the: '', a: '',
-      i: 'zha', me: 'zha', you: 'ka', he: 'vor', him: 'vor', she: 'vax', it: 'ox',
-      we: 'zhar', us: 'zhar', they: 'vorix', them: 'vorix',
+      the: '', a: '', an: '',
+      i: 'zha', me: 'zhak', you: 'ka', he: 'vor', him: 'vork', she: 'vax', it: 'ox',
+      we: 'zhar', us: 'zhark', they: 'vorix', them: 'vorik',
       my: "zha'z", your: "ka'z", his: "vor'z", her: "vax'z", its: "ox'z", our: "zhar'z", their: "vorix'z",
-      is: 'es', was: "za'es", not: 'nax', no: 'na', yes: 'ix',
+      is: 'es', are: 'esh', am: 'em', be: 'esk', was: "za'es", were: "za'esh", been: "za'esk",
+      not: 'nax', no: 'na', yes: 'ix',
       and: 'ut', or: 'ov', but: 'kesh', of: 'az', to: 'ad', in: 'en', on: 'osh', at: 'ak',
       with: 'kush', for: 'vra', from: 'ex', by: 'zet', this: 'xi', that: 'xo',
       what: 'kva', who: 'kvi', where: 'kvosh', when: 'kvan', why: 'kvur', how: 'kvom',
@@ -214,7 +222,7 @@ export const LANGUAGES = {
     letters: {
       a: 'ⰰ', b: 'ⰱ', v: 'ⰲ', g: 'ⰳ', d: 'ⰴ', e: 'ⰵ', z: 'ⰸ', i: 'ⰻ', k: 'ⰽ', l: 'ⰾ',
       m: 'ⰿ', n: 'ⱀ', o: 'ⱁ', p: 'ⱂ', r: 'ⱃ', s: 'ⱄ', t: 'ⱅ', u: 'ⱆ', f: 'ⱇ', x: 'ⱈ',
-      h: 'ⱈ', zh: 'ⰶ', dz: 'ⰷ', ts: 'ⱌ', ch: 'ⱍ', sh: 'ⱎ', sht: 'ⱋ',
+      zh: 'ⰶ', dz: 'ⰷ', ts: 'ⱌ', ch: 'ⱍ', sh: 'ⱎ', sht: 'ⱋ',
     },
     stops: {},
   },
@@ -233,115 +241,54 @@ export function findLanguage(name) {
 
 /* ---------------------------------------------------------------- English */
 
-/** Forms that are another word's, with the ending they carry. */
-const IRREGULAR = {
-  am: ['is'], are: ['is'], were: ['was'], been: ['was'], be: ['is'], an: ['a'],
-  has: ['have', 's'], had: ['have', 'past'], does: ['do', 's'], did: ['do', 'past'], done: ['do', 'past'],
-  would: ['will', 'past'], could: ['can', 'past'], cannot: ['can'],
-  these: ['this', 's'], those: ['that', 's'],
-  men: ['man', 's'], women: ['woman', 's'], children: ['child', 's'], people: ['person', 's'],
-  feet: ['foot', 's'], teeth: ['tooth', 's'], dwarves: ['dwarf', 's'], elves: ['elf', 's'],
-  wolves: ['wolf', 's'], knives: ['knife', 's'], lives: ['life', 's'],
-  went: ['go', 'past'], gone: ['go', 'past'], came: ['come', 'past'], saw: ['see', 'past'], seen: ['see', 'past'],
-  said: ['say', 'past'], took: ['take', 'past'], taken: ['take', 'past'], gave: ['give', 'past'],
-  given: ['give', 'past'], got: ['get', 'past'], made: ['make', 'past'], knew: ['know', 'past'],
-  known: ['know', 'past'], thought: ['think', 'past'], told: ['tell', 'past'], found: ['find', 'past'],
-  left: ['leave', 'past'], felt: ['feel', 'past'], fell: ['fall', 'past'], ran: ['run', 'past'],
-  ate: ['eat', 'past'], drank: ['drink', 'past'], slept: ['sleep', 'past'], fought: ['fight', 'past'],
-  spoke: ['speak', 'past'], spoken: ['speak', 'past'], stood: ['stand', 'past'], held: ['hold', 'past'],
-  kept: ['keep', 'past'], heard: ['hear', 'past'], brought: ['bring', 'past'], bought: ['buy', 'past'],
-  sold: ['sell', 'past'], lost: ['lose', 'past'], won: ['win', 'past'], broke: ['break', 'past'],
-  broken: ['break', 'past'], wrote: ['write', 'past'], written: ['write', 'past'], met: ['meet', 'past'],
-  paid: ['pay', 'past'], sent: ['send', 'past'], built: ['build', 'past'], died: ['die', 'past'],
-};
-
-/** Words that only look as if they end in -s, -ed or -ing. */
-const WHOLE = new Set([
-  'nothing', 'something', 'anything', 'everything', 'morning', 'evening', 'during', 'ceiling',
-  'always', 'perhaps', 'across', 'unless', 'yes', 'hundred', 'sacred', 'wicked', 'naked',
-]);
-
-/** What follows the apostrophe in a contraction, as the word it stands for. */
-const CLIPPED = { m: 'is', re: 'is', ll: 'will', ve: 'have' };
-/** Before these, 's is "is" rather than a possessive. */
-const IS_AFTER = new Set(['it', 'he', 'she', 'that', 'what', 'who', 'where', 'there', 'here', 'how', 'when', 'why']);
-
-const hasVowel = (s) => /[aeiouy]/.test(s);
-
-/**
- * A word of English as a root and the ending it carried:
- * `{ root, ending }`, ending one of '', 's', 'past', 'prog', 'poss'.
- */
-export function stem(word) {
-  const w = word.toLowerCase();
-  if (IRREGULAR[w]) return { root: IRREGULAR[w][0], ending: IRREGULAR[w][1] || '' };
-  if (WHOLE.has(w)) return { root: w, ending: '' };
-  const cut = (n, ending, add = '') => ({ root: w.slice(0, -n) + add, ending });
-  const left = (n) => w.slice(0, -n);
-  if (w.endsWith('ies') && w.length > 4) return cut(3, 's', 'y');
-  if (w.endsWith('ied') && w.length > 4) return cut(3, 'past', 'y');
-  if (w.endsWith('ing') && left(3).length >= 3 && hasVowel(left(3))) return cut(3, 'prog');
-  if (w.endsWith('ed') && !w.endsWith('eed') && left(2).length >= 2 && hasVowel(left(2))) return cut(2, 'past');
-  if (/(ss|x|z|ch|sh)es$/.test(w)) return cut(2, 's');
-  if (w.endsWith('s') && !/(ss|us|is)$/.test(w) && left(1).length >= 3) return cut(1, 's');
-  return { root: w, ending: '' };
+let listed = null;
+/** The words on the list, in order. */
+function english() {
+  listed ??= new Set(WORDS.split(/\s+/).filter(Boolean));
+  return listed;
 }
 
 /**
- * What a root is hashed and looked up under, so the forms the stemmer leaves
- * a little apart land together: "make" and "mak(ing)", "run" and "runn(ing)".
+ * A word of English as a root and the ending it carries: `{ root, ending }`,
+ * ending one of '', 's', 'past', 'prog', 'poss'. A word on the list is its
+ * own root; null is a word the dictionary does not have.
  */
-function rootKey(root) {
-  let k = root;
-  if (k.length > 3 && k.endsWith('e')) k = k.slice(0, -1);
-  if (k.length > 3 && k.at(-1) === k.at(-2) && !/[aeiou]/.test(k.at(-1))) k = k.slice(0, -1);
-  return k;
+export function stem(word, language) {
+  const w = String(word).toLowerCase();
+  const lang = language ? findLanguage(language) : null;
+  const known = (r) => english().has(r) || (lang ? Object.hasOwn(lang.words, r) : false);
+  if (known(w)) return { root: w, ending: '' };
+  return analyse(w, known);
 }
 
-/* ------------------------------------------------------------ the lexicon */
+/* --------------------------------------------------------- the dictionary */
 
-/** Per language: its hand-set words under their root keys, and what is taken. */
+/** Per language: its dictionary, both ways. */
 const prepared = new Map();
 
-function prepare(lang) {
-  let p = prepared.get(lang);
-  if (p) return p;
-  const byKey = new Map();
-  for (const [english, word] of Object.entries(lang.words)) byKey.set(rootKey(english), word);
-  // Longest spelling first, so "sht" is one letter and not "sh" and a "t".
-  const spellings = Object.keys(lang.letters).sort((a, b) => b.length - a.length);
-  p = { byKey, taken: new Set(Object.values(lang.words).filter(Boolean)), spellings };
-  prepared.set(lang, p);
-  return p;
-}
-
-/* -------------------------------------------------------------- generator */
-
 /** A made-up root for an English one: the same every time, in this language's sounds. */
-function invent(lang, key, taken) {
+function invent(lang, key, salt) {
   const [fewest, most, lean] = lang.syllables;
-  const natural = key.length <= 4 ? 1 : key.length <= 7 ? 2 : key.length <= 10 ? 3 : 4;
-  // A hand-set word already sounds like this; the next spelling is tried instead.
-  for (let salt = 0; ; salt++) {
-    const next = rng(hash(`${lang.id}:${key}${salt ? `:${salt}` : ''}`));
-    const sway = pick([0, 0, 0, 0, -1, 1], next);
-    const count = Math.max(fewest, Math.min(most, natural + lean + sway));
-    let word = '';
-    let closed = false;
-    for (let s = 0; s < count; s++) {
-      let onset;
-      if (s === 0) onset = pick(lang.initials, next);
-      else if (closed) onset = pick(lang.onsets, next);
-      else onset = next() < 0.25 ? pick(lang.clusters, next) : pick(lang.onsets, next);
-      const nucleus = pick(lang.nuclei, next);
-      let coda;
-      if (s === count - 1) coda = pick(lang.finals, next);
-      else coda = next() < lang.open ? '' : pick(lang.codas, next);
-      closed = coda !== '';
-      word += onset + nucleus + coda;
-    }
-    if (!taken.has(word) || salt > 8) return word;
+  const natural = key.length <= 5 ? 1 : key.length <= 9 ? 2 : 3;
+  const next = rng(hash(`${lang.id}:${key}${salt ? `:${salt}` : ''}`));
+  const sway = pick([0, 0, 0, 0, -1, 1], next);
+  // A spelling that was taken is tried again a syllable longer, so there is always room.
+  const count = Math.max(fewest, Math.min(most, natural + lean + sway)) + Math.floor(salt / 4);
+  let word = '';
+  let closed = false;
+  for (let s = 0; s < count; s++) {
+    let onset;
+    if (s === 0) onset = pick(lang.initials, next);
+    else if (closed) onset = pick(lang.onsets, next);
+    else onset = next() < 0.25 ? pick(lang.clusters, next) : pick(lang.onsets, next);
+    const nucleus = pick(lang.nuclei, next);
+    let coda;
+    if (s === count - 1) coda = pick(lang.finals, next);
+    else coda = next() < lang.open ? '' : pick(lang.codas, next);
+    closed = coda !== '';
+    word += onset + nucleus + coda;
   }
+  return word;
 }
 
 /** A root with its ending put on the language's way. */
@@ -353,34 +300,96 @@ function inflect(lang, word, ending) {
 }
 
 /**
+ * The dictionary: `there`, an English root to the language's; `back`, every
+ * form of every word, in our letters and in the script's, to the English
+ * root and ending it is.
+ *
+ * Hand-set words go in first and as they stand. Then the list, in order:
+ * a word whose spelling, or any form of it, is already something else is
+ * spelled again until it is its own.
+ */
+function prepare(lang) {
+  let p = prepared.get(lang);
+  if (p) return p;
+  // Longest spelling first, so "sht" is one letter and not "sh" and a "t".
+  const spellings = Object.keys(lang.letters).sort((a, b) => b.length - a.length);
+  const letter = new RegExp(spellings.join('|'), 'g');
+  const script = (roman) => roman.replace(letter, (m) => lang.letters[m]);
+  const there = new Map();
+  const back = new Map();
+  const forms = (word) => ['', ...ENDINGS].map((e) => [inflect(lang, word, e), e]);
+  const free = (word) => forms(word).every(([f]) => !back.has(f) && !back.has(script(f)));
+  const enter = (root, word, all) => {
+    there.set(root, word);
+    for (const [f, e] of forms(word)) {
+      if (!all && (back.has(f) || back.has(script(f)))) continue;
+      back.set(f, [root, e]);
+      back.set(script(f), [root, e]);
+    }
+  };
+
+  const set = Object.entries(lang.words);
+  // Every hand-set word as it stands before any of their forms, so "his" is
+  // "his" and not "he" with an ending that happens to spell the same.
+  for (const [root, word] of set) {
+    if (!word) { there.set(root, ''); continue; }
+    there.set(root, word);
+    if (!back.has(word)) { back.set(word, [root, '']); back.set(script(word), [root, '']); }
+  }
+  for (const [root, word] of set) if (word) enter(root, word, false);
+  for (const root of english()) {
+    if (there.has(root)) continue;
+    for (let salt = 0; ; salt++) {
+      const word = invent(lang, root, salt);
+      if (free(word)) { enter(root, word, true); break; }
+    }
+  }
+  p = { there, back, script, own: new Set(Object.values(lang.letters).join('')) };
+  prepared.set(lang, p);
+  return p;
+}
+
+/** A word nobody listed: a spelling of its own, which is nothing in the dictionary. */
+function stranger(lang, w) {
+  const { back, script } = prepare(lang);
+  for (let salt = 0; ; salt++) {
+    const word = invent(lang, `?${w}`, salt);
+    if (!back.has(word) && !back.has(script(word))) return word;
+  }
+}
+
+const need = (language) => {
+  const lang = findLanguage(language);
+  if (!lang) throw new Error(`No such language: ${language}`);
+  return lang;
+};
+
+/**
  * One English word in the language, in our letters. An empty string is a
  * word the language does not say (Dwarven has no "the").
  */
-export function word(english, language) {
-  const lang = findLanguage(language);
-  if (!lang) throw new Error(`No such language: ${language}`);
-  const { byKey, taken } = prepare(lang);
-  const w = String(english).toLowerCase();
-  // The whole word first: "was" and "their" are set as they stand.
-  if (Object.hasOwn(lang.words, w)) return lang.words[w];
-  const { root, ending } = stem(w);
-  const key = rootKey(root);
-  const base = byKey.has(key) ? byKey.get(key) : invent(lang, key, taken);
-  return inflect(lang, base, ending);
+export function word(english_, language) {
+  const lang = need(language);
+  const w = String(english_).toLowerCase();
+  const a = stem(w, lang);
+  if (!a) return stranger(lang, w);
+  return inflect(lang, prepare(lang).there.get(a.root), a.ending);
 }
 
 /** A word in our letters, written in the language's script. */
 export function write(roman, language) {
-  const lang = findLanguage(language);
-  if (!lang) throw new Error(`No such language: ${language}`);
-  const { spellings } = prepare(lang);
-  const text = String(roman).toLowerCase();
-  let out = '';
-  for (let i = 0; i < text.length;) {
-    const hit = spellings.find((sp) => text.startsWith(sp, i));
-    if (hit) { out += lang.letters[hit]; i += hit.length; } else { out += text[i]; i += 1; }
+  const lang = need(language);
+  return prepare(lang).script(String(roman).toLowerCase());
+}
+
+/** The language a line is written in, by its letters; null when they are ours. */
+export function detect(text) {
+  for (const ch of String(text ?? '')) {
+    for (const lang of Object.values(LANGUAGES)) {
+      if (Object.values(lang.letters).some((l) => l.includes(ch))) return lang;
+    }
   }
-  return out;
+  return null;
 }
 
 /* ---------------------------------------------------------------- a line */
@@ -390,13 +399,13 @@ const capital = (s) => /^[A-Z]/.test(s);
 const capitalise = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 /** A line as words and what lies between them. */
-function pieces(text) {
+function pieces(text, pattern) {
   const out = [];
   let i = 0;
   let between = '';
   while (i < text.length) {
-    WORD.lastIndex = i;
-    const m = WORD.exec(text);
+    pattern.lastIndex = i;
+    const m = pattern.exec(text);
     if (m) {
       if (between) { out.push({ gap: between }); between = ''; }
       out.push({ word: m[0] });
@@ -409,6 +418,11 @@ function pieces(text) {
   if (between) out.push({ gap: between });
   return out;
 }
+
+/** What follows the apostrophe in a contraction, as the word it stands for. */
+const CLIPPED = { m: 'am', re: 'are', ll: 'will', ve: 'have' };
+/** Before these, 's is "is" rather than a possessive. */
+const IS_AFTER = new Set(['it', 'he', 'she', 'that', 'what', 'who', 'where', 'there', 'here', 'how', 'when', 'why']);
 
 /** A contraction as the words it stands for: "don't" -> do, not. */
 function unclip(w) {
@@ -428,16 +442,16 @@ function unclip(w) {
 /**
  * A line of English as it sounds in `language`.
  *
- * Returns `{ roman, script }`: the line in our letters, to be said aloud, and
- * in the language's own. Punctuation and numbers stand as they are. A word
- * with a capital in the middle of a sentence is taken for a name and left
- * alone, in both; so is one that opens a sentence if the line also has it
- * mid-sentence, and anything listed in `names`.
+ * Returns `{ roman, script, unknown }`: the line in our letters, to be said
+ * aloud; in the language's own; and the words the dictionary does not have,
+ * which `hear` will not be able to give back. Punctuation and numbers stand
+ * as they are. A word with a capital in the middle of a sentence is taken for
+ * a name and left alone, in both; so is one that opens a sentence if the line
+ * also has it mid-sentence, and anything listed in `names`.
  */
 export function speak(text, language, { names = [] } = {}) {
-  const lang = findLanguage(language);
-  if (!lang) throw new Error(`No such language: ${language}`);
-  const list = pieces(String(text ?? ''));
+  const lang = need(language);
+  const list = pieces(String(text ?? ''), WORD);
 
   // Which words open a sentence, and which names the line itself shows.
   const known = new Set(names.map((n) => String(n).toLowerCase()));
@@ -452,6 +466,14 @@ export function speak(text, language, { names = [] } = {}) {
     const bare = p.word.replace(/['’]s$/i, '');
     if (!p.opening && capital(p.word) && !/^I(?:['’]|$)/.test(p.word)) known.add(bare.toLowerCase());
   }
+
+  const unknown = [];
+  const one = (part) => {
+    const owned = part.endsWith("'s");
+    const w = owned ? part.slice(0, -2) : part;
+    if (!stem(w, lang) && !unknown.includes(w)) unknown.push(w);
+    return owned ? inflect(lang, word(w, lang), 'poss') : word(w, lang);
+  };
 
   let roman = '';
   let script = '';
@@ -476,9 +498,7 @@ export function speak(text, language, { names = [] } = {}) {
       carry = false;
       continue;
     }
-    const said = unclip(p.word)
-      .map((part) => (part.endsWith("'s") ? inflect(lang, word(part.slice(0, -2), lang), 'poss') : word(part, lang)))
-      .filter(Boolean);
+    const said = unclip(p.word).map(one).filter(Boolean);
     if (!said.length) {
       swallow = true;
       carry = carry || (p.opening && capital(p.word));
@@ -490,5 +510,69 @@ export function speak(text, language, { names = [] } = {}) {
     roman += big ? capitalise(joined) : joined;
     script += said.map((s) => write(s, lang)).join(' ');
   }
-  return { roman: roman.trimEnd(), script: script.trimEnd() };
+  return { roman: roman.trimEnd(), script: script.trimEnd(), unknown };
+}
+
+const HEARD = /[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*/uy;
+/** What stands for a word that could not be found. */
+export const LOST = '‹?›';
+
+/**
+ * A line in `language`, in its letters or ours, as the English it was.
+ *
+ * Returns `{ english, unknown }`: the line, and the words that are nothing in
+ * the dictionary (each stands as `LOST` in the line). A word in our letters
+ * that the dictionary does not have is a name, and stands as written. With
+ * no language given, the line's own letters say which it is.
+ */
+export function hear(text, language) {
+  const source = String(text ?? '');
+  const lang = language ? need(language) : detect(source);
+  if (!lang) throw new Error('No language given, and the line is not in a script that says which.');
+  const { back, own, script } = prepare(lang);
+  const stops = Object.fromEntries(Object.entries(lang.stops).map(([ours, theirs]) => [theirs, ours]));
+  const owned = inflect(lang, 'x', 'poss').slice(1);
+
+  const find = (token) => {
+    const hit = back.get(token);
+    if (hit) return inflectEnglish(hit[0], hit[1]);
+    // A possessive of something already carrying an ending.
+    for (const tail of [owned, script(owned)]) {
+      if (tail && token.endsWith(tail) && token.length > tail.length) {
+        const inner = back.get(token.slice(0, -tail.length));
+        if (inner) return `${inflectEnglish(inner[0], inner[1])}'s`;
+      }
+    }
+    return null;
+  };
+
+  const unknown = [];
+  let out = '';
+  for (const p of pieces(source, HEARD)) {
+    if (p.gap !== undefined) {
+      out += [...p.gap].map((c) => stops[c] ?? c).join('');
+      continue;
+    }
+    const token = p.word.replace(/’/g, "'");
+    const found = find(token.toLowerCase());
+    if (found !== null) { out += found; continue; }
+    // A name, with the language's possessive on it or without.
+    const ours = /^[A-Za-z]+/.exec(token)?.[0] ?? '';
+    const rest = token.slice(ours.length);
+    if (ours && !rest) {
+      const bare = capital(ours) && ours.endsWith(owned) && ours.length > owned.length + 1;
+      out += bare && owned ? `${ours.slice(0, -owned.length)}'s` : ours;
+    } else if (ours && (rest === script(owned) || rest === owned)) {
+      out += `${ours}'s`;
+    } else if ([...token].some((c) => own.has(c)) || !ours) {
+      unknown.push(p.word);
+      out += LOST;
+    } else {
+      out += token;
+    }
+  }
+  // English's own habits: a capital to open a sentence, and on "I".
+  out = out.replace(/(^|[.!?]\s+|\n\s*)(["'“‘(]?)(\p{Ll})/gu, (m, a, q, c) => a + q + c.toUpperCase());
+  out = out.replace(/\bi\b/g, 'I');
+  return { english: out.trim(), unknown };
 }
