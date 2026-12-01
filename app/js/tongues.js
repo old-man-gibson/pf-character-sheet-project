@@ -2995,12 +2995,13 @@ export function speak(text, language, { names = [], seed, immersion = false, pla
       if (out[i].gap !== undefined) continue;
       let end = i;
       while (end + 2 < out.length && /^[ \t]+$/.test(out[end + 1].gap ?? 'x') && out[end + 2].gap === undefined) end += 2;
+      const runStart = i;
       // The places words are said in, and what is said in each.
       const slots = [];
       for (let k = i; k <= end; k += 2) if (out[k].name || one(out[k].word)[0]) slots.push(k);
       i = end;
       if (!slots.length) continue;
-      const cells = slots.map((k) => {
+      const cellOf = (k) => {
         const p = out[k];
         const w = p.word.toLowerCase();
         const a = p.name ? null : stem(w.replace(/'s$/, ''), lang);
@@ -3009,8 +3010,14 @@ export function speak(text, language, { names = [], seed, immersion = false, pla
           token: { word: w, name: p.name, kind: a ? kindOf(a.root) : undefined, ending: a?.ending ?? '' },
           plain: a && !w.includes("'") && unclip(w).length === 1 ? one(w)[0] : null,
         };
-      });
-      const given = roles(cells.map((c) => c.token));
+      };
+      const cells = slots.map(cellOf);
+      // What each word is doing is told from the whole run, the words that go unsaid too:
+      // a "the" the language drops still says a noun follows it.
+      const whole = [];
+      for (let k = runStart; k <= end; k += 2) whole.push(k);
+      const told = roles(whole.map((k) => (slots.includes(k) ? cells[slots.indexOf(k)].token : cellOf(k).token)));
+      const given = slots.map((k) => told[whole.indexOf(k)]);
       const start = [...cells];
       const wear = (c, id) => {
         if (!c.plain || !marksOf(lang).has(id) && id !== 'soft') return false;
@@ -3026,11 +3033,20 @@ export function speak(text, language, { names = [], seed, immersion = false, pla
         cells.splice(at, 1);
         cells.splice(way === 'r' ? at + n : at - n, 0, c);
       };
-      // Clause by clause: a joining word parts two.
+      // Clause by clause. A joining word parts two, but "and" and "or" only where
+      // something is done on both sides: "the women and children" is one thing.
+      const acts = (from, to) => given.slice(from, to).some((role) => role === 'verb' || role === 'will');
+      const cuts = [];
+      given.forEach((role, j) => {
+        if (role !== 'and') return;
+        let next = j + 1;
+        while (next < given.length && given[next] !== 'and') next += 1;
+        if (!/^(and|or)$/.test(start[j].token.word) || (acts((cuts.at(-1) ?? -1) + 1, j) && acts(j + 1, next))) cuts.push(j);
+      });
       for (let a = 0; a < given.length; a++) {
-        if (given[a] === 'and') continue;
+        if (cuts.includes(a)) continue;
         let b = a;
-        while (b < given.length && given[b] !== 'and') b += 1;
+        while (b < given.length && !cuts.includes(b)) b += 1;
         const part = given.slice(a, b);
         const own = start.slice(a, b);
         const { verb, subject, object } = shape(part);
@@ -3075,7 +3091,16 @@ export function speak(text, language, { names = [], seed, immersion = false, pla
             : object && k >= object[0] && k < object[1] ? 'thing' : 'rest'));
         }
         // The moves, the nearest first: a noun before its adjectives, a preposition past its phrase.
-        const phrase = (k) => { let e = k + 1; while (e < part.length && ['the', 'adjective', 'noun'].includes(part[e])) e += 1; return e; };
+        const phrase = (k) => {
+          let e = k + 1;
+          while (e < part.length && ['the', 'adjective', 'noun'].includes(part[e])) e += 1;
+          // "With sword and shield": the phrase runs on through the "and".
+          while (part[e] === 'and' && ['the', 'adjective', 'noun'].includes(part[e + 1]) && part[e - 1] === 'noun') {
+            e += 1;
+            while (e < part.length && ['the', 'adjective', 'noun'].includes(part[e])) e += 1;
+          }
+          return e;
+        };
         if (grammar.adjective === 'after') {
           part.forEach((role, k) => {
             if (role !== 'noun' || part[k - 1] !== 'adjective') return;

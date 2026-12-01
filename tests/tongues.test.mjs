@@ -563,6 +563,8 @@ console.log('English: what each word of a clause is doing');
   check('nothing after a preposition is acted on', read('the dragon sleeps under the mountain').object, null);
   check('where there is only a helping verb, that is the verb', read('she is kind'), { given: 'i will adjective', verb: 1, subject: [0, 1], object: null });
   check('no verb at all', shape(roles(clause('the old king'))), { verb: null, subject: null, object: null });
+  check('what is acted on may be two things', read('the dragons took the women and children'), { given: 'the noun verb the noun and noun', verb: 2, subject: [0, 2], object: [3, 7] });
+  check('and so may who acts', read('the king and the queen guard the gate').subject, [0, 5]);
 }
 
 console.log('a sentence, the grammar\'s way');
@@ -710,6 +712,10 @@ console.log('a line word for word, in the order it is said');
   check('Infernal: marks on the words themselves', read('The dwarves guard their gold.', 'infernal'), 'dwarves-SUBJECT their gold-OBJECT guard');
   check('Elven: the noun before its adjective, and a question closed', read('Do you know the old way?', 'elven'), 'do you know the way-OBJECT old QUESTION');
   check('Halfling: as English', read('The dwarves guard their gold.', 'halfling'), 'the dwarves guard their gold');
+  check('things joined by "and" are acted on together', read('The dragons took the women and children.', 'tengu'), 'dragons SUBJECT women and children OBJECT took');
+  check('and act together', read('The king and the queen guard the gate.', 'tengu'), 'king and queen SUBJECT gate OBJECT guard');
+  check('and follow a preposition together', read('We fight with sword and shield.', 'tengu'), 'we SUBJECT sword and shield with fight');
+  check('but two things done are two clauses', read('We guard the gate and they sell gold.', 'tengu'), 'we SUBJECT gate OBJECT guard and they SUBJECT gold OBJECT sell');
   check('a name stands as it is', read('Valeros guards the gate, and we thank Valeros.', 'halfling').split(' ')[0], 'Valeros');
   check('every word of a line has its entry', ALL.filter((l) => gloss(speak('We will not sell gold.', l).roman, l).length !== speak('We will not sell gold.', l).roman.split(/[ -]+/).length).map((l) => l.id), []);
   check('and nothing is left unknown', ALL.filter((l) => gloss(speak('We will not sell gold.', l).roman, l).some((g) => g.english === null && !g.marks.length)).map((l) => l.id), []);

@@ -306,7 +306,12 @@ export function roles(clause) {
     else if (can(1) && (before === 'i' || before === 'will' || before === 'not' || clause[i - 1]?.word === 'to')) role = 'verb';
     else if (can(1) && t.ending === 's' && before === 'noun') role = 'verb';
     else if (can(4) && (nounNext || !can(3))) role = 'adjective';
-    else if (can(2)) role = can(1) && !t.ending && before === 'noun' && clause[i - 1].ending === 's' ? 'verb' : 'noun';
+    // After a noun, a bare word that could be either is the verb where the noun was many
+    // (the guards fire) or where something to act on follows (the king and queen guard the gate).
+    else if (can(2)) {
+      role = can(1) && !t.ending && before === 'noun'
+        && (clause[i - 1].ending === 's' || (next && (DETERMINERS.has(next.word) || OBJECTS.has(next.word)))) ? 'verb' : 'noun';
+    }
     else if (can(1)) role = 'verb';
     out.push(role);
   });
@@ -320,7 +325,7 @@ export function roles(clause) {
  * The shape of a clause, from the roles of its words: where its verb is (or
  * the helping verb, where that is all it has), and the words of the one who
  * acts and of what is acted on, each as `[first, past the last]`. Any of
- * them is null where the clause has none.
+ * them is null where the clause has none. Things joined by "and" are one.
  */
 export function shape(given) {
   let verb = given.indexOf('verb');
@@ -335,6 +340,21 @@ export function shape(given) {
       let last = i;
       while (first > 0 && ['the', 'adjective', 'noun'].includes(given[first - 1]) && r === 'noun') first -= 1;
       while (last + 1 < given.length && given[last + 1] === 'noun' && r === 'noun') last += 1;
+      // "The women and children" is one thing acted on, not one and a half.
+      const named = (k) => given[k] === 'noun' || given[k] === 'i' || given[k] === 'me';
+      for (;;) {
+        let k = last + 1;
+        if (given[k] !== 'and') break;
+        k += 1;
+        while (given[k] === 'the' || given[k] === 'adjective') k += 1;
+        if (!named(k)) break;
+        while (given[k + 1] === 'noun') k += 1;
+        last = k;
+      }
+      while (given[first - 1] === 'and' && named(first - 2)) {
+        first -= 2;
+        while (first > 0 && ['the', 'adjective', 'noun'].includes(given[first - 1])) first -= 1;
+      }
       if (given[first - 1] === 'in') return null;
       return [first, last + 1];
     }
