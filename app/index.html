@@ -83,9 +83,6 @@
     text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom;
   }
   @media (max-width: 768px) { .picker .cname { max-width: 9rem; } }
-  /* On a phone the subtitle goes, so the logo and title leave room for the
-     folded roster on the same row (the Workbench drops it the same way). */
-  @media (max-width: 420px) { header.app .brand small { display: none; } }
   .picker .chip.import { border-style: dashed; }
   .picker .chip:disabled { opacity: 0.5; cursor: default; }
   .picker.dragging .chip.import { border-color: var(--accent); color: var(--accent); }
@@ -108,10 +105,12 @@
     font-weight: 600; white-space: nowrap;
   }
   .banner button.act + button { margin-left: 0; }
+  /* The GM / inspector view switch, a row at the top of the GM tools menu. */
   label.role {
-    display: flex; align-items: center; gap: 6px;
-    font-size: 12.5px; color: var(--ink2); cursor: pointer; white-space: nowrap;
+    display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 5px;
+    cursor: pointer; white-space: nowrap;
   }
+  label.role:hover { background: var(--surface2); }
   /* The app is the screen: the bar across the top at the window's width, and
      the sheet filling everything under it, edge to edge. The sheet's own
      Width setting still narrows it inside that, centred. */
@@ -251,22 +250,25 @@
 <a class="skiplink" href="#sheet">Skip to the sheet</a>
 
 <header class="app topbar">
-  <h1 class="brand"><img class="logo" src="img/logo.png" alt=""><a href="./">Character Sheets</a> <small>Pathfinder</small></h1>
+  <h1 class="brand"><img class="logo" src="img/logo.png" alt=""><a href="./">Character Sheets</a></h1>
   <nav class="picker" id="picker"></nav>
   <span class="spacer"></span>
   <div class="tools">
     <button type="button" class="btn" id="extBtn" title="Manage content packs and campaign rules.">Extensions and Rules</button>
     <a class="btn" href="../forge/" title="Write homebrew content and publish it as a pack.">Workbench</a>
     <div class="menu" id="gmTools">
-      <button type="button" class="btn" id="gmToolsBtn" aria-haspopup="true" aria-expanded="false" aria-controls="gmToolsList"
-              title="Tools for running a game. Each one opens in a new tab.">GM tools ▾</button>
-      <div class="drop" id="gmToolsList"></div>
+      <button type="button" class="btn" id="gmToolsBtn" aria-haspopup="true" aria-expanded="false" aria-controls="gmToolsMenu"
+              title="The GM / inspector view and tools for running a game.">GM tools ▾</button>
+      <div class="drop" id="gmToolsMenu">
+        <label class="role">
+          <input type="checkbox" id="adminToggle"> GM / inspector view
+        </label>
+        <hr>
+        <div id="gmToolsList"></div>
+      </div>
     </div>
     <div class="menu" id="account" hidden></div>
     <button type="button" class="btn" id="helpBtn" title="How to create, import, save and restore characters.">? Help</button>
-    <label class="role">
-      <input type="checkbox" id="adminToggle"> GM / inspector view
-    </label>
   </div>
 </header>
 
@@ -387,8 +389,9 @@
     snapshots and checkpoints. <strong>Reset</strong> returns the character to how it was
     imported and keeps named checkpoints.</p>
     <p><strong>Export JSON</strong> downloads one character. <strong>Export all</strong>
-    downloads every character as a <code>.zip</code> file. <strong>GM / inspector
-    view</strong> shows the Formula Audit tab, which lists every player-written formula.</p>
+    downloads every character as a <code>.zip</code> file. The <strong>GM / inspector
+    view</strong> in the GM tools menu shows the Formula Audit tab, which lists every
+    player-written formula.</p>
   </div>
   <div class="actions">
     <button type="button" id="helpClose" class="btn primary">Got it</button>
@@ -510,7 +513,8 @@
   try {
     if (!localStorage.getItem(HELP_SEEN)) helpDialog.showModal();
   } catch { /* no storage: no first-visit popup either */ }
-  // GM tools: the tools in gm-module/ (see js/gm-tools.js). The list is read
+  // GM tools: the GM / inspector view switch, then the tools in gm-module/
+  // (see js/gm-tools.js). The switch keeps the menu open. The list is read
   // the first time the menu opens: from tools/serve.mjs when the sheet runs on
   // this computer, otherwise from the static files, which list the tools that
   // work on a site with no server of their own. Each tool opens in a tab of

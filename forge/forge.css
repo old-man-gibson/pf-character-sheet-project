@@ -123,6 +123,5 @@ a.wl.broken{color:var(--bad);border-bottom:1px dotted var(--bad)}
   #app[data-pane="list"] .edit,#app[data-pane="list"] .view{display:none}
   .topbar{flex-wrap:wrap;gap:8px}
   .topbar .search{max-width:none;min-width:160px}
-  .brand small{display:none}
   .themepick{max-width:8rem}
 }
