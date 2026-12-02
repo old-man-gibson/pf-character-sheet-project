@@ -18,6 +18,7 @@ run.onclick = async () => {
   await sheet.whenReady();
   const find = selector => sheet.shadowRoot.querySelector(selector);
   const click = async selector => { assert(find(selector), `Missing ${selector}`); find(selector).click(); await pause(); };
+  const change = async (selector, value) => { assert(find(selector), `Missing ${selector}`); find(selector).value = value; find(selector).dispatchEvent(new Event('change')); await pause(); };
   const test = async (name, body) => {
     await body();
     const li = document.createElement('li'); li.textContent = `PASS: ${name}`; document.querySelector('#results').append(li);
@@ -37,14 +38,15 @@ run.onclick = async () => {
       assert(!find('[data-session-command="use"]').disabled, 'Use not restored');
     });
     await test('New option is editable and retains its expanded editor', async () => {
-      await click('[data-session-command="add"][data-kind="move"]');
-      const editor = find('[data-session-field="cards.1.title"]').closest('.session-editor');
-      editor.open = true; await pause();
+      await change('[data-session-shortcut="move"]','!blank');
+      assert(find('[data-session-field="cards.1.title"]').closest('.session-editor'), 'A new option does not open in its editor');
       const field = find('[data-session-field="cards.1.title"]');
       field.value = 'Advance'; field.dispatchEvent(new Event('change'));
       await pause();
       assert(sheet.model.data.session.cards[1].title === 'Advance', 'Edit lost');
-      assert(find('[data-session-field="cards.1.title"]').closest('.session-editor').open, 'Editor collapsed on change');
+      assert(find('[data-session-field="cards.1.title"]'), 'Editor collapsed on change');
+      const card = () => find('[data-session-field="cards.1.title"]')?.closest('.session-option');
+      assert(getComputedStyle(card()).gridColumnStart === '1' && getComputedStyle(card()).gridColumnEnd === '-1', 'A card being edited does not take the row');
     });
     await test('Collapsed groups remain collapsed after another action', async () => {
       find('[data-session-fold="move"]').open = false; await pause();
@@ -105,7 +107,7 @@ run.onclick = async () => {
       await pause();
     };
     await test('Drag cards between action types and into a choice group', async () => {
-      await click('[data-session-command="choice-add"][data-kind="standard"]');
+      await change('[data-session-shortcut="standard"]','!choice');
       await drag(indexOf('Strike'), `[data-session-group-drop="${indexOf('New choice group')}"]`);
       await drag(indexOf('Training sword'), 'summary[data-session-type-drop="standard"]');
       assert(sheet.model.data.session.cards[indexOf('Training sword')].type === 'standard','Action type not changed');

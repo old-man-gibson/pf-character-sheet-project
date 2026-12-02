@@ -62,7 +62,7 @@ const hpTo = (m, current) => { m.hpState; m.set('hp.current', current); };
   assert.equal(JSON.stringify(sessionState(m).spent), before);
 
   // The card says what it gives, and its editor has the boxes.
-  m.set('session', { ...sessionState(m), cards: [{ id: 'c1', title: 'Second Wind', type: 'swift', gain: ki.id, gainAmount: '1', heal: '7', tempHp: '2' }] });
+  m.set('session', { ...sessionState(m), folded: { 'editor:0': false }, cards: [{ id: 'c1', title: 'Second Wind', type: 'swift', gain: ki.id, gainAmount: '1', heal: '7', tempHp: '2' }] });
   const html = renderSessionBoard(m);
   assert.match(html, /<small>Gain<\/small> 1 Ki/);
   assert.match(html, /<small>Heal<\/small> 7/);

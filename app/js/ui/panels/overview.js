@@ -17,6 +17,7 @@ import { esc, nameDatalist, portraitFrame } from '../html.js';
 import { runtime as extensionRuntime } from '../../extension-runtime.js';
 import { archetypesForClassRow } from '../../extensions.js';
 import { renderSessionBoard } from './session.js';
+import { sessionState } from '../../model/session.js';
 import { field } from '../fields.js';
 import { effectiveMythicTier, hitDieGain } from '../../rules.js';
 import { minus, signed } from '../format.js';
@@ -263,6 +264,10 @@ export function renderDashboardPanel(model, ctx) {
     };
     const ids = dashCardIds(model);
     const support = new Set(['quick', 'resources', 'conditions', 'buffs', 'effects', 'vancian', 'psionics', 'spheres', 'log']);
+    // The side panel shows one of two lists and stays on screen beside the
+    // cards. '' is its resting state: Status beside the board on a wide
+    // screen, a closed bar under it on a narrow one.
+    const side = ['status', 'reference'].includes(sessionState(model).folded.side) ? sessionState(model).folded.side : '';
     return `<div class="dashboard session-dashboard">
       <div class="dashtools span2">
         <button class="linkish" data-action="dash-arrange" aria-expanded="${ctx.dashArrange}">
@@ -271,13 +276,20 @@ export function renderDashboardPanel(model, ctx) {
       ${ctx.dashArrange ? dashArrangePanel(model) : ''}
       <div class="session-workspace">
         ${renderSessionBoard(model)}
-        <aside class="session-support" aria-label="Health, resources and effects">
-          ${ids.filter(id => support.has(id)).map(id => render[id]?.() || '').join('')}
+        <aside class="session-side" data-side="${side}" aria-label="Status and character reference">
+          <div class="session-side-tabs" role="group" aria-label="Side panel">
+            ${[['status', 'Status'], ['reference', 'Reference']].map(([key, label]) => `<button data-session-command="side" data-kind="${key}" aria-pressed="${side === key}">${label}</button>`).join('')}
+          </div>
+          <div class="session-side-body">
+            <div class="session-support" aria-label="Health, resources and effects">
+              ${ids.filter(id => support.has(id)).map(id => render[id]?.() || '').join('')}
+            </div>
+            <div class="session-reference" aria-label="Character reference">
+              ${ids.filter(id => !support.has(id)).map(id => render[id]?.() || '').join('')}
+            </div>
+          </div>
         </aside>
       </div>
-      <details class="session-reference" open><summary>Character reference</summary>
-        <div class="band">${ids.filter(id => !support.has(id)).map(id => render[id]?.() || '').join('')}</div>
-      </details>
     </div>`;
   }
 
@@ -644,12 +656,17 @@ function buffsPanel(model, ctx) {
   /** Every tracker as one row: name, its own meter, and the − n + controls. */
 function dashResourcesCard(model) {
     const trackers = model.trackers;
+    // Collapsed, the card is two columns of name and − n / max +, without the meters.
+    const full = isOpen(model, 'dash:resources', true);
     return `<section class="panel span2">
       <h3>Resources
-        <button data-view class="linkish" style="margin-left:auto" data-action="goto-trackers"
-          title="Open the Trackers tab to add or edit trackers.">+ New tracker</button>
+        <span class="pair" style="margin-left:auto">
+          ${foldButton(null, 'dash:resources', { open: full, cls: 'linkish', title: '', text: full ? 'Collapse' : 'Expand' })}
+          <button data-view class="linkish" data-action="goto-trackers"
+            title="Open the Trackers tab to add or edit trackers.">+ New tracker</button>
+        </span>
       </h3>
-      <div class="dashtrackers">
+      <div class="dashtrackers${full ? '' : ' compact'}">
         ${trackers.map((t) => trackerLine(t, { movable: true })).join('') || '<p class="empty">No trackers yet. Add one on the Trackers tab.</p>'}
       </div>
     </section>`;
