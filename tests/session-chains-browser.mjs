@@ -32,10 +32,10 @@ document.querySelector('#run').onclick=async()=>{
       await click('[data-collapse^="classactions-feature-"]');
       await change('[data-feature-field="title"]','Infernal Musician');
       await change('[data-feature-field="damageFormula"]','3d6');
-      await click('[data-step-add="feature:0"]');
-      // A step at the top runs with the feature; an Afterwards step is offered after it.
+      // One pick adds the step, run with the feature; an Afterwards step is offered after it.
+      await change('[data-step-pick="feature:0"]','card:totems');
+      assert(sheet.model.data.progression.actionFeatures[0].steps[0].target==='card:totems','Picked step not added');
       await change('[data-step-field="when"]','after');
-      await change('[data-step-field="target"]','card:totems');
       await change('[data-step-field="action"]','free');
       assert(sheet.model.data.progression.actionFeatures[0].steps[0].when==='after','Step kind not saved');
       await click('[data-feature-pin="0"]');
@@ -47,7 +47,9 @@ document.querySelector('#run').onclick=async()=>{
       const card=find('[data-session-command="use"][data-index="4"]').closest('.session-option');
       assert(card.textContent.includes('Infernal Musician')&&card.textContent.includes('3d6'),'Missing feature values');
       assert(card.classList.contains('session-width-2'),'Automatic width missing');
+      await click('[data-session-command="edit"][data-index="4"]');
       await change('[data-session-field="cards.4.width"]','3');
+      await click('[data-session-command="edit"][data-index="4"]');
       assert(find('[data-session-command="use"][data-index="4"]').closest('.session-option').classList.contains('session-width-3'),'Width override missing');
     });
     await test('Card spans adapt to three, two and one available columns',async()=>{

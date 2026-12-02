@@ -119,6 +119,7 @@ import { bindSessionBoard } from './ui/panels/session.js';
 import { bindClassActions } from './ui/class-actions.js';
 import { bindChains } from './ui/session-chains.js';
 import { sessionRollSpec } from './model/session-rolls.js';
+import { blankBuff } from './model/trackers.js';
 import { appendDiceText, appendListText } from './model/subsystems/cardcasting.js';
 import { castPickArg, followCastPick } from './ui/cast-pick.js';
 import * as combat from './ui/panels/combat.js';
@@ -981,6 +982,10 @@ export class CharacterSheetElement extends HTMLElement {
     const rail = this.shadowRoot.querySelector('.tabrail');
     const wrap = this.shadowRoot.querySelector('.wrap');
     if (!rail || !wrap) return;
+    // What a pinned panel has to clear under the top of the view: the tab bar
+    // when it lies over the panels, next to nothing when it stands beside them.
+    const clear = `${this.#railClearance()}px`;
+    if (this.style.getPropertyValue('--cs-rail-clear') !== clear) this.style.setProperty('--cs-rail-clear', clear);
     if (getComputedStyle(wrap).display !== 'grid') { rail.style.removeProperty('height'); return; }
     // The window when the page scrolls; the box the sheet scrolls in when it
     // has one (the app page). Measured against the window there, a rail that
@@ -8772,9 +8777,7 @@ export class CharacterSheetElement extends HTMLElement {
         break;
       case 'buff-add':
         this.#view.openBuff = (this.#model.data.buffs || []).length;
-        this.#model.listAdd('buffs', {
-          name: '', on: true, type: '', lasts: '', duration: '', unit: 'rounds', rounds: '', attack: 0, damage: 0, ac: 0, saves: 0, skills: 0, initiative: 0, note: '', bonuses: [],
-        });
+        this.#model.listAdd('buffs', blankBuff());
         this.#render();
         break;
       case 'buff-round':

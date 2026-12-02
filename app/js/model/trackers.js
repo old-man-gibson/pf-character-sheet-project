@@ -579,6 +579,9 @@ export function removeTracker(model, id) {
 /** How a buff ends: left on, after a set time, with the combat, or a set time after it. */
 export const BUFF_LASTS = [['', 'Until turned off'], ['time', 'A set time'], ['combat', 'Until combat ends'],
   ['after', 'A set time after combat']];
+/** A new buff row. The Buffs panel adds one ticked; a card's routine adds one off. */
+export const blankBuff = (over = {}) => ({ name: '', on: true, type: '', lasts: '', duration: '', unit: 'rounds', rounds: '',
+  attack: 0, damage: 0, ac: 0, saves: 0, skills: 0, initiative: 0, note: '', bonuses: [], ...over });
 /** The units a duration is written in, and the rounds in one. */
 export const BUFF_UNITS = [['rounds', 'Rounds', 1], ['minutes', 'Minutes', 10], ['hours', 'Hours', 600]];
 const timed = (b) => b?.lasts === 'time' || b?.lasts === 'after';
