@@ -74,7 +74,7 @@ import {
 } from '../../rules.js';
 import {
   BODY_TYPES, COMPANION_LABELS, COMPANION_LEVEL_SOURCES, CONJURED_ARCHETYPES,
-  CONJURED_BASE_FORMS, CONJURED_LEVEL_SOURCES, MINION_HIT_DICE, MINION_LEVEL_SOURCES, MINION_PROGRESSION,
+  CONJURED_BASE_FORMS, CONJURED_LEVEL_SOURCES, MINION_HIT_DICE, MINION_LEVEL_SOURCES, NO_LEVEL_CAP, MINION_PROGRESSION,
   MINION_PRESETS, NATURAL_ATTACKS, SIMPLE_TEMPLATE, startsEmpty,
   abilityTextKey, addedAbilitiesOf, companionArchetypeNames, namesProtector, takesArchetypes,
   companionAttackKey, companionScopeName, companionSkillKey, emptyCompanionFeat, hasArmorSlot, isOtherConjurationTalent,
@@ -1909,7 +1909,7 @@ function companionLevelControls(model, cc) {
     // The block's own cap on its level: blank is the progression's.
     // A minion has no cap of its own to show.
     const highest = field('Highest level', formulaBox(cc, 'levelMax', {
-      blank: true, placeholder: kind === 'minion' && !b.levelMax ? '—' : (k.levelCap ?? ''), example: 'level',
+      blank: true, placeholder: (k.levelCap ?? 0) >= NO_LEVEL_CAP ? '—' : (k.levelCap ?? ''), example: 'level',
     }));
     if (kind === 'familiar') {
       return `${highest}

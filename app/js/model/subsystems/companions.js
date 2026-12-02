@@ -8,12 +8,12 @@
 import {
   COMPANION_KINDS, COMPANION_TARGETS, CONJURED_ARCHETYPES, MINION_PRESETS, abilityIncreaseLevels, armoredSpeeds,
   companionAttackKey, companionEntries, companionFormulas, companionLevel, companionSkillKey, computeCompanion,
-  defaultCompanion, emptyCompanionFeat, keepTypedRows, LEGACY_SPEED_TYPES, legacySpeedRows, minionPreset, seedSkills,
+  defaultCompanion, emptyCompanionFeat, NO_LEVEL_CAP, keepTypedRows, LEGACY_SPEED_TYPES, legacySpeedRows, minionPreset, seedSkills,
   withTypedNumbers,
 } from '../../companions.js';
 import { emit } from '../events.js';
 import { markUndo } from '../undo.js';
-import { ABILITIES, abilityOf } from '../../rules.js';
+import { ABILITIES, MAX_LEVEL, abilityOf } from '../../rules.js';
 import { campaignRules } from '../campaign.js';
 import { sheetReader } from '../document.js';
 import { classLevelCount } from '../progression.js';
@@ -499,7 +499,8 @@ export function companionMaster(model) {
     // The campaign's companion rules: progressions past 20th (to its highest
     // level), the Hit Dice limit, BAB equal to Hit Dice, full hit dice, and
     // leadership perks.
-    levelCap: campaign.companionsPast20 ? campaign.maxLevel : 0,
+    // A campaign that stops characters at 20th sets no cap of its own.
+    levelCap: campaign.companionsPast20 ? (campaign.maxLevel > MAX_LEVEL ? campaign.maxLevel : NO_LEVEL_CAP) : 0,
     rules: {
       hdLimit: campaign.companionHdLimit,
       babHD: campaign.companionBabHD,

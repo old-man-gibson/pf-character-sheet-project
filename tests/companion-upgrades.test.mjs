@@ -80,6 +80,21 @@ check('conjured keeps 40', companionLevelCap('conjured', { levelCap: 0 }), 40);
   check('and stops at 20th without the rule', m.data.familiar[0].calc.level, 20);
 }
 
+console.log('\nthe rule can be turned on in a campaign that stops at 20th');
+{
+  const m = character(20, { maxLevel: 20 });
+  const box = () => /<input type="checkbox"[^>]*data-set="campaign\.companionsPast20"[^>]*>/.exec(campaignPanel(m, {}))?.[0] || '';
+  check('the checkbox is there and not disabled', [box() !== '', / disabled/.test(box())], [true, false]);
+  m.set('animalCompanion.0.name', 'Nebulus');
+  m.listAdd('animalCompanion.0.levelSources', { label: 'Feat', formula: 24 });
+  check('rule off: level 20', m.data.animalCompanion[0].calc.level, 20);
+  m.set('campaign.companionsPast20', true);
+  check('rule on: level 24', m.data.animalCompanion[0].calc.level, 24);
+  check('Highest level shows no cap', /data-set="animalCompanion\.0\.levelMax"[^>]*placeholder="—"/.test(companionPanel(m, 'animalCompanion', {})), true);
+  m.set('animalCompanion.0.levelMax', 22);
+  check('the companion\'s own Highest level still caps it', m.data.animalCompanion[0].calc.level, 22);
+}
+
 console.log('\nlevel sources add up');
 {
   const m = character(12, { companionsPast20: true });

@@ -1123,7 +1123,7 @@ breakdown lists each source.
 **Levels past 20.** The familiar, animal companion and eidolon tables are closed forms on
 the level (`companionRow`), equal to the printed tables for rows 1 to 20. With the campaign
 rule **Companion levels past 20** on, a companion's level can go up to the campaign's
-Highest level, and each +1 ability increase past 20th gets its own row when it is reached.
+Highest level, or has no cap when the campaign's Highest level is 20, and each +1 ability increase past 20th gets its own row when it is reached.
 With the rule off, these three stop at 20 and the conjured companion at 40.
 
 **Campaign rules.** Five rules in the **Companions** group, all off by default: Companion

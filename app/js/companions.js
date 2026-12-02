@@ -1317,7 +1317,8 @@ const isBlank = (v) => v === '' || v === null || v === undefined;
  * highest level, while its rule lets companions pass 20th) raises both. A
  * minion's numbers are its own boxes, so nothing stops it.
  */
-const TABLE_ROWS = { conjured: 40, minion: 999 };
+export const NO_LEVEL_CAP = 999;
+const TABLE_ROWS = { conjured: 40, minion: NO_LEVEL_CAP };
 export const companionLevelCap = (kind, master) => Math.max(TABLE_ROWS[kind] || 20, Math.floor(Number(master?.levelCap) || 0));
 
 /**

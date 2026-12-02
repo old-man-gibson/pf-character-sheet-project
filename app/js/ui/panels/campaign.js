@@ -286,8 +286,10 @@ export function campaignPanel(model, ctx = {}) {
           row('traditionPerClass', 'Tradition per class', check('traditionPerClass', 'Tradition per class'),
     'Each casting class may have its own casting tradition, added on <strong>Magic Spheres</strong>.'))}
         ${group('Companions',
-          row('companionsPast20', 'Companion levels past 20', check('companionsPast20', 'Companion levels past 20', rules.maxLevel <= MAX_LEVEL),
-    'Companion progressions continue past 20th level.', '', { house: true }),
+          row('companionsPast20', 'Companion levels past 20', check('companionsPast20', 'Companion levels past 20'),
+    rules.maxLevel > MAX_LEVEL
+      ? `Companion progressions continue to level ${rules.maxLevel}, the campaign's highest level.`
+      : 'Companion progressions continue past 20th level.', '', { house: true }),
           row('companionHdLimit', 'Companion HD limit', check('companionHdLimit', 'Companion HD limit'),
     'An animal companion or familiar with more HD than its master\'s HD + 1 is flagged.', '', { house: true }),
           row('companionBabHD', 'Animal companion BAB', check('companionBabHD', 'BAB equals HD'),
