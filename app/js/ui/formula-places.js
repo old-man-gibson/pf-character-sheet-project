@@ -466,6 +466,7 @@ function placeOf(model, ref) {
       return companionPlace(model, a, Number(b), (p) => [row ? item(`${p}.${row[1]}`, row[2], row[3]) : set(`${p}.${c}`)]);
     }
     case 'minionHdLimit': return { tab: 'minion', sel: [set('minionHdLimit')] };
+    case 'companionHdLimit': return { tab: 'systabs', sel: [set('campaign.companionHdLimitIs')] };
     case 'trackerForm': return trackerPlace(a, b, c, parts[4]);
 
     /* ---------------- fields a breakdown line comes from ---------------- */

@@ -18,9 +18,10 @@
  * this character alone. The panel folds like any other.
  */
 import { esc } from '../html.js';
-import { collapsible, collapsibleSub, stepGrid } from '../rows.js';
+import { collapsible, collapsibleSub, exprField, stepGrid } from '../rows.js';
+import { companionHdLimit } from '../../model/subsystems/companions.js';
 import {
-  MAX_TIER, TIER_CEILING, XP_TRACKS, campaignChanges, campaignName, campaignRules, followsShared, mythicFeatTiers,
+  MAX_TIER, TIER_CEILING, XP_TRACKS, COMPANION_HD_LIMIT, campaignChanges, campaignName, campaignRules, followsShared, mythicFeatTiers,
 } from '../../model/campaign.js';
 import { MAX_LEVEL, MYTHIC_TIER_LEVEL, coreTrialsForTier } from '../../rules.js';
 import { KIN_MOST, KIN_PER_BONUS, KIN_PER_RANK } from '../../tongues-kin.js';
@@ -100,6 +101,7 @@ function scopeRow(d, ctx) {
 export function campaignPanel(model, ctx = {}) {
   const d = model.data;
   const rules = campaignRules(d);
+  const hdLimit = companionHdLimit(model);
   const changed = new Set(campaignChanges(d));
   // A row may hold more than one rule (ABP and which ABP): it is changed
   // when any of them is.
@@ -226,6 +228,10 @@ export function campaignPanel(model, ctx = {}) {
       </div>` : ''}
       <div class="camprows">
         ${scopeRow(d, ctx)}
+        ${row('name', 'Campaign name',
+    `<input type="text" value="${esc(d.campaign?.name ?? '')}" data-set="campaign.name" data-kind="text"
+          aria-label="Campaign name" style="width:9rem">`,
+    'Shown on this campaign\'s house rules.')}
         ${group('Abilities and size',
           row('pointBuy', 'Point buy',
     `<input type="number" min="0" max="99" value="${esc(rules.pointBuy)}" data-set="campaign.pointBuy" data-kind="number"
@@ -286,20 +292,23 @@ export function campaignPanel(model, ctx = {}) {
           row('traditionPerClass', 'Tradition per class', check('traditionPerClass', 'Tradition per class'),
     'Each casting class may have its own casting tradition, added on <strong>Magic Spheres</strong>.'))}
         ${group('Companions',
-          row('companionsPast20', 'Companion levels past 20', check('companionsPast20', 'Companion levels past 20', rules.maxLevel <= MAX_LEVEL),
-    'Companion progressions continue past 20th level.', '', { house: true }),
-          row('companionHdLimit', 'Companion HD limit', check('companionHdLimit', 'Companion HD limit'),
-    'An animal companion or familiar with more HD than its master\'s HD + 1 is flagged.', '', { house: true }),
+          row('companionsPast20', 'Companion levels past 20', check('companionsPast20', 'Companion levels past 20'),
+    rules.maxLevel > MAX_LEVEL
+      ? `Companion progressions continue to level ${rules.maxLevel}, the campaign's highest level.`
+      : 'Companion progressions continue past 20th level.', '', { house: true }),
+          row('companionHdLimit', 'Animal companion HD limit',
+    `${check('companionHdLimit', 'Limit HD')}${rules.companionHdLimit ? ` ${exprField('data-set="campaign.companionHdLimitIs"', d.campaign?.companionHdLimitIs ?? '', {
+      kind: 'expr-or-null', width: '8rem', placeholder: COMPANION_HD_LIMIT, value: hdLimit?.value, error: hdLimit?.error,
+      title: 'A number or a formula on the master\'s numbers, e.g. level + 1',
+    })}` : ''}`,
+    `An animal companion's HD cannot go above this. <code>level</code> is the master's level.${
+      hdLimit && !hdLimit.error ? ` Now ${hdLimit.value} HD.` : ''}`, '', { house: true }),
           row('companionBabHD', 'Animal companion BAB', check('companionBabHD', 'BAB equals HD'),
     'An animal companion\'s BAB equals its HD.', '', { house: true }),
           row('companionFullHD', 'Companion hit points', check('companionFullHD', 'Maximum per HD'),
     'Companions and minions gain HP equal to their die size.', '', { house: true }),
           row('leadershipPerks', 'Leadership perks', check('leadershipPerks', 'Leadership perks'),
-    'Familiars and animal companions can be Familiar Cohorts or Awakened Animals.', '', { house: true }),
-          row('name', 'Campaign name',
-    `<input type="text" value="${esc(d.campaign?.name ?? '')}" data-set="campaign.name" data-kind="text"
-          aria-label="Campaign name" style="width:9rem">`,
-    'Shown on this campaign\'s house rules.'))}
+    'Familiars and animal companions can be Familiar Cohorts or Awakened Animals.', '', { house: true }))}
         ${group('Hero points',
           row('heroPoints', 'Hero points', check('heroPoints', 'Hero points'),
     'Hero points are tracked on <strong>Details</strong> and as a <strong>Trackers</strong> pool.'),

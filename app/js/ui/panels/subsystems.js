@@ -74,7 +74,7 @@ import {
 } from '../../rules.js';
 import {
   BODY_TYPES, COMPANION_LABELS, COMPANION_LEVEL_SOURCES, CONJURED_ARCHETYPES,
-  CONJURED_BASE_FORMS, CONJURED_LEVEL_SOURCES, MINION_HIT_DICE, MINION_LEVEL_SOURCES, MINION_PROGRESSION,
+  CONJURED_BASE_FORMS, CONJURED_LEVEL_SOURCES, MINION_HIT_DICE, MINION_LEVEL_SOURCES, NO_LEVEL_CAP, MINION_PROGRESSION,
   MINION_PRESETS, NATURAL_ATTACKS, SIMPLE_TEMPLATE, startsEmpty,
   abilityTextKey, addedAbilitiesOf, companionArchetypeNames, namesProtector, takesArchetypes,
   companionAttackKey, companionScopeName, companionSkillKey, emptyCompanionFeat, hasArmorSlot, isOtherConjurationTalent,
@@ -1909,7 +1909,7 @@ function companionLevelControls(model, cc) {
     // The block's own cap on its level: blank is the progression's.
     // A minion has no cap of its own to show.
     const highest = field('Highest level', formulaBox(cc, 'levelMax', {
-      blank: true, placeholder: kind === 'minion' && !b.levelMax ? '—' : (k.levelCap ?? ''), example: 'level',
+      blank: true, placeholder: (k.levelCap ?? 0) >= NO_LEVEL_CAP ? '—' : (k.levelCap ?? ''), example: 'level',
     }));
     if (kind === 'familiar') {
       return `${highest}
@@ -2016,7 +2016,7 @@ function companionHeadPanel(model, cc) {
       </div>
       ${companionLevelSources(cc)}
       ${cohortControl(model, cc)}
-      ${k.hdOver ? `<p class="hint warn">${k.hd} HD is over the limit of the master’s HD + 1. ${houseBadge(model.data)}</p>` : ''}
+      ${k.hdLimitTook ? `<p class="hint">The campaign limits it to ${k.hdLimit} HD. ${houseBadge(model.data)}</p>` : ''}
       <div class="bigstats" style="margin-top:10px">
         ${bigStat('HP', { html: w('hp', esc(`${k.hpCurrent ?? 0} / ${k.hpMax ?? 0}`)) }, k.hpTemp ? `+${k.hpTemp} temp` : '')}
         ${bigStat('AC', { html: w('ac', String(k.ac ?? 10)) }, `touch ${k.touch ?? 10} · flat ${k.flatFooted ?? 10}`)}

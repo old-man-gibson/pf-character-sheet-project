@@ -16,6 +16,7 @@ import {
 import {
   COMPANION_KINDS, COMPANION_TAB_LABELS, PLAIN_NUMBER, companionFormulaBoxes, companionHeading,
 } from '../companions.js';
+import { companionHdLimit } from './subsystems/companions.js';
 import { NameIndex, analyse, evaluateFormula, resolvePath } from '../formula.js';
 import { hasTokens, isTargetName } from '../inline.js';
 import { contextualNote } from '../formula-format.js';
@@ -678,6 +679,15 @@ export const FORMULA_FIELDS = [
       id: 'minion-hd-limit', place: 'minionHdLimit', name: 'Minion HD limit',
       formula: model.data.minionHdLimit, value: model.minionTotals?.limit?.value, error: model.minionTotals?.limit?.error,
     }] : []),
+  },
+  {
+    // The campaign's animal companion HD limit.
+    key: 'companionHdLimitIs', source: 'player', where: 'Campaign rules',
+    collect: (model) => {
+      const raw = model.data.campaign?.companionHdLimitIs;
+      const r = stringFormula(raw) && !PLAIN_NUMBER.test(raw.trim()) ? companionHdLimit(model) : null;
+      return r ? [{ id: 'companion-hd-limit', place: 'companionHdLimit', name: 'Animal companion HD limit', formula: raw, value: r.value, error: r.error }] : [];
+    },
   },
   {
     key: 'deckManipulations', source: 'player',

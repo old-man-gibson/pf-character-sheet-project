@@ -1317,7 +1317,8 @@ const isBlank = (v) => v === '' || v === null || v === undefined;
  * highest level, while its rule lets companions pass 20th) raises both. A
  * minion's numbers are its own boxes, so nothing stops it.
  */
-const TABLE_ROWS = { conjured: 40, minion: 999 };
+export const NO_LEVEL_CAP = 999;
+const TABLE_ROWS = { conjured: 40, minion: NO_LEVEL_CAP };
 export const companionLevelCap = (kind, master) => Math.max(TABLE_ROWS[kind] || 20, Math.floor(Number(master?.levelCap) || 0));
 
 /**
@@ -1329,10 +1330,13 @@ export const companionLevelCap = (kind, master) => Math.max(TABLE_ROWS[kind] || 
  * before this is called), then whatever was forwarded at `<id>.level`. A
  * typed `levelOverride` stands in for all of them. The total stops at the
  * kind's cap, or at the block's own Highest level when that is lower, and the
- * master level penalty comes off last.
+ * master level penalty comes off last. Under the campaign's HD limit
+ * (`master.rules.hdLimit`, a number) an animal companion's level then drops
+ * to the highest one whose Hit Dice fit.
  *
- * Returns `{ parts, sum, raw, cap, capWhy, penalty, level }`: `parts` are the
- * sources as `{ label, value }`, `raw` the level before the penalty.
+ * Returns `{ parts, sum, raw, cap, capWhy, penalty, hdLimit, hdLimitTook,
+ * level }`: `parts` are the sources as `{ label, value }`, `raw` the level
+ * before the penalty, `hdLimitTook` the levels the HD limit took off.
  */
 export function companionLevel(kind, b, master, forwardedLevel = 0) {
   const parts = [];
@@ -1357,11 +1361,20 @@ export function companionLevel(kind, b, master, forwardedLevel = 0) {
   const cap = own > 0 ? Math.min(tableCap, own) : tableCap;
   const raw = Math.max(0, Math.min(cap, sum));
   const penalty = Math.abs(Math.floor(Number(b.masterLevelPenalty) || 0));
+  // The campaign's HD limit: an animal companion's level stops at the last
+  // one whose Hit Dice are within it.
+  const limit = kind === 'animalCompanion' ? master?.rules?.hdLimit : null;
+  const hdLimit = typeof limit === 'number' && Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : null;
+  const unlimited = Math.max(0, raw - penalty);
+  let level = unlimited;
+  if (hdLimit !== null) while (level > 0 && animalCompanionHD(level) > hdLimit) level--;
   return {
     parts, sum, raw, cap,
     capWhy: own > 0 && own <= tableCap ? 'the highest level set' : 'the progression stops there',
     penalty,
-    level: Math.max(0, raw - penalty),
+    hdLimit,
+    hdLimitTook: unlimited - level,
+    level,
   };
 }
 
@@ -1837,9 +1850,9 @@ export function computeCompanion(kind, block, master, bonuses = null) {
     levelSum: leveled.sum,
     levelCap: leveled.cap,
     levelCapWhy: leveled.capWhy,
-    // More Hit Dice than its master's + 1, under the campaign's limit.
-    hdOver: !!rules.hdLimit && (kind === 'familiar' || kind === 'animalCompanion')
-      && hd > (Number(master.level) || 0) + 1,
+    // The campaign's HD limit on it, and the levels that took off.
+    hdLimit: leveled.hdLimit,
+    hdLimitTook: leveled.hdLimitTook,
     babIsHD: kind === 'animalCompanion' && !!rules.babHD,
     // Leadership perks: whether the campaign offers them to this kind, the
     // cohort picked, and its perk slots (one at 2 HD and every 2 HD after).
@@ -2194,7 +2207,9 @@ export function companionBreakdown(kind, block, stat) {
       if (raw < sum) parts.push(part(`capped at ${k.levelCap ?? 20}`, raw - sum, k.levelCapWhy || ''));
       if (raw > sum) parts.push(part('no lower than 0', raw - sum));
       parts.push(part('master level penalty', -penalty));
-      if (level > raw - penalty) parts.push(part('no lower than 0', level - (raw - penalty)));
+      const took = Number(k.hdLimitTook) || 0;
+      if (level + took > raw - penalty) parts.push(part('no lower than 0', level + took - (raw - penalty)));
+      if (took) parts.push(part(`HD limit of ${k.hdLimit}`, -took, 'a campaign rule'));
       return { label: 'Level', total: level, parts };
     }
     default: {
