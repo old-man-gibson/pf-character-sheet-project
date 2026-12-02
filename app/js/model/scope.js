@@ -1809,17 +1809,19 @@ export function proseSources(model) {
     }
   }
   // A template feature, its sub-abilities and the cells of their tables:
-  // everything a player writes on that tab reads {…} the way prose does.
-  (d.templates || []).forEach((tp, ti) => (tp.features || []).forEach((f, fi) => {
+  // everything a player writes on that tab reads {…} the way prose does. A
+  // companion's templates are pushed the same way under its own tag.
+  const pushTemplates = (prefix, templates) => (templates || []).forEach((tp, ti) => (tp?.features || []).forEach((f, fi) => {
     const entry = (path, x) => {
       push(path, x.text);
       (x.tables || []).forEach((t, bi) => (t.rows || []).forEach((row, ri) => {
         (row.cells || []).forEach((cell, ci) => push(`${path}:table:${bi}:${ri}:${ci}`, cell));
       }));
     };
-    entry(`template:${ti}:${fi}`, f);
-    (f.children || []).forEach((c, ci) => entry(`template:${ti}:${fi}:${ci}`, c));
+    entry(`${prefix}:${ti}:${fi}`, f);
+    (f.children || []).forEach((c, ci) => entry(`${prefix}:${ti}:${fi}:${ci}`, c));
   }));
+  pushTemplates('template', d.templates);
   // The defence boxes. Each is a sentence a player writes -- "5/magic",
   // "fire 10, cold 5" -- and each of those numbers is a rule: DR that follows
   // half your level, resistance that follows the essence invested in a veil.
@@ -2089,6 +2091,12 @@ export function proseSources(model) {
       (b.attacks || []).forEach((a, i) => push(`${tag}:attack:${i}`, a.qualities));
       (b.feats || []).forEach((f, i) => push(`${tag}:feat:${i}`, f.notes));
       (b.tricks || []).forEach((t, i) => push(`${tag}:trick:${i}`, t.notes));
+      (b.traits || []).forEach((t, i) => push(`${tag}:trait:${i}`, t.notes));
+      // A cohort's perks apply from the Hit Dice that grant them; with no
+      // cohort picked, or the campaign's rule off, none does.
+      const perkSlots = Number(b.calc?.perkSlots) || 0;
+      (b.perks || []).forEach((t, i) => push(`${tag}:perk:${i}`, t.notes, null, i < perkSlots ? null : { future: true }));
+      pushTemplates(`${tag}:template`, b.templates);
       // The conjured companion's (form) talents: what one changes is prose in
       // its note, and prose forwards -- Armored Companion is
       // `{conjured.ac.flatFooted += 2 as armor}` written where the talent is.

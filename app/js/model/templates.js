@@ -290,13 +290,20 @@ export function templateEntry(f = {}, nested = false) {
 }
 
 /**
+ * A template by its address: the character's own by its place in
+ * `templates`, a companion's by its path (`eidolon.0.templates.1`).
+ */
+export const templateAt = (model, ti) => (typeof ti === 'number'
+  ? model.data.templates?.[ti] : getPath(model.data, String(ti)));
+
+/**
  * Reorder a template's groups.
  *
  * `to` is the position the group should end up at, counted before the move,
  * which is what a drop between two cards means.
  */
 export function moveTemplateGroup(model, ti, from, to) {
-  const groups = model.data.templates?.[ti]?.features;
+  const groups = templateAt(model, ti)?.features;
   if (!Array.isArray(groups) || !groups[from]) return model;
   const target = Math.max(0, Math.min(groups.length - 1, to > from ? to - 1 : to));
   const [item] = groups.splice(from, 1);
@@ -314,7 +321,7 @@ export function moveTemplateGroup(model, ti, from, to) {
  * feature it hangs off, which is the whole point of the group.
  */
 export function moveTemplateChild(model, ti, fromGroup, fromIndex, toGroup, toIndex) {
-  const groups = model.data.templates?.[ti]?.features;
+  const groups = templateAt(model, ti)?.features;
   const src = groups?.[fromGroup];
   const dst = groups?.[toGroup];
   if (!src || !dst || !Array.isArray(src.children) || !src.children[fromIndex]) return model;
@@ -332,7 +339,7 @@ export function moveTemplateChild(model, ti, fromGroup, fromIndex, toGroup, toIn
  * end -- the same moves the drag offers, for anyone not using a mouse.
  */
 export function nudgeTemplateChild(model, ti, gi, ci, delta) {
-  const groups = model.data.templates?.[ti]?.features || [];
+  const groups = templateAt(model, ti)?.features || [];
   const children = groups[gi]?.children || [];
   const to = ci + delta;
   if (to >= 0 && to < children.length) return model.moveTemplateChild(ti, gi, ci, gi, to);

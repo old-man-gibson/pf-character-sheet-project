@@ -24,7 +24,7 @@ import { countsTowardLine } from '../counts-toward.js';
 import { fillNotesButton, noteField, talentCell, talentLegend } from '../talents.js';
 import { rollButton } from '../roll.js';
 import {
-  TEMPLATE_TYPES, sphereForwardKey, sphereNames, trackSphereNames, trackTalentSide, TRAINING_SIDES, sideSphereNames,
+  TEMPLATE_TYPES, getPath, sphereForwardKey, sphereNames, trackSphereNames, trackTalentSide, TRAINING_SIDES, sideSphereNames,
 } from '../../model.js';
 import {
   COMBAT_SPHERES, MAGIC_BONUS_BOXES, SP_PER_TEMP_ESSENCE, TALENT_RATE_OPTIONS, TRACK_SPHERE_LABELS, TRACK_SPHERE_NOUNS, TRACK_SPHERE_SIDES, fmt, mergeLayout, parseLadderRule,
@@ -678,12 +678,50 @@ function sphereSkillPanel(model) {
    * its group for the top level: it hangs off the feature above it.
    */
 
+/** A template with nothing on it, and an ability with nothing in it. */
+export const BLANK_TEMPLATE = {
+  tab: null, name: 'Template', link: null, approvalLink: null, features: [],
+};
+const BLANK_ABILITY = { name: '', type: null, text: '', tables: [], children: [] };
+
+/**
+ * Where a template is kept. The character's own are named by their place in
+ * `templates`; a companion's by its whole path (`eidolon.0.templates.1`).
+ * Every binding, grip and drop on a template card carries one or the other.
+ */
+const tpath = (ti) => (typeof ti === 'number' ? `templates.${ti}` : String(ti));
+
+/**
+ * One template as a panel: its name, links and abilities. `list` and `index`
+ * say which list its remove button takes it from; `extra` is markup drawn
+ * under the heading.
+ */
+export function templateSection(model, ctx, ti, tp, { list = 'templates', index = ti, extra = '' } = {}) {
+    const at = tpath(ti);
+    const features = tp.features || [];
+    return `<section class="panel span2">
+        <h3>
+          ${text(`${at}.name`, tp.name ?? tp.tab ?? 'Template', 'Template name')}
+          ${tp.tab ? `<span class="badge">from “${esc(tp.tab)}”</span>` : ''}
+          ${removeButton(list, index, { what: 'template' })}
+        </h3>
+        ${extra}
+        <div class="fieldgrid two">
+          ${field('Template link', linkField(text(`${at}.link`, tp.link, 'https://…'), tp.link))}
+          ${field('Approval link', linkField(text(`${at}.approvalLink`, tp.approvalLink, 'https://…'), tp.approvalLink))}
+        </div>
+        <div class="tmpl" data-tmpl="${esc(ti)}">
+          ${features.map((f, fi) => templateGroup(ctx, model, ti, fi, f, features.length)).join('')}
+        </div>
+        <div style="margin-top:8px">
+          ${addButton(`${at}.features`, 'Add ability', BLANK_ABILITY)}
+        </div>
+      </section>`;
+  }
+
 export function renderTemplatePanel(model, ctx) {
     const templates = model.data.templates || [];
-    const blankTemplate = {
-      tab: null, name: 'Template', link: null, approvalLink: null, features: [],
-    };
-    const blankAbility = { name: '', type: null, text: '', tables: [], children: [] };
+    const blankTemplate = BLANK_TEMPLATE;
     if (!templates.length) {
       return `<div class="grid"><section class="panel span2">
         <h3>Template</h3>
@@ -693,26 +731,7 @@ export function renderTemplatePanel(model, ctx) {
         <div style="margin-top:8px">${addButton('templates', 'Add template', blankTemplate)}</div>
       </section></div>`;
     }
-    return `<div class="grid">${templates.map((tp, ti) => {
-      const features = tp.features || [];
-      return `<section class="panel span2">
-        <h3>
-          ${text(`templates.${ti}.name`, tp.name ?? tp.tab ?? 'Template', 'Template name')}
-          ${tp.tab ? `<span class="badge">from “${esc(tp.tab)}”</span>` : ''}
-          ${removeButton('templates', ti, { what: 'template' })}
-        </h3>
-        <div class="fieldgrid two">
-          ${field('Template link', linkField(text(`templates.${ti}.link`, tp.link, 'https://…'), tp.link))}
-          ${field('Approval link', linkField(text(`templates.${ti}.approvalLink`, tp.approvalLink, 'https://…'), tp.approvalLink))}
-        </div>
-        <div class="tmpl" data-tmpl="${ti}">
-          ${features.map((f, fi) => templateGroup(ctx, model, ti, fi, f, features.length)).join('')}
-        </div>
-        <div style="margin-top:8px">
-          ${addButton(`templates.${ti}.features`, 'Add ability', blankAbility)}
-        </div>
-      </section>`;
-    }).join('')}
+    return `<div class="grid">${templates.map((tp, ti) => templateSection(model, ctx, ti, tp)).join('')}
       ${/* A character may have more than one template. */''}
       <div class="addgroup">${addButton('templates', 'Add template', blankTemplate)}</div>
     </div>`;
@@ -720,10 +739,10 @@ export function renderTemplatePanel(model, ctx) {
 
   /** One template feature: the group head, its tables and its sub-abilities. */
 function templateGroup(ctx, model, ti, fi, f, total) {
-    const list = `templates.${ti}.features`;
+    const list = `${tpath(ti)}.features`;
     const path = `${list}.${fi}`;
     const kids = f.children || [];
-    return `<article class="feature tgroup${f.temporary ? ' temporary' : ''}" data-tdrop="${ti}|${fi}|-1">
+    return `<article class="feature tgroup${f.temporary ? ' temporary' : ''}" data-tdrop="${esc(ti)}|${fi}|-1">
       <div class="featurehead">
         ${grip(ti, fi, -1, 'Drag to reorder this ability')}
         ${itemText(list, fi, 'name', f.name, 'Ability name')}
@@ -761,17 +780,17 @@ function templateGroup(ctx, model, ti, fi, f, total) {
    * move into.
    */
 function templateChild(ctx, model, ti, fi, ci, c, { first, last }) {
-    const list = `templates.${ti}.features.${fi}.children`;
+    const list = `${tpath(ti)}.features.${fi}.children`;
     const path = `${list}.${ci}`;
-    return `<article class="feature tchild" data-tdrop="${ti}|${fi}|${ci}">
+    return `<article class="feature tchild" data-tdrop="${esc(ti)}|${fi}|${ci}">
       <div class="featurehead">
         ${grip(ti, fi, ci, 'Drag to reorder, or into another ability')}
         ${itemText(list, ci, 'name', c.name, 'Sub-ability name')}
         ${itemSelect(list, ci, 'type', c.type, TEMPLATE_TYPES.map((t) => [t, t, TEMPLATE_TYPE_HINTS[t]]))}
         <span class="tools">
-          <button data-tnudge="${ti}|${fi}|${ci}|-1" title="Move up (into the ability above, at the top)"
+          <button data-tnudge="${esc(ti)}|${fi}|${ci}|-1" title="Move up (into the ability above, at the top)"
             aria-label="Move up" ${first ? 'disabled' : ''}>↑</button>
-          <button data-tnudge="${ti}|${fi}|${ci}|1" title="Move down (into the ability below, at the bottom)"
+          <button data-tnudge="${esc(ti)}|${fi}|${ci}|1" title="Move down (into the ability below, at the bottom)"
             aria-label="Move down" ${last ? 'disabled' : ''}>↓</button>
           ${removeButton(list, ci, { what: 'sub-ability' })}
         </span>
@@ -784,7 +803,7 @@ function templateChild(ctx, model, ti, fi, ci, c, { first, last }) {
 
 
 function grip(ti, fi, ci, title) {
-    return `<span class="grip" data-tgrip="${ti}|${fi}|${ci}" title="${esc(title)}"
+    return `<span class="grip" data-tgrip="${esc(ti)}|${fi}|${ci}" title="${esc(title)}"
       role="button" tabindex="-1" aria-hidden="true">⠿</span>`;
   }
 
@@ -797,11 +816,12 @@ function grip(ti, fi, ci, title) {
    */
 function templateHomes(model, ti) {
     const out = [];
-    (model.data.templates?.[ti]?.features || []).forEach((f, fi) => {
+    const at = tpath(ti);
+    (getPath(model.data, at)?.features || []).forEach((f, fi) => {
       const label = (n, fallback) => (String(n || '').trim() || fallback);
-      out.push([`templates.${ti}.features.${fi}`, label(f.name, `Ability ${fi + 1}`)]);
+      out.push([`${at}.features.${fi}`, label(f.name, `Ability ${fi + 1}`)]);
       (f.children || []).forEach((c, ci) => {
-        out.push([`templates.${ti}.features.${fi}.children.${ci}`,
+        out.push([`${at}.features.${fi}.children.${ci}`,
           `↳ ${label(c.name, `Sub-ability ${ci + 1}`)}`]);
       });
     });

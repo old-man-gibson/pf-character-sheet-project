@@ -482,6 +482,10 @@ export const GAME_SYSTEMS = [
     wiki: 'Spheres of Power (system)', store: 300249,
   },
   {
+    id: 'minions', label: 'Minions', tabs: ['minion'],
+    parts: 'Creatures made or commanded, such as raised undead and constructs.',
+  },
+  {
     id: 'techniques', label: 'Techniques', tabs: ['techniques', 'autoTechnique'],
     parts: 'Techniques built from spheres and talents.',
     wiki: 'Technique',

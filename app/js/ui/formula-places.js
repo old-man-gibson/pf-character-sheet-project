@@ -177,8 +177,24 @@ function companionPlace(model, kind, index, sel) {
   };
 }
 
+/**
+ * A template's field, from the parts of its key after the template list's
+ * name: `<template>:<ability>[:<sub-ability>][:table:<table>:<row>:<cell>]`.
+ * `base` is the path of the list the template is in.
+ */
+function templateSelector(base, parts) {
+  const t = parts.indexOf('table');
+  const [ti, fi, ci] = (t < 0 ? parts : parts.slice(0, t));
+  const list = ci === undefined ? `${base}.${ti}.features` : `${base}.${ti}.features.${fi}.children`;
+  const at = ci === undefined ? fi : ci;
+  if (t < 0) return item(list, at, 'text');
+  const [bi, ri, cj] = parts.slice(t + 1);
+  return item(`${list}.${at}.tables.${bi}.rows`, ri, `cells.${cj}`);
+}
+
 /** The field a companion path names: `eidolon:notes`, `eidolon:evolution:2`, `eidolon:item:belt`. */
-function companionField(model, kind, index, key, a) {
+function companionField(model, kind, index, key, a, rest = []) {
+  if (key === 'template') return companionPlace(model, kind, index, (p) => [templateSelector(`${p}.templates`, rest)]);
   const sets = {
     abilities: 'abilities', specialAbility: 'specialAbility', specialQualities: 'specialQualities',
     baseEvolutions: 'baseEvolutions', dr: 'dr', resistances: 'resistances', immunities: 'immunities',
@@ -188,6 +204,7 @@ function companionField(model, kind, index, key, a) {
   const lists = {
     evolution: ['evolutions', 'notes'], attack: ['attacks', 'qualities'], feat: ['feats', 'notes'],
     trick: ['tricks', 'notes'], talent: ['talents', 'notes'], slotless: ['slotless', 'effect'],
+    trait: ['traits', 'notes'], perk: ['perks', 'notes'],
     drawback: ['tradition.drawbacks', 'self'], boon: ['tradition.boons', 'self'],
   };
   if (lists[key]) return companionPlace(model, kind, index, (p) => [item(`${p}.${lists[key][0]}`, a, lists[key][1])]);
@@ -283,15 +300,7 @@ function placeOf(model, ref) {
         ...folded(['classactions', `classactions-${list[i].className || ''}`, `classactions-feature-${a}`]),
       };
     }
-    case 'template': {
-      const t = parts.indexOf('table');
-      const [ti, fi, ci] = (t < 0 ? parts.slice(1) : parts.slice(1, t));
-      const list = ci === undefined ? `templates.${ti}.features` : `templates.${ti}.features.${fi}.children`;
-      const at = ci === undefined ? fi : ci;
-      if (t < 0) return { tab: 'template', sel: [item(list, at, 'text')] };
-      const [bi, ri, cj] = parts.slice(t + 1);
-      return { tab: 'template', sel: [item(`${list}.${at}.tables.${bi}.rows`, ri, `cells.${cj}`)] };
-    }
+    case 'template': return { tab: 'template', sel: [templateSelector('templates', parts.slice(1))] };
     // Feats & Mythic. The mythic abilities and the mythic feats are folds
     // inside the mythic fold, and an effect is a note that may be folded.
     case 'mythic': {
@@ -453,9 +462,10 @@ function placeOf(model, ref) {
     // bonus, a skill's ranks or Misc, an attack's Bonus or Dmg +.
     case 'companionCell': {
       if (!COMPANION_KINDS.includes(a) || !/^\d+$/.test(b) || !c) return null;
-      const row = /^(speeds|skills|attacks)\.(\d+)\.(\w+)$/.exec(c);
+      const row = /^(speeds|skills|attacks|levelSources)\.(\d+)\.(\w+)$/.exec(c);
       return companionPlace(model, a, Number(b), (p) => [row ? item(`${p}.${row[1]}`, row[2], row[3]) : set(`${p}.${c}`)]);
     }
+    case 'minionHdLimit': return { tab: 'minion', sel: [set('minionHdLimit')] };
     case 'trackerForm': return trackerPlace(a, b, c, parts[4]);
 
     /* ---------------- fields a breakdown line comes from ---------------- */
@@ -495,8 +505,8 @@ function placeOf(model, ref) {
       // Found by id wherever it now stands -- first in the list too, which is
       // where a later companion lands once the one before it is removed.
       return later >= 0
-        ? companionField(model, head, later, b, c)
-        : companionField(model, head, 0, a, b);
+        ? companionField(model, head, later, b, c, parts.slice(3))
+        : companionField(model, head, 0, a, b, parts.slice(2));
     }
   }
 }

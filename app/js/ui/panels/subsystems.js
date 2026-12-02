@@ -54,7 +54,7 @@ import {
   hasManipulation, manipulationCount, redrawSize, castingTableNames, blankCastingClass, manipulationEntry, manipulationFoldKey, deckManipulationCatalogue, MANIPULATION_NEEDS,
   maneuverCatalogue, maneuverDc, maneuverDetails, maneuverIsWritten, maneuverOwn, altTrainingLink,
   SOURCE_COUNTS, countFromTable, initiatorPackClass, normalizeName,
-  altTrainingNames, altTrainingRepeatFrom, altTrainingTechniques, psionicCurveTotals, psionicTables,
+  altTrainingNames, altTrainingRepeatFrom, altTrainingTechniques, psionicCurveTotals, psionicTables, TEMPLATE_CLASS_SUFFIX,
   spellCatalogue, spellDetails, powerCatalogue, powerDetails, veilsAvailable, veilDetails, veilOwn,
   slug, manifesterForwardKey, vancianForwardKey, poolTracker, essenceCellBlank,
 } from '../../model.js';
@@ -74,7 +74,8 @@ import {
 } from '../../rules.js';
 import {
   BODY_TYPES, COMPANION_LABELS, COMPANION_LEVEL_SOURCES, CONJURED_ARCHETYPES,
-  CONJURED_BASE_FORMS, CONJURED_LEVEL_SOURCES, NATURAL_ATTACKS,
+  CONJURED_BASE_FORMS, CONJURED_LEVEL_SOURCES, MINION_HIT_DICE, MINION_LEVEL_SOURCES, MINION_PROGRESSION,
+  MINION_PRESETS, NATURAL_ATTACKS, SIMPLE_TEMPLATE, startsEmpty,
   abilityTextKey, addedAbilitiesOf, companionArchetypeNames, namesProtector, takesArchetypes,
   companionAttackKey, companionScopeName, companionSkillKey, emptyCompanionFeat, hasArmorSlot, isOtherConjurationTalent,
   wearsBarding,
@@ -84,6 +85,8 @@ import { classForwardKey, getPath, vancianSlotKey } from '../../model/util.js';
 import { speedTable } from '../speeds.js';
 import { countsTowardLine } from '../counts-toward.js';
 import { squareLayout } from '../../tracker-style.js';
+import { houseBadge } from './campaign.js';
+import { BLANK_TEMPLATE, templateSection } from './combat.js';
 import { abilitySelect, check, field, num, autoNum, levelPin, levelPinHint, postBox, roValue, select, text } from '../fields.js';
 import {
   addButton, bigStat, collapsible, exprField, foldButton, gridCell, isCollapsed, isOpen, itemCheck, itemExpr, itemNum,
@@ -1311,9 +1314,9 @@ function powerDatalist(c) {
  * sheet's class picker, as a training block has. A name it already holds
  * that is not a class stays, marked.
  */
-function classPick(model, list, i, name, what) {
+function classPick(model, list, i, name, what, more = []) {
   return classSelect(model, list, i, 'name', name,
-    { attrs: `aria-label="${what}" title="${what}: one of this character’s classes. Its levels in the Planner set the level here."` });
+    { more, attrs: `aria-label="${what}" title="${what}: one of this character’s classes. Its levels in the Planner set the level here."` });
 }
 
 /**
@@ -1692,7 +1695,11 @@ function manifestingClassPanel(model, c, i, ctx = {}) {
 
     return `<section class="panel span2">
       <h3>
-        ${classPick(model, 'psionics.classes', i, c.name, 'Manifesting class')}
+        ${classPick(model, 'psionics.classes', i, c.name, 'Manifesting class', [{
+    // A simple class template of a manifesting class the tables list.
+    group: 'Simple class template',
+    options: (psionicTables().classes || []).map((x) => `${x.name}${TEMPLATE_CLASS_SUFFIX}`),
+  }])}
         <span class="badge">ML ${c.manifesterLevel ?? 0}</span>${
   forwardedBadge(model, manifesterForwardKey(c) || '', { waiting: c.manifesterLevelWaiting
     ? 'this class has no levels yet, so the bonus is held until its first level' : '' })}
@@ -1774,19 +1781,28 @@ function manifestingClassPanel(model, c, i, ctx = {}) {
    * after), and `roll` the kind a d20 button reports (`eidolon:1`). One
    * companion, three spellings, all decided in one place.
    */
-export function companionPanel(model, kind) {
+export function companionPanel(model, kind, ctx = null) {
     const list = model.data[kind] || [];
+    const label = COMPANION_LABELS[kind];
+    // A kind with none yet (minions) shows what it is for and its Add button.
+    if (!list.length && kind === 'minion') {
+      return `<div class="grid companion"><section class="panel span2">
+        <h3>Minions</h3>
+        <p class="hint">A minion is a creature that is not a familiar, animal companion, eidolon or conjured companion.</p>
+        <div>${minionAddButtons()}</div>
+      </section></div>`;
+    }
     if (!list.length) return '<div class="grid"><p class="empty">No companion data.</p></div>';
     const stored = Number(model.data.uiPrefs?.activeCompanion?.[kind]);
     const i = Number.isInteger(stored) && stored >= 0 && stored < list.length ? stored : 0;
     const b = list[i];
     const k = b.calc || {};
-    const label = COMPANION_LABELS[kind];
     const cc = {
       kind, i, b, k, label,
       p: `${kind}.${i}`,
       sn: companionScopeName(kind, b),
       roll: i === 0 ? kind : `${kind}:${i}`,
+      ctx: { showCells: new Set(), ...(ctx || {}) },
     };
     return `<div class="grid companion">
       ${companionSwitchPanel(model, kind, list, i, label)}
@@ -1798,6 +1814,7 @@ export function companionPanel(model, kind) {
 function companionSections(model, cc) {
     const { kind } = cc;
     return `${companionHeadPanel(model, cc)}
+      ${kind === 'minion' ? minionProgressionPanel(model, cc) : ''}
       ${companionHpPanel(cc)}
       ${companionScoresPanel(model, cc)}
       ${companionDefensePanel(model, cc)}
@@ -1808,9 +1825,12 @@ function companionSections(model, cc) {
       ${kind === 'eidolon' ? eidolonEvolutionsPanel(model, cc) : ''}
       ${kind === 'animalCompanion' ? companionTricksPanel(model, cc) : ''}
       ${kind === 'conjured' ? conjuredTalentsPanel(model, cc) : ''}
-      ${kind === 'familiar' ? '' : companionFeatsPanel(model, cc)}
+      ${kind === 'familiar' && !cc.k.featSlots ? '' : companionFeatsPanel(model, cc)}
+      ${companionTraitsPanel(model, cc)}
+      ${cc.k.cohort ? companionPerksPanel(model, cc) : ''}
       ${companionSkillsPanel(model, cc)}
       ${companionItemsPanel(model, cc)}
+      ${companionTemplatesPanel(model, cc)}
       ${/* Paired rather than left to the grid. Both are ordinary panels, so on
             a wide screen they landed in two 310px tracks at the end of a row
             of four and took a quarter of the window between them, with the
@@ -1834,7 +1854,10 @@ export function companionFace(model, kind, id) {
     const i = list.findIndex((b) => String(b?.id ?? '') === String(id));
     if (i < 0) return '';
     const b = list[i];
-    const cc = { kind, i, b, k: b.calc || {}, label: COMPANION_LABELS[kind], p: `${kind}.${i}`, sn: companionScopeName(kind, b), roll: i === 0 ? kind : `${kind}:${i}` };
+    const cc = {
+      kind, i, b, k: b.calc || {}, label: COMPANION_LABELS[kind], p: `${kind}.${i}`, sn: companionScopeName(kind, b),
+      roll: i === 0 ? kind : `${kind}:${i}`, ctx: { showCells: new Set() },
+    };
     return `<fieldset disabled class="companionface"><div class="grid companion">${companionSections(model, cc)}</div></fieldset>`;
   }
 
@@ -1848,8 +1871,15 @@ export function companionFace(model, kind, id) {
  * the second one comes to exist. Every chip wears the id a formula reads the
  * companion by, the way a tracker's row wears its own.
  */
+/** The button that adds a minion. */
+function minionAddButtons() {
+    return '<button class="primary" data-action="companion-add" data-kind="minion">+ Add minion</button>';
+  }
+
+
 function companionSwitchPanel(model, kind, list, active, label) {
     const many = list.length > 1;
+    const removable = many || startsEmpty(kind);
     return `<section class="panel span2 companionswitch">
       <div class="statline" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
         ${many ? list.map((c, i) => `<button data-view data-action="companion-select" data-kind="${kind}" data-index="${i}"
@@ -1860,7 +1890,7 @@ function companionSwitchPanel(model, kind, list, active, label) {
         </button>`).join('') : ''}
         <button data-action="companion-add" data-kind="${kind}"
           title="Add another ${label.toLowerCase()}. Its numbers get their own name (${kind}2.*, ${kind}3.*).">+ Add ${esc(label.toLowerCase())}</button>
-        ${many ? removeButton(kind, active, {
+        ${removable ? removeButton(kind, active, {
     what: `this ${label.toLowerCase()}`,
     title: `Remove the ${label.toLowerCase()} shown. You can undo this.`,
     text: 'Remove this one',
@@ -1876,29 +1906,52 @@ function companionSwitchPanel(model, kind, list, active, label) {
 
 function companionLevelControls(model, cc) {
     const { kind, p, b, k } = cc;
+    // The block's own cap on its level: blank is the progression's.
+    // A minion has no cap of its own to show.
+    const highest = field('Highest level', formulaBox(cc, 'levelMax', {
+      blank: true, placeholder: kind === 'minion' && !b.levelMax ? '—' : (k.levelCap ?? ''), example: 'level',
+    }));
     if (kind === 'familiar') {
-      return `${field('Master level penalty', num(`${p}.masterLevelPenalty`, b.masterLevelPenalty, 'min="0"'))}
+      return `${highest}
+        ${field('Master level penalty', formulaBox(cc, 'masterLevelPenalty', { example: 'floor(level / 5)' }))}
         ${namesProtector(b) ? '' : field('Protector archetype', check(`${p}.protector`, b.protector, 'doubles hit points from 11th'))}`;
     }
-    const source = kind === 'animalCompanion'
-      ? field('Level from', select(`${p}.levelSource`, b.levelSource || 'class', COMPANION_LEVEL_SOURCES, null))
-      : kind === 'conjured'
-        ? field('Level from', select(`${p}.levelSource`, b.levelSource || 'casterLevel', CONJURED_LEVEL_SOURCES, null))
-        : '';
-    const showClass = kind === 'eidolon'
-      || (b.levelSource || (kind === 'conjured' ? 'casterLevel' : 'class')) === 'class';
-    const autoFrom = kind === 'animalCompanion' && b.levelSource === 'handleAnimal' ? 'Handle Animal ranks'
-      : kind === 'animalCompanion' && b.levelSource === 'ride' ? 'Ride ranks'
-        : kind === 'conjured' && (b.levelSource || 'casterLevel') === 'casterLevel'
-          ? 'the Conjuration sphere’s caster level on the Magic Spheres tab' : 'the class’s levels in the Planner';
+    const first = { animalCompanion: 'class', conjured: 'casterLevel', minion: 'none' }[kind] || 'class';
+    const options = { animalCompanion: COMPANION_LEVEL_SOURCES, conjured: CONJURED_LEVEL_SOURCES, minion: MINION_LEVEL_SOURCES }[kind];
+    const picked = b.levelSource || first;
+    const source = options ? field('Level from', select(`${p}.levelSource`, picked, options, null)) : '';
+    const showClass = kind === 'eidolon' || picked === 'class';
     return `${source}
       ${showClass ? field('Master class', classSelectAt(model, `${p}.masterClass`, b.masterClass)) : ''}
-      ${field('Level override', autoNum(`data-set="${p}.levelOverride"`, b.levelOverride, {
-    placeholder: k.rawLevel ?? 0,
-    title: `Auto: ${k.rawLevel ?? 0} from ${autoFrom}. Enter a number to override it.`,
-    extra: `min="0" max="${kind === 'conjured' ? 40 : 20}"`,
-  }))}
-      ${field('Master level penalty', num(`${p}.masterLevelPenalty`, b.masterLevelPenalty, 'min="0"'))}`;
+      ${field('Level override', formulaBox(cc, 'levelOverride', { blank: true, placeholder: k.rawLevel ?? 0, example: 'level - 2' }))}
+      ${highest}
+      ${field('Master level penalty', formulaBox(cc, 'masterLevelPenalty', { example: 'floor(level / 5)' }))}`;
+  }
+
+
+/**
+ * The rows that add to a companion's level after its Level from row: a
+ * label and a number or formula each (Boon Companion, a perk, a talent).
+ */
+function companionLevelSources(cc) {
+    const { p, b, sn } = cc;
+    const list = `${p}.levelSources`;
+    const rows = b.levelSources || [];
+    return `<div class="levelsources">
+      ${rows.length ? `<div class="tablewrap"><table class="build stacked"><thead><tr>
+        <th style="width:14rem">Level source</th><th>Levels</th><th></th>
+      </tr></thead><tbody>
+        ${rows.map((r, i) => `<tr>
+          <td data-stack="name">${itemText(list, i, 'label', r.label, 'Feat, perk or talent')}</td>
+          <td data-label="Levels">${formulaBox(cc, `levelSources.${i}.formula`, {
+    binding: `data-item="${list}|${i}|formula"`, blank: true, example: 'level - 3',
+  })}</td>
+          ${rowRemove(list, i, { what: 'level source' })}
+        </tr>`).join('')}
+      </tbody></table></div>` : ''}
+      <div style="margin-top:6px">${addButton(list, 'Add level source', { label: '', formula: '' })}</div>
+      <p class="hint">Level sources add together. A note can add levels: <code>{${esc(sn)}.level += 4}</code>.</p>
+    </div>`;
   }
 
 
@@ -1933,6 +1986,9 @@ function companionHeadPanel(model, cc) {
       : kind === 'conjured' ? `
         ${field('Base form', select(`${p}.baseForm`, b.baseForm, CONJURED_BASE_FORMS.map((f) => f.name)))}
         ${field('Alignment', text(`${p}.alignment`, b.alignment))}`
+      : kind === 'minion' ? `
+        ${field('Creature', text(`${p}.creature`, b.creature, 'Skeleton, golem, wolf…'))}
+        ${field('Made by', text(`${p}.madeBy`, b.madeBy, 'Talent, spell or feat'))}`
         : `
         ${field('Base form', text(`${p}.baseForm`, b.baseForm, 'Biped, quadruped, serpentine…'))}
         ${field('Subtype', text(`${p}.subtype`, b.subtype))}
@@ -1958,12 +2014,15 @@ function companionHeadPanel(model, cc) {
           ${field('Portrait URL', text(`${p}.image`, b.image, 'https://…'))}
         </div>
       </div>
+      ${companionLevelSources(cc)}
+      ${cohortControl(model, cc)}
+      ${k.hdOver ? `<p class="hint warn">${k.hd} HD is over the limit of the master’s HD + 1. ${houseBadge(model.data)}</p>` : ''}
       <div class="bigstats" style="margin-top:10px">
         ${bigStat('HP', { html: w('hp', esc(`${k.hpCurrent ?? 0} / ${k.hpMax ?? 0}`)) }, k.hpTemp ? `+${k.hpTemp} temp` : '')}
         ${bigStat('AC', { html: w('ac', String(k.ac ?? 10)) }, `touch ${k.touch ?? 10} · flat ${k.flatFooted ?? 10}`)}
         ${bigStat('Init', { html: w('init', fmt(k.initiative ?? 0)) }, 'Dex + bonus', '',
     rollButton(model, roll, 'init', `${label.toLowerCase()} initiative`))}
-        ${bigStat('BAB', fmt(k.bab ?? 0), kind === 'familiar' ? 'master’s' : 'from the table')}
+        ${bigStat('BAB', fmt(k.bab ?? 0), kind === 'familiar' ? 'master’s' : k.babIsHD ? 'equals HD' : kind === 'minion' ? 'by Hit Dice' : 'from the table')}
         ${bigStat('Attack', { html: w('attack', fmt(k.totalAttack ?? 0)) }, `${k.attackAbility || 'Str'} + size`)}
         ${bigStat('CMD', { html: w('cmd', String(k.cmd ?? 10)) }, `flat ${k.ffCmd ?? 10}`)}
         ${bigStat('Fort', { html: w('fort', sv('fort')) }, kind === 'familiar' ? 'master’s base' : ((k.formSaves || b.goodSaves)?.fort ? 'good' : 'poor'))}
@@ -1976,6 +2035,8 @@ function companionHeadPanel(model, cc) {
       ? 'The level is the master’s levels in the class named, less any penalty. A Spheres companion uses ranks in Handle Animal or Ride instead. HD, BAB, saves, skill ranks, feats, natural armor, the Str/Dex bonus and bonus tricks follow the animal companion table. An archetype from a loaded pack replaces the abilities it names.'
       : kind === 'conjured'
         ? 'The level is the Conjuration sphere’s caster level from the Magic Spheres table, with its bonuses, less any penalty. A class’s levels can be used instead. HD, BAB, saves, skill points, feats and natural armor follow the Conjuration sphere’s companion table. The base form adds its own natural armor, saves and starting scores. Archetypes that change the progression are ticked below.'
+      : kind === 'minion'
+        ? 'The level is the sum of the level sources. HD, BAB, saves and natural armor come from the Progression boxes.'
         : 'The level is the master’s levels in the class named, less any penalty. HD, BAB, saves, feats, natural armor, the Str/Dex bonus, the evolution pool and the attack cap follow the eidolon table.'}
         Formulas can read <code>${esc(sn)}.hp</code>, <code>${esc(sn)}.ac</code>, <code>${esc(sn)}.str.mod</code>…</p>
     </section>`;
@@ -1994,6 +2055,10 @@ function companionHpPanel(cc) {
         ${field('Temporary', num(`${p}.hp.temp`, hp.temp, 'min="0"'))}
         ${field('Bonus max HP', formulaBox(cc, 'hp.bonus'))}
         ${kind === 'familiar' ? '' : field('HP ability', abilitySelect(`${p}.hpAbility`, b.hpAbility))}
+        ${kind === 'minion' ? `${field('Hit die', select(`${p}.hitDie`, String(k.hitDie ?? 8), MINION_HIT_DICE.map((n) => [String(n), `d${n}`]), null))}
+          ${field('HP per die', formulaBox(cc, 'hpPerDie', { blank: true, placeholder: k.hpPerDie ?? '', example: '5' }))}` : ''}
+        ${kind === 'minion' ? (k.copyHp || []).slice(1).map((left, j) => field(`Copy ${j + 2} damage (${left} left)`,
+    num(`${p}.copyDamage.${j}`, b.copyDamage?.[j] ?? 0, 'min="0"'))).join('') : ''}
       </div>
       <div class="hpactions">
         <input type="number" value="0" data-companion-amount="${kind}:${i}" aria-label="Amount" min="0">
@@ -2001,11 +2066,11 @@ function companionHpPanel(cc) {
         <button data-action="companion-hp" data-kind="${kind}" data-index="${i}" data-op="heal">Heal</button>
         <button data-action="companion-hp" data-kind="${kind}" data-index="${i}" data-op="rest" class="primary">Rest</button>
       </div>
-      <p class="hint">${kind === 'familiar'
+      <p class="hint">${kind === 'minion' && (k.copies ?? 1) > 1 ? 'Damage, Heal and Rest apply to the first copy. ' : ''}${kind === 'familiar'
     ? `Half the master’s maximum${k.protectorDoubles ? ', doubled for a Protector' : ''}, plus the bonus.`
     : `${kind === 'conjured'
       ? `${k.hpPerDie ?? 10} per hit die (the full d${k.hitDie ?? 10}${k.hitDie === 6 ? ' of the mage archetype' : ''})`
-      : '8 per hit die'} plus the ${esc(b.hpAbility || 'Con')} modifier per die, plus the bonus. Damage uses temporary hit points first.`}</p>
+      : `${k.hpPerDie ?? 8} per hit die`} plus the ${esc(b.hpAbility || 'Con')} modifier per die, plus the bonus. Damage uses temporary hit points first.`}</p>
     </section>`;
   }
 
@@ -2025,18 +2090,12 @@ function companionScoresPanel(model, cc) {
       </tr></thead><tbody>
         ${ABILITIES.map((a) => {
     const s = sc[a] || {};
-    const base = kind === 'familiar' && a === 'int'
-      ? autoNum(`data-set="${p}.scores.int.base"`, b.scores?.int?.base, {
-        placeholder: k.tableInt ?? '',
-        title: `Auto: ${k.tableInt ?? ''} from the familiar table. Enter a number to override it.`,
-      })
-      : kind === 'conjured'
-        ? autoNum(`data-set="${p}.scores.${a}.base"`, b.scores?.[a]?.base, {
-          placeholder: s.base ?? 10,
-          title: `Auto: ${s.base ?? 10} from ${b.baseForm ? `the ${b.baseForm} base form` : 'the default line'}${
-            b.size === 'Small' ? ', adjusted for Small' : ''}. Enter a number to override it.`,
-        })
-        : num(`${p}.scores.${a}.base`, b.scores?.[a]?.base ?? 10);
+    // A familiar's Intelligence and a conjured companion's scores come from
+    // their tables while the box is blank.
+    const auto = kind === 'familiar' && a === 'int' ? (k.tableInt ?? '') : kind === 'conjured' ? (s.base ?? 10) : null;
+    const base = formulaBox(cc, `scores.${a}.base`, {
+      width: '3rem', example: '10 + level', ...(auto === null ? {} : { blank: true, placeholder: auto }),
+    });
     return `<tr>
           <th scope="row"><span class="abmark" data-ab="${a}">${ABILITY_LABELS[a]}</span></th>
           <td>${base}</td>
@@ -2135,7 +2194,8 @@ function companionSavesPanel(model, cc) {
     : kind === 'conjured' && k.formSaves
       ? `The ${esc(b.baseForm)} form’s good saves are ${['fort', 'ref', 'will']
         .filter((x) => k.formSaves[x]).map((x) => ({ fort: 'Fortitude', ref: 'Reflex', will: 'Will' }[x])).join(' and ') || 'none, as printed'}. The table gives the good and poor base at this HD.`
-      : 'Tick the good saves. The table gives the good and poor base at this level.'}</p>
+      : kind === 'minion' ? 'Tick the good saves.'
+        : 'Tick the good saves. The table gives the good and poor base at this level.'}</p>
       <h4 class="subhead">Speed</h4>
       ${speedTable(`${p}.speeds`, b.speeds || [], k.speeds || [], {
     example: `30 + 10 * floor(${sn}.hd / 5)`,
@@ -2158,11 +2218,17 @@ function companionSavesPanel(model, cc) {
  * came to and opens on the formula when clicked into, as the character's own
  * do. A box in a list row passes its `data-item` binding.
  */
-function formulaBox(cc, path, { binding = null, width = '100%', example = '' } = {}) {
+function formulaBox(cc, path, {
+  binding = null, width = '100%', example = '', blank = false, placeholder = '',
+} = {}) {
     const { p, b, k, sn } = cc;
     const r = k.typed?.[path];
-    return exprField(binding || `data-set="${p}.${path}"`, getPath(b, path) ?? 0, {
+    // `blank`: an empty box means something of its own (the placeholder says
+    // what) and is not shown as 0, and emptying it saves a blank.
+    return exprField(binding || `data-set="${p}.${path}"`, getPath(b, path) ?? (blank ? '' : 0), {
+      kind: blank ? 'expr-or-null' : 'expr',
       width,
+      placeholder: String(placeholder ?? ''),
       value: r && !r.error ? String(r.value) : null,
       error: r?.error || null,
       title: `A number or a formula, e.g. ${example || `floor(${sn}.hd / 2)`}`,
@@ -2474,6 +2540,35 @@ function conjuredTalentsPanel(model, cc) {
 function companionFeatsPanel(model, cc) {
     const { kind, p, b, k } = cc;
     const allowed = k.featsAllowed ?? 0;
+    if (kind === 'familiar') {
+      // A Familiar Cohort: a feat at 1 HD and every 2 HD after.
+      const slots = Array.from({ length: k.featSlots ?? 0 }, (_, i) => `${2 * i + 1} HD`);
+      const taken = k.featsTaken ?? 0;
+      return companionListPanel(model, {
+        list: `${p}.feats`,
+        rows: b.feats || [],
+        heading: 'Feats',
+        badge: `<span class="badge${taken > slots.length ? ' err' : ''}">${taken} of ${slots.length}</span> ${houseBadge(model.data)}`,
+        what: 'Feat',
+        feats: true,
+        slots,
+        hint: 'A Familiar Cohort gains a feat at 1 HD and every 2 HD after.',
+      });
+    }
+    if (kind === 'minion') {
+      const taken = k.featsTaken ?? 0;
+      return companionListPanel(model, {
+        list: `${p}.feats`,
+        rows: b.feats || [],
+        heading: 'Feats',
+        badge: allowed === null ? `<span class="badge">${taken}</span>`
+          : `<span class="badge${taken > allowed ? ' err' : ''}">${taken} of ${allowed}</span>`,
+        what: 'Feat',
+        feats: true,
+        sourcePlaceholder: '1 HD',
+        hint: 'Multiattack reduces the secondary attack penalty to −2.',
+      });
+    }
     if (kind === 'conjured') {
       // One slot per odd Hit Die, then the bonus feats: the slots are there on
       // their own, and a feat is typed into one rather than added.
@@ -2508,6 +2603,125 @@ function companionFeatsPanel(model, cc) {
       // player adding one by hand is being asked for.
       sourcePlaceholder: 'Level 5',
       hint: `The table allows ${allowed} at this level. Multiattack reduces the secondary attack penalty to −2.`,
+    });
+  }
+
+
+/**
+ * A minion's progression: each number a box that is blank for the plain
+ * rule or holds a number or a formula on the minion's level and Hit Dice,
+ * buttons that fill the boxes with a known progression's formulas, and the
+ * Hit Dice limit all minions share.
+ */
+function minionProgressionPanel(model, cc) {
+    const { p, b, k, i, sn } = cc;
+    const row = k.progression || {};
+    const totals = model.minionTotals || { used: 0, limit: null };
+    const limit = totals.limit;
+    const over = limit && !limit.error && totals.used > limit.value;
+    const examples = { hd: `${sn}.level`, bab: `floor(${sn}.hd * 3 / 4)` };
+    return `<section class="panel span2">
+      <h3>Progression
+        <span class="badge">level ${k.level ?? 0}</span><span class="badge">${k.hd ?? 0} HD</span>
+        ${(k.copies ?? 1) > 1 ? `<span class="badge">${k.copies} copies</span>` : ''}
+      </h3>
+      <div class="pair">Fill with
+        ${MINION_PRESETS.map(([id, name]) => `<button data-action="minion-preset" data-index="${i}" data-preset="${id}">${esc(name)}</button>`).join('')}
+      </div>
+      <div class="fieldgrid" style="margin-top:8px">
+        ${MINION_PROGRESSION.map(([key, name]) => field(name, formulaBox(cc, `progression.${key}`, {
+    blank: true, placeholder: row[key] ?? '—', example: examples[key] || `floor(${sn}.hd / 2)`,
+  }))).join('')}
+        ${field('BAB when blank', select(`${p}.babRate`, b.babRate || '', [['full', 'Full'], ['half', 'Half']], '3/4'))}
+        ${field('Copies', formulaBox(cc, 'copies', { example: '2' }))}
+      </div>
+      <p class="hint">A blank box uses the value shown in it. A box can read <code>${esc(sn)}.level</code> and <code>${esc(sn)}.hd</code>.</p>
+      <div class="pair" style="margin-top:8px">
+        <label class="fld"><span>HD limit, all minions</span>${exprField('data-set="minionHdLimit"', model.data.minionHdLimit ?? '', {
+    width: '12rem',
+    value: limit && !limit.error ? String(limit.value) : null,
+    error: limit?.error || null,
+    title: 'A number or a formula, e.g. 2 * level',
+  })}</label>
+        <span class="badge${over ? ' err' : ''}">${totals.used}${limit && !limit.error ? ` of ${limit.value}` : ''} HD</span>
+      </div>
+    </section>`;
+  }
+
+
+/** A companion's traits: what grants each, its name and its notes. */
+function companionTraitsPanel(model, cc) {
+    const { p, b } = cc;
+    const rows = b.traits || [];
+    return companionListPanel(model, {
+      list: `${p}.traits`,
+      rows,
+      heading: 'Traits',
+      badge: `<span class="badge">${rows.filter((t) => String(t?.name || '').trim()).length}</span>`,
+      what: 'Trait',
+      sourcePlaceholder: 'Additional Traits…',
+      hint: 'A trait’s note can add a bonus.',
+    });
+  }
+
+
+/**
+ * A companion's templates: a panel to add one, then each as the character's
+ * Template tab draws it. One marked as a simple class template gives +4 to
+ * the ability picked on it.
+ */
+function companionTemplatesPanel(model, cc) {
+    const { p, b, sn, ctx } = cc;
+    const list = `${p}.templates`;
+    const rows = b.templates || [];
+    const kindOf = (at, tp) => `<div class="fieldgrid two">
+      ${field('Kind', select(`${at}.type`, tp.type || '', [[SIMPLE_TEMPLATE, 'Simple class template']], 'Template'))}
+      ${tp.type === SIMPLE_TEMPLATE ? field('+4 to', abilitySelect(`${at}.abilityBonus`, tp.abilityBonus)) : ''}
+    </div>`;
+    return `<section class="panel span2">
+      <h3>Templates <span class="badge">${rows.length}</span></h3>
+      <div>${addButton(list, 'Add template', { ...BLANK_TEMPLATE, name: '' })}</div>
+      <p class="hint">An ability’s text can add a bonus: <code>{${esc(sn)}.str.score += 4}</code>.
+        A simple class template’s level is <code>${esc(sn)}.template.level</code>.</p>
+    </section>
+    ${rows.map((tp, ti) => templateSection(model, ctx, `${list}.${ti}`, tp, {
+    list, index: ti, extra: kindOf(`${list}.${ti}`, tp),
+  })).join('')}`;
+  }
+
+
+/** The cohorts a kind can be, under the campaign's Leadership perks rule. */
+const COHORTS = {
+  familiar: [['familiarCohort', 'Familiar Cohort']],
+  animalCompanion: [['awakenedAnimal', 'Awakened Animal']],
+};
+
+
+/** The Cohort picker, shown while the campaign's Leadership perks rule is on. */
+function cohortControl(model, cc) {
+    const { kind, p, b, k } = cc;
+    if (!COHORTS[kind] || !k.perksOffered) return '';
+    return `<div class="pair cohortpick">
+      <label class="fld"><span>Cohort</span>${select(`${p}.cohort`, b.cohort || '', COHORTS[kind])}</label>
+      ${houseBadge(model.data)}
+      ${k.cohort === 'awakenedAnimal' ? `<span class="hint">Intelligence is at least ${k.awakenedInt}.</span>` : ''}
+    </div>`;
+  }
+
+
+/** A cohort's leadership perks: one at 2 HD and every 2 HD after. */
+function companionPerksPanel(model, cc) {
+    const { p, b, k } = cc;
+    const slots = Array.from({ length: k.perkSlots ?? 0 }, (_, i) => `${2 * (i + 1)} HD`);
+    const taken = (b.perks || []).filter((r) => String(r?.name || '').trim()).length;
+    return companionListPanel(model, {
+      list: `${p}.perks`,
+      rows: b.perks || [],
+      heading: 'Leadership perks',
+      badge: `<span class="badge${taken > slots.length ? ' err' : ''}">${taken} of ${slots.length}</span> ${houseBadge(model.data)}`,
+      what: 'Perk',
+      slots,
+      hint: 'A cohort gains a perk at 2 HD and every 2 HD after. It may also take one simple class template, under Templates.',
     });
   }
 
@@ -2568,7 +2782,8 @@ function companionSkillsPanel(model, cc) {
       ? 'Ranks per the sheet: HD × (6 + Int modifier). The +3 class-skill bonus applies once there is a rank.'
       : kind === 'conjured'
         ? '2 ranks per hit die at Intelligence 10 or higher, 1 per hit die below that. A mindless companion gets none. The +3 class-skill bonus applies once there is a rank.'
-        : 'Ranks from the table at this level. The +3 class-skill bonus applies once there is a rank.'}</p>
+        : kind === 'minion' ? 'The +3 class-skill bonus applies once there is a rank.'
+          : 'Ranks from the table at this level. The +3 class-skill bonus applies once there is a rank.'}</p>
     </section>`;
   }
 
@@ -2787,6 +3002,12 @@ function companionAddedRow(model, cc, a, reached) {
  */
 function companionGainsPanel(model, cc) {
     const { kind, p, b, k, label } = cc;
+    if (kind === 'minion') {
+      return `<section class="panel">
+        <h3>Special qualities</h3>
+        ${prose(model, `data-set="${p}.specialQualities"`, b.specialQualities, 4)}
+      </section>`;
+    }
     const gains = k.gains || [];
     const byHand = takesArchetypes(kind);
     const fill = fillNotesButton(model, `abilities|${p}`, 'ability');

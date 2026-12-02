@@ -984,6 +984,7 @@ export function rollSpec(c, kind, ref, cs = null, answers = null) {
     case 'animalCompanion':
     case 'eidolon':
     case 'conjured':
+    case 'minion':
       return companionRollSpec(c, head, ref, Number(which) || 0);
     default: return null;
   }

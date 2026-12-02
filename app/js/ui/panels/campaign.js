@@ -20,7 +20,7 @@
 import { esc } from '../html.js';
 import { collapsible, collapsibleSub, stepGrid } from '../rows.js';
 import {
-  MAX_TIER, TIER_CEILING, XP_TRACKS, campaignChanges, campaignRules, followsShared, mythicFeatTiers,
+  MAX_TIER, TIER_CEILING, XP_TRACKS, campaignChanges, campaignName, campaignRules, followsShared, mythicFeatTiers,
 } from '../../model/campaign.js';
 import { MAX_LEVEL, MYTHIC_TIER_LEVEL, coreTrialsForTier } from '../../rules.js';
 import { KIN_MOST, KIN_PER_BONUS, KIN_PER_RANK } from '../../tongues-kin.js';
@@ -29,6 +29,15 @@ import { KIN_MOST, KIN_PER_BONUS, KIN_PER_RANK } from '../../tongues-kin.js';
 export const CAMPAIGN_PANEL_ID = 'campaign-rules';
 
 const XP_TRACK_NAMES = { slow: 'Slow', medium: 'Medium', fast: 'Fast' };
+
+/**
+ * The badge on a house rule's row, and on any control that exists only under
+ * one: the campaign's name, or "House rule" when it has none.
+ */
+export function houseBadge(d) {
+  const name = campaignName(d);
+  return `<span class="badge house" title="A house rule of this campaign">${esc(name || 'House rule')}</span>`;
+}
 
 /** A select bound to a `campaign.*` rule. */
 function ruleSelect(key, value, options, label, disabled = false) {
@@ -113,8 +122,8 @@ export function campaignPanel(model, ctx = {}) {
       ${rows.join('')}
     </div>`;
   };
-  const row = (k, title, control, hint, below = '') => `<div class="camprow${differs(k) ? ' changed' : ''}${required(k) ? ' required' : ''}">
-      <div class="campname">${esc(title)} ${mark(k)}${required(k) ? ' <span class="badge need">required</span>' : ''}</div>
+  const row = (k, title, control, hint, below = '', { house = false } = {}) => `<div class="camprow${differs(k) ? ' changed' : ''}${required(k) ? ' required' : ''}">
+      <div class="campname">${esc(title)} ${house ? houseBadge(d) : ''} ${mark(k)}${required(k) ? ' <span class="badge need">required</span>' : ''}</div>
       <div class="campctl">${control}</div>
       <p class="campnote">${hint}</p>
       ${below ? `<div class="campmore">${below}</div>` : ''}
@@ -276,6 +285,21 @@ export function campaignPanel(model, ctx = {}) {
     'Enables Alternate Training techniques.'),
           row('traditionPerClass', 'Tradition per class', check('traditionPerClass', 'Tradition per class'),
     'Each casting class may have its own casting tradition, added on <strong>Magic Spheres</strong>.'))}
+        ${group('Companions',
+          row('companionsPast20', 'Companion levels past 20', check('companionsPast20', 'Companion levels past 20', rules.maxLevel <= MAX_LEVEL),
+    'Companion progressions continue past 20th level.', '', { house: true }),
+          row('companionHdLimit', 'Companion HD limit', check('companionHdLimit', 'Companion HD limit'),
+    'An animal companion or familiar with more HD than its master\'s HD + 1 is flagged.', '', { house: true }),
+          row('companionBabHD', 'Animal companion BAB', check('companionBabHD', 'BAB equals HD'),
+    'An animal companion\'s BAB equals its HD.', '', { house: true }),
+          row('companionFullHD', 'Companion hit points', check('companionFullHD', 'Maximum per HD'),
+    'Companions and minions gain HP equal to their die size.', '', { house: true }),
+          row('leadershipPerks', 'Leadership perks', check('leadershipPerks', 'Leadership perks'),
+    'Familiars and animal companions can be Familiar Cohorts or Awakened Animals.', '', { house: true }),
+          row('name', 'Campaign name',
+    `<input type="text" value="${esc(d.campaign?.name ?? '')}" data-set="campaign.name" data-kind="text"
+          aria-label="Campaign name" style="width:9rem">`,
+    'Shown on this campaign\'s house rules.'))}
         ${group('Hero points',
           row('heroPoints', 'Hero points', check('heroPoints', 'Hero points'),
     'Hero points are tracked on <strong>Details</strong> and as a <strong>Trackers</strong> pool.'),

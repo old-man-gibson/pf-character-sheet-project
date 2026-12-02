@@ -109,6 +109,19 @@ export const CAMPAIGN_DEFAULTS = Object.freeze({
    */
   pastColossal: false,
   /**
+   * Companion progressions run past 20th level, to the campaign's highest
+   * level. Off, each stops at its table's last row.
+   */
+  companionsPast20: false,
+  /** An animal companion or familiar with more Hit Dice than its master's + 1 is flagged. */
+  companionHdLimit: false,
+  /** An animal companion's base attack bonus equals its Hit Dice. */
+  companionBabHD: false,
+  /** Companions and minions take the whole hit die at every Hit Die. */
+  companionFullHD: false,
+  /** Familiars and animal companions can be cohorts with leadership perks. */
+  leadershipPerks: false,
+  /**
    * How a character gains levels: `typed` (the level is typed in, as it
    * always was), `xp` (experience points against a table), or `milestones`
    * (a count of milestones against so many a level).
@@ -305,6 +318,11 @@ export function campaignRules(d) {
     altTraining: bool('altTraining'),
     tempHpStack: bool('tempHpStack'),
     pastColossal: bool('pastColossal'),
+    companionsPast20: bool('companionsPast20'),
+    companionHdLimit: bool('companionHdLimit'),
+    companionBabHD: bool('companionBabHD'),
+    companionFullHD: bool('companionFullHD'),
+    leadershipPerks: bool('leadershipPerks'),
     advancement: ADVANCEMENT_MODES.includes(c.advancement) ? c.advancement : CAMPAIGN_DEFAULTS.advancement,
     xpTrack: Object.hasOwn(XP_TRACKS, c.xpTrack) ? c.xpTrack : CAMPAIGN_DEFAULTS.xpTrack,
     milestoneRate: count(c.milestoneRate, CAMPAIGN_DEFAULTS.milestoneRate),
@@ -333,6 +351,9 @@ export function campaignRules(d) {
     relatedMisheard: bool('relatedMisheard'),
   };
 }
+
+/** What the campaign is called, shown on its house rules. Not a rule; '' when it has no name. */
+export const campaignName = (d) => (typeof d?.campaign?.name === 'string' ? d.campaign.name.trim() : '');
 
 /** The secondary class, while the rule is on and one is picked; else ''. */
 export function vmcClass(d) {
@@ -477,7 +498,7 @@ const STEP_MAPS = ['mythicLevels', 'mythicTrialSteps', 'xpSteps', 'milestoneStep
  */
 export function campaignPreset(d) {
   const own = d?.campaign && typeof d.campaign === 'object' ? d.campaign : {};
-  const keys = [...Object.keys(CAMPAIGN_DEFAULTS), ...STEP_MAPS];
+  const keys = [...Object.keys(CAMPAIGN_DEFAULTS), ...STEP_MAPS, 'name'];
   return {
     kind: 'campaign-rules',
     campaign: JSON.parse(JSON.stringify(Object.fromEntries(keys.filter((k) => own[k] !== undefined).map((k) => [k, own[k]])))),
@@ -571,6 +592,11 @@ export const RULE_TITLES = Object.freeze({
   altTraining: 'Alternate Training',
   tempHpStack: 'Temporary hit points',
   pastColossal: 'Past Colossal',
+  companionsPast20: 'Companion levels past 20',
+  companionHdLimit: 'Companion HD limit',
+  companionBabHD: 'Animal companion BAB',
+  companionFullHD: 'Companion hit points',
+  leadershipPerks: 'Leadership perks',
   currency: 'Currency',
   skillSystem: 'Background',
   backgroundRanks: 'Background ranks',

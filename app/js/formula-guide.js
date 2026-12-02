@@ -58,7 +58,7 @@ const ABILITY_ORDER = Object.fromEntries(Object.keys(ABILITY_NAMES).map((k, i) =
 const SAVE_NAMES = { fortitude: 'Fortitude', reflex: 'Reflex', will: 'Will' };
 // A companion's id: the kind's name, or the kind with a number appended for
 // the second and later of a kind (eidolon2, eidolon3).
-const COMPANION_HEAD = /^(familiar|animalCompanion|eidolon|conjured)\d*$/;
+const COMPANION_HEAD = /^(familiar|animalCompanion|eidolon|conjured|minion)\d*$/;
 // The defence lists join the armour classes and the saves: `dr.magic`,
 // `resistance.fire`, `immune.sleep` and the `defenses.*` totals over them are
 // all answers to "what does it take to hurt this character".

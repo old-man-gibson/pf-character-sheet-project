@@ -316,9 +316,22 @@ const PSION_DISCIPLINE_LISTS = ['egoist', 'kineticist', 'nomad', 'seer', 'shaper
 
 /** The power lists a manifesting class reads, its own first, lower-cased. */
 export function powerListsFor(className) {
-  const name = lower(className);
+  const name = lower(templateClass(className) || className);
   if (!name) return [];
   return name === 'psion' ? [name, ...PSION_DISCIPLINE_LISTS] : [name];
+}
+
+/**
+ * What a manifesting block is called when it is a simple class template of a
+ * class and not levels in it: the class's name with this after it.
+ */
+export const TEMPLATE_CLASS_SUFFIX = ' (simple template)';
+
+/** The class a block named as a simple class template is a template of, or ''. */
+export function templateClass(name) {
+  const text = String(name ?? '').trim();
+  return text.toLowerCase().endsWith(TEMPLATE_CLASS_SUFFIX)
+    ? text.slice(0, -TEMPLATE_CLASS_SUFFIX.length).trim() : '';
 }
 
 /** Narrowed the way spells are, and additionally by `kind` where one is asked for. */

@@ -34,14 +34,24 @@ import {
   evaluateAmount, getPath, isLandSpeed, isPinned, normalizeName, slug, speedRow, speedRows,
 } from './model/util.js';
 
-export const COMPANION_KINDS = ['familiar', 'animalCompanion', 'eidolon', 'conjured'];
+export const COMPANION_KINDS = ['familiar', 'animalCompanion', 'eidolon', 'conjured', 'minion'];
 
 export const COMPANION_LABELS = {
   familiar: 'Familiar',
   animalCompanion: 'Animal Companion',
   eidolon: 'Eidolon',
   conjured: 'Conjured Companion',
+  minion: 'Minion',
 };
+
+/** What each kind's tab is called: the kind, or its plural where the tab is for many. */
+export const COMPANION_TAB_LABELS = { ...COMPANION_LABELS, minion: 'Minions' };
+
+/**
+ * Kinds a character has none of until one is added. The other kinds always
+ * hold one block, blank until it is filled in.
+ */
+export const startsEmpty = (kind) => kind === 'minion';
 
 /**
  * One companion, as a heading over the numbers it publishes: its name and
@@ -235,9 +245,8 @@ export const conjuredStats = (hd) => ({
   naturalArmor: Math.floor(hd / 2),
 });
 
-/** The wiki table as printed, one row per caster level, 1st to 40th. */
-export const CONJURED_TABLE = Array.from({ length: 40 }, (_, i) => {
-  const cl = i + 1;
+/** One row of the wiki table: the columns and the Special entry at a caster level. */
+function conjuredRow(cl) {
   const hd = conjuredHD(cl);
   const prev = conjuredHD(cl - 1);
   const crossed = (n) => prev < n && hd >= n;
@@ -248,7 +257,73 @@ export const CONJURED_TABLE = Array.from({ length: 40 }, (_, i) => {
   if (crossed(7)) gained.push('Multiattack');
   if (crossed(11)) gained.push('Improved evasion');
   return { ...conjuredStats(hd), special: gained.join(', ') };
-});
+}
+
+/** The wiki table as printed, one row per caster level, 1st to 40th. */
+export const CONJURED_TABLE = Array.from({ length: 40 }, (_, i) => conjuredRow(i + 1));
+
+/**
+ * The three worksheet tables as closed forms on the level, so a progression
+ * can run past its 20th row. Each reproduces every column of rows 1 to 20
+ * (the tests pin them), and the Special column past 20th is the ability score
+ * increase at every fourth Hit Die, which is where the tables put theirs.
+ */
+export const animalCompanionHD = (level) => (level >= 1 ? level + 1 - Math.floor((level + 1) / 4) : 0);
+export const eidolonHD = (level) => (level >= 1 ? Math.ceil((level * 3) / 4) : 0);
+
+const INCREASE_TEXT = 'Ability score increase';
+
+/** One level's row for a kind: the table's columns and its Special entry. */
+export function companionRow(kind, atLevel) {
+  const level = Math.max(1, Math.floor(Number(atLevel) || 0));
+  if (kind === 'conjured') return conjuredRow(level);
+  if (kind === 'familiar') {
+    return {
+      naturalArmor: Math.ceil(level / 2),
+      int: 5 + Math.ceil(level / 2),
+      special: FAMILIAR_TABLE[level - 1]?.special ?? '',
+    };
+  }
+  const hdOf = kind === 'eidolon' ? eidolonHD : animalCompanionHD;
+  const hd = hdOf(level);
+  const table = kind === 'eidolon' ? EIDOLON_TABLE : ANIMAL_COMPANION_TABLE;
+  const crossedFourth = Math.floor(hd / 4) > Math.floor(hdOf(level - 1) / 4);
+  const special = table[level - 1]?.special ?? (crossedFourth ? INCREASE_TEXT : '');
+  const shared = {
+    hd,
+    goodSave: saveBase(hd, true),
+    poorSave: saveBase(hd, false),
+    feats: Math.ceil(hd / 2),
+    special,
+  };
+  if (kind === 'eidolon') {
+    const step = Math.floor((2 * level + 1) / 5);
+    return {
+      ...shared, bab: hd, skills: 4 * hd, naturalArmor: 2 * step, strDex: step,
+      evoPool: hd, maxAttacks: 3 + Math.floor((level + 1) / 5),
+    };
+  }
+  const third = Math.floor(level / 3);
+  return {
+    ...shared, bab: Math.floor((hd * 3) / 4), skills: hd, naturalArmor: 2 * third, strDex: third, tricks: 1 + third,
+  };
+}
+
+/**
+ * The levels at which a kind gains +1 to an ability score, up to `upTo`: the
+ * table's own to 20th, then every fourth Hit Die. A conjured companion's are
+ * Hit Dice, not levels.
+ */
+export function abilityIncreaseLevels(kind, upTo) {
+  const top = Math.floor(Number(upTo) || 0);
+  if (kind === 'conjured') return Array.from({ length: Math.max(0, Math.floor(top / 4)) }, (_, i) => 4 * (i + 1));
+  if (kind !== 'animalCompanion' && kind !== 'eidolon') return [];
+  const out = [];
+  for (let level = 1; level <= top; level++) {
+    if (splitAbilities(companionRow(kind, level).special).includes(INCREASE_TEXT)) out.push(level);
+  }
+  return out;
+}
 
 /**
  * The base forms a conjured companion is contracted in, as the sphere prints
@@ -333,7 +408,7 @@ export const LEVEL_SOURCES = [
   {
     id: 'master', kinds: ['familiar'], label: 'The master’s level',
     says: () => 'the master’s level',
-    level: (b, m) => Math.min(20, m.level),
+    level: (b, m) => wholeLevel(m.level),
   },
   {
     // The conjured companion grows with its caster's caster level *in the
@@ -344,27 +419,37 @@ export const LEVEL_SOURCES = [
     says: () => 'the Conjuration sphere’s caster level',
     level: (b, m) => {
       const sphere = typeof m.sphereCL === 'function' ? m.sphereCL(CONJURED_SPHERE) : null;
-      return clampLevel(sphere ?? m.casterLevel, 40);
+      return wholeLevel(sphere ?? m.casterLevel);
     },
   },
   {
-    id: 'class', kinds: ['animalCompanion', 'eidolon', 'conjured'], label: 'Levels in a class',
+    // A minion's level is whatever its source rows add up to; this first row
+    // gives nothing until a class is picked instead.
+    id: 'none', kinds: ['minion'], label: 'The rows below',
+    says: () => 'no first source',
+    level: () => 0,
+  },
+  {
+    id: 'class', kinds: ['animalCompanion', 'eidolon', 'conjured', 'minion'], label: 'Levels in a class',
     says: (b) => (b.masterClass ? `the master’s levels in ${b.masterClass}` : 'no class named'),
-    level: (b, m, kind) => (b.masterClass ? clampLevel(m.classLevelCount(b.masterClass), levelCap(kind)) : 0),
+    level: (b, m) => (b.masterClass ? wholeLevel(m.classLevelCount(b.masterClass)) : 0),
   },
   {
     // The Spheres beastmastery companion advances by Handle Animal or Ride
     // ranks instead of a class.
     id: 'handleAnimal', kinds: ['animalCompanion'], label: 'Handle Animal ranks',
     says: () => 'the master’s Handle Animal ranks',
-    level: (b, m) => clampLevel(m.skillRanks('Handle Animal')),
+    level: (b, m) => wholeLevel(m.skillRanks('Handle Animal')),
   },
   {
     id: 'ride', kinds: ['animalCompanion'], label: 'Ride ranks',
     says: () => 'the master’s Ride ranks',
-    level: (b, m) => clampLevel(m.skillRanks('Ride')),
+    level: (b, m) => wholeLevel(m.skillRanks('Ride')),
   },
 ];
+
+/** A level as a source gives it: a whole number, never below 0. The cap comes after. */
+const wholeLevel = (n) => Math.max(0, Math.floor(Number(n) || 0));
 
 /** A kind's choices for its Level from picker, as [id, label] pairs. */
 const levelSourceOptions = (kind) => LEVEL_SOURCES.filter((s) => s.kinds.includes(kind)).map((s) => [s.id, s.label]);
@@ -378,6 +463,7 @@ export function levelSourceOf(kind, b) {
 }
 
 export const CONJURED_LEVEL_SOURCES = levelSourceOptions('conjured');
+export const MINION_LEVEL_SOURCES = levelSourceOptions('minion');
 
 /**
  * The levels at which each kind gets a +1 to one ability score of its choice.
@@ -812,6 +898,8 @@ export function seedSkills(kind) {
   if (kind === 'conjured') {
     return FULL_SKILLS(new Set(['Climb', 'Fly', 'Kn. (planes)', 'Stealth', 'Swim']));
   }
+  // A minion's class skills depend on what it is, so none is ticked.
+  if (kind === 'minion') return FULL_SKILLS(new Set());
   return FULL_SKILLS(new Set(['Acrobatics', 'Climb']));
 }
 
@@ -963,6 +1051,50 @@ export function defaultConjured() {
   };
 }
 
+/** A minion's progression boxes, in the order its panel lists them, with each one's label. */
+export const MINION_PROGRESSION = [
+  ['hd', 'Hit Dice'],
+  ['bab', 'BAB'],
+  ['goodSave', 'Good save'],
+  ['poorSave', 'Poor save'],
+  ['naturalArmor', 'Natural armor'],
+  ['strDex', 'Str/Dex bonus'],
+  ['skills', 'Skill ranks'],
+  ['feats', 'Feats'],
+];
+
+/**
+ * A minion: a creature made or commanded by something other than the four
+ * tables (raised undead, a construct, a tamed animal). Its level comes from
+ * its source rows and every progression number is a box of its own, blank
+ * for the plain rule (minionRow) or a number or formula on the level.
+ */
+export function defaultMinion() {
+  return {
+    ...common('minion'),
+    levelSource: 'none',
+    masterClass: '',
+    levelOverride: null,
+    creature: '',
+    madeBy: '',
+    hpAbility: 'Con',
+    hitDie: 8,
+    hpPerDie: '',
+    // How many of this creature there are, and the damage on each after the
+    // first (the first's is `hp.damage`).
+    copies: 1,
+    copyDamage: [],
+    babRate: '',
+    goodSaves: { fort: true, ref: false, will: false },
+    progression: Object.fromEntries(MINION_PROGRESSION.map(([key]) => [key, ''])),
+    scores: scores(10),
+    abilityIncreases: [],
+    dr: '',
+    resistances: '',
+    immunities: '',
+  };
+}
+
 /**
  * A conjured companion's talent rows fall in two groups on its tab: the (form)
  * and (type) talents that shape it, and its other Conjuration talents. One
@@ -984,6 +1116,7 @@ export const defaultCompanion = (kind) => ({
   animalCompanion: defaultAnimalCompanion,
   eidolon: defaultEidolon,
   conjured: defaultConjured,
+  minion: defaultMinion,
 }[kind]());
 
 /**
@@ -996,8 +1129,16 @@ export function normalizeCompanion(kind, block) {
   const out = { ...base, ...b };
   // A picture of it, by address, the way the character's own portrait is kept.
   out.image = typeof b.image === 'string' ? b.image : '';
-  for (const key of ['hp', 'ac', 'saves', 'goodSaves']) {
+  for (const key of ['hp', 'ac', 'saves', 'goodSaves', 'progression']) {
     if (base[key]) out[key] = { ...base[key], ...(b[key] && typeof b[key] === 'object' ? b[key] : {}) };
+  }
+  if (kind === 'minion' && !Array.isArray(out.copyDamage)) out.copyDamage = [];
+  // The lists a companion has only once something is added to one: more
+  // level sources, traits, templates and perks. Rows that are not objects go.
+  for (const key of ['levelSources', 'traits', 'templates', 'perks']) {
+    if (!(key in out)) continue;
+    if (!Array.isArray(out[key])) delete out[key];
+    else out[key] = out[key].filter((r) => r && typeof r === 'object' && !Array.isArray(r));
   }
   // Speeds are rows; a block saved with the five speed boxes it used to have
   // is read into them (legacySpeedRows).
@@ -1079,7 +1220,7 @@ export function normalizeCompanion(kind, block) {
 export function normalizeCompanionList(kind, value) {
   const list = Array.isArray(value) ? value
     : value && typeof value === 'object' ? [value] : [];
-  if (!list.length) list.push(defaultCompanion(kind));
+  if (!list.length && !startsEmpty(kind)) list.push(defaultCompanion(kind));
   return list.map((b, i) => {
     const out = normalizeCompanion(kind, b);
     // An id is a name a formula reads, so it has the shape of one: letters,
@@ -1124,7 +1265,10 @@ export function uniqueCompanionIds(d) {
 
 export function companionInUse(kind, block) {
   if (!block) return false;
+  // A minion exists only because it was added.
+  if (startsEmpty(kind)) return true;
   if (String(block.name || '').trim()) return true;
+  if (['traits', 'templates', 'perks'].some((key) => (block[key] || []).some((r) => String(r?.name || '').trim()))) return true;
   if ((block.attacks || []).length || (block.feats || []).length) return true;
   if ((block.evolutions || []).length || (block.tricks || []).length) return true;
   // Something it has been given counts too: a companion nobody has named yet
@@ -1162,23 +1306,168 @@ export const companionScopeName = (kind, block) => String(block?.id || kind);
  * The sums.
  * ------------------------------------------------------------------ */
 
-// The worksheet progressions stop at 20; the wiki's conjured table runs to 40.
-const clampLevel = (n, max = 20) => Math.max(0, Math.min(max, Math.floor(Number(n) || 0)));
-const levelCap = (kind) => (kind === 'conjured' ? 40 : 20);
 const abilityKey = abilityOf;
 
+/** Whether a box was left empty, as against holding a number (0 included). */
+const isBlank = (v) => v === '' || v === null || v === undefined;
+
 /**
- * The companion's level before the master-level penalty.
- *
- * `master.classLevelCount(name)` counts a class's levels off the Planner;
- * `master.skillRanks(name)` is the master's ranks in a skill (the Spheres
- * beastmastery companion advances by Handle Animal or Ride ranks instead of a
- * class). A pinned `levelOverride` wins over both.
+ * The highest level a kind's progression reaches. The worksheet tables stop
+ * at 20 and the conjured table at 40; `master.levelCap` (the campaign's
+ * highest level, while its rule lets companions pass 20th) raises both. A
+ * minion's numbers are its own boxes, so nothing stops it.
  */
-function rawLevel(kind, b, master) {
-  if (kind !== 'familiar' && pinnedLevel(b)) return clampLevel(b.levelOverride, levelCap(kind));
-  return levelSourceOf(kind, b).level(b, master, kind);
+const TABLE_ROWS = { conjured: 40, minion: 999 };
+export const companionLevelCap = (kind, master) => Math.max(TABLE_ROWS[kind] || 20, Math.floor(Number(master?.levelCap) || 0));
+
+/**
+ * A companion's level and how it was reached.
+ *
+ * The sources add up: the Level from row (`master.classLevelCount(name)`
+ * counts a class's levels, `master.skillRanks(name)` a skill's ranks), then
+ * each row of `levelSources` (a label and a number or formula, worked out
+ * before this is called), then whatever was forwarded at `<id>.level`. A
+ * typed `levelOverride` stands in for all of them. The total stops at the
+ * kind's cap, or at the block's own Highest level when that is lower, and the
+ * master level penalty comes off last.
+ *
+ * Returns `{ parts, sum, raw, cap, capWhy, penalty, level }`: `parts` are the
+ * sources as `{ label, value }`, `raw` the level before the penalty.
+ */
+export function companionLevel(kind, b, master, forwardedLevel = 0) {
+  const parts = [];
+  if (kind !== 'familiar' && pinnedLevel(b)) {
+    parts.push({ label: 'the level typed in', value: wholeLevel(b.levelOverride) });
+  } else {
+    const first = levelSourceOf(kind, b);
+    if (first.id !== 'none') parts.push({ label: first.says(b), value: wholeLevel(first.level(b, master, kind)) });
+    (Array.isArray(b.levelSources) ? b.levelSources : []).forEach((row, i) => {
+      if (!row || typeof row !== 'object' || isBlank(row.formula)) return;
+      parts.push({
+        label: String(row.label ?? '').trim() || `source ${i + 2}`,
+        value: Math.floor(Number(row.formula) || 0),
+      });
+    });
+    const fwd = Math.trunc(Number(forwardedLevel) || 0);
+    if (fwd) parts.push({ label: 'forwarded', value: fwd, note: ELSEWHERE });
+  }
+  const sum = parts.reduce((n, x) => n + x.value, 0);
+  const tableCap = companionLevelCap(kind, master);
+  const own = Math.floor(Number(b.levelMax) || 0);
+  const cap = own > 0 ? Math.min(tableCap, own) : tableCap;
+  const raw = Math.max(0, Math.min(cap, sum));
+  const penalty = Math.abs(Math.floor(Number(b.masterLevelPenalty) || 0));
+  return {
+    parts, sum, raw, cap,
+    capWhy: own > 0 && own <= tableCap ? 'the highest level set' : 'the progression stops there',
+    penalty,
+    level: Math.max(0, raw - penalty),
+  };
 }
+
+/**
+ * A minion's progression numbers at a level. Each box of `b.progression` is
+ * a number (a formula already worked out) or blank; a blank takes the plain
+ * rule: Hit Dice equal to the level, BAB at the picked rate (three quarters
+ * unless `babRate` says full or half), the base saves a creature of that
+ * many dice has, and nothing for the rest. A blank `skills` or `feats` means
+ * no budget is kept.
+ */
+export function minionRow(b, level) {
+  const p = b?.progression && typeof b.progression === 'object' ? b.progression : {};
+  const whole = (v, fallback) => (isBlank(v) ? fallback : Math.max(0, Math.floor(Number(v) || 0)));
+  const hd = level >= 1 ? whole(p.hd, level) : 0;
+  const rate = { full: 1, half: 0.5 }[b?.babRate] ?? 0.75;
+  return {
+    hd,
+    bab: whole(p.bab, Math.floor(hd * rate)),
+    goodSave: whole(p.goodSave, saveBase(hd, true)),
+    poorSave: whole(p.poorSave, saveBase(hd, false)),
+    naturalArmor: whole(p.naturalArmor, 0),
+    strDex: whole(p.strDex, 0),
+    skills: whole(p.skills, null),
+    feats: whole(p.feats, null),
+    special: '',
+  };
+}
+
+/**
+ * The progressions a minion's boxes can be filled with, as [id, label].
+ * `typed` empties them.
+ */
+export const MINION_PRESETS = [
+  ['animalCompanion', 'Animal companion'],
+  ['eidolon', 'Eidolon'],
+  ['conjured', 'Conjured companion'],
+  ['typed', 'Clear'],
+];
+
+/**
+ * A preset as `{ hitDie, progression }`: the closed forms companionRow uses,
+ * written out as formulas on the minion's own level and Hit Dice (`id` is
+ * the name formulas read it by). Null for a preset that is not one.
+ */
+export function minionPreset(id, preset) {
+  const level = `${id}.level`;
+  const hd = `${id}.hd`;
+  const saves = { goodSave: `2 + floor(${hd} / 2)`, poorSave: `floor(${hd} / 3)`, feats: `ceil(${hd} / 2)` };
+  const blank = Object.fromEntries(MINION_PROGRESSION.map(([key]) => [key, '']));
+  switch (preset) {
+    case 'animalCompanion': return {
+      hitDie: 8,
+      progression: {
+        ...blank, ...saves,
+        hd: `${level} + 1 - floor((${level} + 1) / 4)`,
+        bab: `floor(${hd} * 3 / 4)`,
+        naturalArmor: `2 * floor(${level} / 3)`,
+        strDex: `floor(${level} / 3)`,
+        skills: hd,
+      },
+    };
+    case 'eidolon': return {
+      hitDie: 10,
+      progression: {
+        ...blank, ...saves,
+        hd: `ceil(${level} * 3 / 4)`,
+        bab: hd,
+        naturalArmor: `2 * floor((2 * ${level} + 1) / 5)`,
+        strDex: `floor((2 * ${level} + 1) / 5)`,
+        skills: `4 * ${hd}`,
+      },
+    };
+    case 'conjured': return {
+      hitDie: 10,
+      progression: {
+        ...blank, ...saves,
+        hd: `ceil(${level} * 3 / 4)`,
+        bab: hd,
+        naturalArmor: `floor(${hd} / 2)`,
+        skills: hd,
+      },
+    };
+    case 'typed': return { hitDie: null, progression: blank };
+    default: return null;
+  }
+}
+
+/** The dice a minion may roll for hit points. */
+export const MINION_HIT_DICE = [6, 8, 10, 12];
+
+/** A minion's hit die size: the one picked, else a d8. */
+export const minionHitDie = (b) => (MINION_HIT_DICE.includes(Number(b?.hitDie)) ? Number(b.hitDie) : 8);
+
+/** The cohort each kind can be made under the campaign's Leadership perks rule. */
+export const COHORT_KINDS = { familiar: 'familiarCohort', animalCompanion: 'awakenedAnimal' };
+
+/** The cohort a companion is, or '' when it is none or the campaign has no such rule. */
+export const cohortOf = (kind, b, rules) => (rules?.perks && b?.cohort && b.cohort === COHORT_KINDS[kind] ? b.cohort : '');
+
+/** The kind a template row carries when it is a simple class template. */
+export const SIMPLE_TEMPLATE = 'simple class';
+
+/** A companion's simple class templates. */
+export const simpleTemplates = (b) => (Array.isArray(b?.templates) ? b.templates : [])
+  .filter((t) => t && typeof t === 'object' && t.type === SIMPLE_TEMPLATE);
 
 /** A level typed into the override field, which wins over every source. */
 const pinnedLevel = (b) => isPinned(b.levelOverride);
@@ -1216,6 +1505,7 @@ function bonusesFor(x) {
   const b = map(x);
   return {
     hp: n(b.hp),
+    level: n(b.level),
     attack: n(b.attack),
     damage: n(b.damage),
     init: n(b.init),
@@ -1251,14 +1541,12 @@ function bonusesFor(x) {
 export function computeCompanion(kind, block, master, bonuses = null) {
   const b = block;
   const fwd = bonusesFor(bonuses);
+  const rules = master?.rules || {};
   const arch = (id) => kind === 'conjured' && !!b.archetypes?.[id];
   const protector = kind === 'familiar' && isProtector(b);
-  const penalty = Math.abs(Math.floor(Number(b.masterLevelPenalty) || 0));
-  const raw = rawLevel(kind, b, master);
-  const level = clampLevel(raw - penalty, levelCap(kind));
-  const table = kind === 'familiar' ? FAMILIAR_TABLE
-    : kind === 'animalCompanion' ? ANIMAL_COMPANION_TABLE
-      : kind === 'conjured' ? CONJURED_TABLE : EIDOLON_TABLE;
+  const leveled = companionLevel(kind, b, master, fwd.level);
+  const { penalty, raw, level } = leveled;
+  const cohort = cohortOf(kind, b, rules);
   /*
    * The conjured companion's row is worked out rather than looked up, because
    * its archetypes bend the Hit Dice and every column follows the dice: the
@@ -1286,9 +1574,9 @@ export function computeCompanion(kind, block, master, bonuses = null) {
   }
   const effLevel = arch('familiar') ? Math.min(level, Math.floor((ownHD * 4) / 3)) : level;
   const bonusHD = (arch('mindless') || arch('unwilling')) && level >= 1 ? Math.floor(level / 4) : 0;
-  const row = kind === 'conjured'
-    ? conjuredStats(ownHD + bonusHD)
-    : table[Math.max(1, level) - 1] || table[0];
+  const row = kind === 'conjured' ? conjuredStats(ownHD + bonusHD)
+    : kind === 'minion' ? minionRow(b, level)
+      : companionRow(kind, level);
   const hd = kind === 'familiar' ? level : (level >= 1 ? row.hd : 0);
   const form = kind === 'conjured' ? conjuredBaseForm(b.baseForm) : null;
   const size = sizeModifiers(b.size);
@@ -1303,7 +1591,7 @@ export function computeCompanion(kind, block, master, bonuses = null) {
     // The conjured companion's increases arrive by Hit Dice, everyone else's
     // by level -- so a conjured familiar-archetype's half HD delays them.
     const reached = kind === 'conjured' ? hd : level;
-    if (k && reached >= (Number(inc.level) || 99)) increases[k] = (increases[k] || 0) + 1;
+    if (k && reached >= (Number(inc.level) || Infinity)) increases[k] = (increases[k] || 0) + 1;
   }
   const scores = {};
   for (const k of ABILITIES) {
@@ -1321,15 +1609,20 @@ export function computeCompanion(kind, block, master, bonuses = null) {
       if (b.size === 'Small') base += k === 'dex' ? 2 : k === 'str' ? -2 : 0;
     }
     if (!Number.isFinite(base)) base = 10;
+    // An Awakened Animal has the Intelligence a familiar of its Hit Dice
+    // would, when that is higher than its own.
+    if (k === 'int' && cohort === 'awakenedAnimal' && hd >= 1) base = Math.max(base, companionRow('familiar', hd).int);
     const lvlUp = (k === 'str' || k === 'dex' ? strDex : 0) + (increases[k] || 0);
     const evo = kind === 'eidolon' ? (Number(s.evo) || 0) : 0;
+    // Each simple class template gives +4 to the ability picked on it.
+    const template = 4 * simpleTemplates(b).filter((t) => abilityKey(t.abilityBonus) === k).length;
     // The score itself, so everything built on it moves with it: a belt of
     // giant strength reaches the attack, the damage, the CMB, Climb and Swim
     // without any of them having to be named.
     const gear = Math.trunc(Number(fwd.scores[k]) || 0);
     const misc = Number(s.misc) || 0;
-    const total = base + evo + lvlUp + misc + gear;
-    scores[k] = { base, evo, lvlUp, misc, gear, total, mod: abilityMod(total) };
+    const total = base + evo + lvlUp + template + misc + gear;
+    scores[k] = { base, evo, lvlUp, template, misc, gear, total, mod: abilityMod(total) };
   }
   const mod = (k) => scores[k]?.mod || 0;
 
@@ -1339,8 +1632,17 @@ export function computeCompanion(kind, block, master, bonuses = null) {
   // archetype's d6) and takes the full die each, the way the character's own
   // levels are counted; the conjured familiar archetype's 1 HD corner halves
   // the dice-and-Con half, as written, before the typed bonus.
+  // Under the campaign's full hit dice rule the eidolon takes its whole d10,
+  // as the animal companion (d8) and the conjured companion already do. A
+  // minion takes what its HP per die box says, or its whole die under that
+  // rule and the average (half the die + 1) without it.
   const conKey = abilityKey(b.hpAbility) || 'con';
-  const perDie = kind === 'conjured' ? (arch('mage') ? 6 : 10) : 8;
+  const minionDie = kind === 'minion' ? minionHitDie(b) : 0;
+  const perDie = kind === 'conjured' ? (arch('mage') ? 6 : 10)
+    : kind === 'eidolon' ? (rules.fullHD ? 10 : 8)
+      : kind === 'minion'
+        ? (isBlank(b.hpPerDie) ? (rules.fullHD ? minionDie : minionDie / 2 + 1) : Math.max(0, Math.floor(Number(b.hpPerDie) || 0)))
+        : 8;
   const ownDice = hd * perDie + mod(conKey) * hd;
   const hpMax = (kind === 'familiar'
     ? Math.floor(master.hp / 2) * (protector && master.level >= 11 ? 2 : 1) + (Number(b.hp?.bonus) || 0)
@@ -1351,9 +1653,11 @@ export function computeCompanion(kind, block, master, bonuses = null) {
   // Attack: the master's BAB for a familiar, the table's for the others (the
   // conjured mage archetype's is poor); the ability is Str, or the better of
   // Str and Dex for a familiar left on auto.
+  // An animal companion's BAB is its Hit Dice under the campaign's rule.
   const bab = kind === 'familiar' ? master.bab
     : arch('mage') ? Math.floor(hd / 2)
-      : (level >= 1 ? row.bab : 0);
+      : kind === 'animalCompanion' && rules.babHD ? hd
+        : (level >= 1 ? row.bab : 0);
   const atkKey = abilityKey(b.attackAbility)
     || (kind === 'familiar' ? (scores.str.total >= scores.dex.total ? 'str' : 'dex') : 'str');
   const attackMod = mod(atkKey) + size.attack;
@@ -1435,7 +1739,8 @@ export function computeCompanion(kind, block, master, bonuses = null) {
   const ranksAllowed = kind === 'familiar' ? null
     : kind === 'eidolon' ? Math.max(0, hd * (6 + mod('int')))
       : kind === 'conjured' ? (arch('mindless') ? 0 : hd * (scores.int.total >= 10 ? 2 : 1))
-        : (level >= 1 ? row.skills : 0);
+        : kind === 'minion' ? row.skills
+          : (level >= 1 ? row.skills : 0);
 
   // Natural attacks: primary at full bonus, secondary at -5 (-2 with
   // Multiattack), plus whatever the row adds.
@@ -1470,9 +1775,14 @@ export function computeCompanion(kind, block, master, bonuses = null) {
   // companion's would -- otherwise a 12-die unwilling companion at caster
   // level 12 had three increases and a list naming two.
   const byDice = kind === 'conjured' && bonusHD > 0 && !arch('familiar');
-  const INCREASE = 'Ability score increase';
+  const INCREASE = INCREASE_TEXT;
+  // Every level's Special entry: those reached, and the table's first 20
+  // either way, so an archetype can name an ability that has not arrived.
+  const reachedRows = kind === 'minion' ? 0 : (kind === 'conjured' ? effLevel : level);
+  const table = Array.from({ length: kind === 'minion' ? 0 : Math.max(reachedRows, 20) },
+    (_, i) => ({ special: companionRow(kind, i + 1).special }));
   let gains = [];
-  for (let i = 0; i < Math.min(kind === 'conjured' ? effLevel : level, table.length); i++) {
+  for (let i = 0; i < reachedRows; i++) {
     // `abilities` is the cell split into the rules it names, so the panel can
     // open each one on its own text rather than on the whole line.
     let text = table[i].special;
@@ -1523,7 +1833,19 @@ export function computeCompanion(kind, block, master, bonuses = null) {
       ? Math.floor(master.hp / 2) * (protector && master.level >= 11 ? 2 : 1) : 0,
     hpAbility: conKey,
     levelFrom: levelSourceLabel(kind, b),
-    levelCap: levelCap(kind),
+    levelParts: leveled.parts,
+    levelSum: leveled.sum,
+    levelCap: leveled.cap,
+    levelCapWhy: leveled.capWhy,
+    // More Hit Dice than its master's + 1, under the campaign's limit.
+    hdOver: !!rules.hdLimit && (kind === 'familiar' || kind === 'animalCompanion')
+      && hd > (Number(master.level) || 0) + 1,
+    babIsHD: kind === 'animalCompanion' && !!rules.babHD,
+    // Leadership perks: whether the campaign offers them to this kind, the
+    // cohort picked, and its perk slots (one at 2 HD and every 2 HD after).
+    perksOffered: !!rules.perks && !!COHORT_KINDS[kind],
+    cohort,
+    perkSlots: cohort ? Math.floor(hd / 2) : 0,
     forwarded: {
       hp: fwd.hp, ac: fwd.ac, touch: fwd.touch, ff: fwd.ff, cmd: fwd.cmd, cmb: fwd.cmb, init: fwd.init, attack: fwd.attack,
     },
@@ -1542,7 +1864,8 @@ export function computeCompanion(kind, block, master, bonuses = null) {
     ranksSpent,
     ranksAllowed,
     featsAllowed: kind === 'familiar' ? null
-      : arch('mindless') ? 0 : (level >= 1 ? row.feats : 0),
+      : arch('mindless') ? 0
+        : kind === 'minion' ? row.feats : (level >= 1 ? row.feats : 0),
     featsTaken: (b.feats || []).filter((f) => String(f?.name || '').trim()).length,
     gains,
     saves,
@@ -1558,6 +1881,23 @@ export function computeCompanion(kind, block, master, bonuses = null) {
   if (kind === 'familiar') {
     calc.tableInt = row.int;
     calc.protectorDoubles = protector && master.level >= 11;
+    // A Familiar Cohort gains a feat at 1 HD and every 2 HD after.
+    if (cohort === 'familiarCohort') {
+      calc.featSlots = hd >= 1 ? Math.ceil(hd / 2) : 0;
+      calc.featsAllowed = calc.featSlots;
+    }
+  }
+  if (cohort === 'awakenedAnimal') calc.awakenedInt = hd >= 1 ? companionRow('familiar', hd).int : 0;
+  if (kind === 'minion') {
+    // One creature's numbers stand for every copy; each copy keeps its own
+    // damage (the first in `hp.damage`, the rest in `copyDamage`).
+    const copies = Math.max(1, Math.floor(Number(b.copies) || 1));
+    const hurt = (i) => Math.max(0, Number(i === 0 ? b.hp?.damage : b.copyDamage?.[i - 1]) || 0);
+    calc.copies = copies;
+    calc.copyHp = Array.from({ length: copies }, (_, i) => hpMax - hurt(i));
+    calc.hitDie = minionDie;
+    calc.hdTotal = hd * copies;
+    calc.progression = row;
   }
   if (kind === 'animalCompanion') {
     calc.bonusTricks = level >= 1 ? row.tricks : 0;
@@ -1691,6 +2031,9 @@ export function companionScope(block) {
     const sc = k.scores?.[a];
     s[a] = { score: sc?.total ?? 10, mod: sc?.mod ?? 0 };
   }
+  // A simple class template's features scale on its level, the Hit Dice.
+  s.template = { level: k.hd };
+  if (k.copies !== undefined) s.copies = k.copies;
   if (k.evoPool !== undefined) { s.evoPool = k.evoPool; s.evoLeft = k.evoLeft; }
   // The conjured companion's summon cost, so a tracker can charge it.
   if (k.summonCost !== undefined) s.summonCost = k.summonCost;
@@ -1804,12 +2147,13 @@ export function companionBreakdown(kind, block, stat) {
         parts = [plain('half the master’s', k.hpFromMaster, k.protectorDoubles ? 'doubled for a Protector from 11th' : '')];
       } else {
         const hd = Number(k.hd) || 0;
-        const perDie = Number(k.hpPerDie) || 8;
+        const perDie = Number(k.hpPerDie ?? 8) || 0;
+        const whole = k.hitDie && perDie === k.hitDie;
         const con = mod(k.hpAbility || 'con');
         const dice = hd * perDie + con * hd;
         parts = [
-          plain(`${hd} HD × ${perDie}`, hd * perDie, k.hitDie
-            ? `the full d${k.hitDie} each${k.hitDie === 6 ? ', the mage archetype’s' : ''}` : 'a hit die'),
+          plain(`${hd} HD × ${perDie}`, hd * perDie, whole
+            ? `the full d${k.hitDie} each${kind === 'conjured' && k.hitDie === 6 ? ', the mage archetype’s' : ''}` : 'a hit die'),
           part(`${ABILITY_LABELS[k.hpAbility] || 'Con'} × ${hd}`, con * hd),
         ];
         if (k.hpHalved) parts.push(part('halved', Math.max(1, Math.floor(dice / 2)) - dice, 'the familiar archetype’s 1 HD is on half hit points, never under 1'));
@@ -1839,17 +2183,18 @@ export function companionBreakdown(kind, block, stat) {
       };
     }
     case 'level': {
-      const raw = Number(k.rawLevel) || 0;
       const penalty = Number(k.penalty) || 0;
       const level = Number(k.level) || 0;
-      const parts = [plain(k.levelFrom || 'the source', raw), part('master level penalty', -penalty)];
-      // clampLevel keeps it between 0 and the table's last row; where it did,
+      const sources = Array.isArray(k.levelParts) ? k.levelParts : [];
+      const sum = Number(k.levelSum) || 0;
+      const raw = Number(k.rawLevel) || 0;
+      const parts = sources.map((x, i) => (i === 0 ? plain(x.label, x.value, x.note || '') : part(x.label, x.value, x.note || '')));
+      // The cap and the floor each took something off the sum; where one did,
       // the difference is named rather than left to make the sum wrong.
-      const clamped = level - (raw - penalty);
-      if (clamped) {
-        parts.push(clamped > 0 ? part('no lower than 0', clamped)
-          : part(`capped at ${k.levelCap ?? 20}`, clamped, 'the table stops there'));
-      }
+      if (raw < sum) parts.push(part(`capped at ${k.levelCap ?? 20}`, raw - sum, k.levelCapWhy || ''));
+      if (raw > sum) parts.push(part('no lower than 0', raw - sum));
+      parts.push(part('master level penalty', -penalty));
+      if (level > raw - penalty) parts.push(part('no lower than 0', level - (raw - penalty)));
       return { label: 'Level', total: level, parts };
     }
     default: {
@@ -1864,6 +2209,7 @@ export function companionBreakdown(kind, block, stat) {
           base(s.base, auto ? `auto, from the ${b.baseForm || 'default'} line` : ''),
           part('evolutions', s.evo, 'the Ability Increase evolution'),
           part('level', s.lvlUp, 'the table’s Str/Dex bonus and the +1s at the increase levels'),
+          part('simple class template', s.template),
           part('misc', s.misc),
           part('forwarded', s.gear, elsewhere),
         ],
@@ -1886,6 +2232,7 @@ export function companionBreakdown(kind, block, stat) {
 export const COMPANION_FORMULA_FIELDS = {
   'hp.bonus': 'Bonus max HP',
   ...Object.fromEntries(ABILITIES.flatMap((a) => [
+    [`scores.${a}.base`, `${ABILITY_LABELS[a]} base`],
     [`scores.${a}.evo`, `${ABILITY_LABELS[a]} evo`],
     [`scores.${a}.misc`, `${ABILITY_LABELS[a]} misc`],
   ])),
@@ -1901,6 +2248,26 @@ export const COMPANION_FORMULA_FIELDS = {
   attackBonus: 'Attack misc',
   bonusFeats: 'Bonus feats',
   bonusEvoPoints: 'Bonus evolution points',
+  levelOverride: 'Level override',
+  levelMax: 'Highest level',
+  masterLevelPenalty: 'Master level penalty',
+};
+
+/**
+ * The boxes where a blank means "work it out". A formula that fails in one
+ * leaves it blank, so the companion keeps the level or score it would have.
+ */
+const BLANK_IS_AUTO = /^(levelOverride|scores\.\w+\.base)$/;
+
+/**
+ * A minion's own formula boxes. The progression boxes may read the minion's
+ * level, and all but Hit Dice its Hit Dice, as worked out just before them
+ * (see companionFormulas).
+ */
+export const MINION_FORMULA_FIELDS = {
+  copies: 'Copies',
+  hpPerDie: 'HP per die',
+  ...Object.fromEntries(MINION_PROGRESSION.map(([key, label]) => [`progression.${key}`, label])),
 };
 
 /**
@@ -1911,12 +2278,14 @@ export const COMPANION_FORMULA_FIELDS = {
 export const COMPANION_ROW_FORMULA_FIELDS = {
   skills: { ranks: 'ranks', misc: 'misc' },
   attacks: { bonus: 'attack bonus', dmgBonus: 'damage bonus' },
+  levelSources: { formula: 'levels' },
 };
 
 /** A row's name in the Formula Audit: "Perception", "Bite", "Skill 3". */
 const rowName = {
   skills: (s, j) => skillLabel(s?.name, s?.spec) || `Skill ${j + 1}`,
   attacks: (a, j) => String(a?.name || a?.type || '').trim() || `Attack ${j + 1}`,
+  levelSources: (r, j) => String(r?.label || '').trim() || `Level source ${j + 2}`,
 };
 
 /**
@@ -1926,6 +2295,7 @@ const rowName = {
 export function companionFormulaBoxes(b) {
   return [
     ...Object.entries(COMPANION_FORMULA_FIELDS),
+    ...(b?.progression ? Object.entries(MINION_FORMULA_FIELDS) : []),
     ...Object.entries(COMPANION_ROW_FORMULA_FIELDS).flatMap(([list, fields]) =>
       (Array.isArray(b?.[list]) ? b[list] : []).flatMap((row, j) => Object.entries(fields)
         .map(([field, what]) => [`${list}.${j}.${field}`, `${rowName[list](row, j)} ${what}`]))),
@@ -2025,16 +2395,33 @@ export function withTypedNumbers(b, typed) {
  * handle, final }`). Each is worked out by evaluateAmount, the one rule
  * every number-or-formula box on the sheet follows.
  */
-export function companionFormulas(b, scope) {
+export function companionFormulas(b, scope, own = null) {
   const typed = {};
   let s = null;
   const sc = () => (s ??= scope());
-  for (const [path] of companionFormulaBoxes(b)) {
+  const work = (path, reads = sc) => {
     const raw = getPath(b, path);
-    if (typeof raw !== 'string' || raw.trim() === '') continue;
+    if (typeof raw !== 'string' || raw.trim() === '') return;
     typed[path] = PLAIN_NUMBER.test(raw.trim())
       ? { value: Math.floor(Number(raw)), error: null }
-      : evaluateAmount(raw, sc());
+      : evaluateAmount(raw, reads());
+    if (typed[path].error && BLANK_IS_AUTO.test(path)) typed[path].value = null;
+  };
+  const boxes = companionFormulaBoxes(b).map(([path]) => path);
+  const written = (path) => typeof getPath(b, path) === 'string' && getPath(b, path).trim() !== '';
+  const late = own ? boxes.filter((path) => path.startsWith('progression.') && written(path)) : [];
+  for (const path of boxes) if (!late.includes(path)) work(path);
+  if (late.length) {
+    // A minion's progression boxes read its own level, and its Hit Dice once
+    // that box is worked out, as they stand now and not as the last
+    // recompute left them: `own(typed)` gives the level from the boxes above.
+    const { id, level } = own(typed);
+    const mine = { ...(sc()[id] || {}), level, hd: level };
+    const reads = () => ({ ...sc(), [id]: mine });
+    work('progression.hd', reads);
+    if (typed['progression.hd'] && !typed['progression.hd'].error) mine.hd = Math.max(0, typed['progression.hd'].value);
+    else if (typeof b.progression?.hd === 'number') mine.hd = Math.max(0, Math.floor(b.progression.hd));
+    for (const path of late) if (path !== 'progression.hd') work(path, reads);
   }
   const speeds = speedRows(b.speeds, sc);
   return { typed, speeds };
@@ -2063,6 +2450,7 @@ function parses(text) {
  * [name, label, where it lands in the bonus block]
  */
 export const COMPANION_TARGETS = [
+  ['level', 'Level', 'level'],
   ['hp', 'Hit points', 'hp'],
   ['ac.total', 'Armor class', 'ac'],
   ['ac.touch', 'Touch AC', 'touch'],
