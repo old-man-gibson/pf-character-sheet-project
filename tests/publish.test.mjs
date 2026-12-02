@@ -17,7 +17,7 @@ import { pathToFileURL } from 'node:url';
 import { Character } from '../app/js/model.js';
 import * as model from '../app/js/model.js';
 import { mergeTables, registerTables } from '../app/js/extensions.js';
-import { describePublish, publishDocument } from '../app/js/publish.js';
+import { citedSources, describePublish, publishDocument } from '../app/js/publish.js';
 import { setAltTrainingTables } from '../app/js/model/subsystems/alt-training.js';
 import { blankDocument } from '../app/js/convert.js';
 import { COMPANION_KINDS, companionAbilityText as companionText } from '../app/js/companions.js';
@@ -81,6 +81,26 @@ registerTables(mergeTables(bundledPacks()), model);
   model.setFeatCatalogue({ feats: [{ name: 'Power Attack', type: 'Combat', text: 'Corrected since.', source: 'Core' }] });
   check('with the pack back, the pack answers rather than the copy',
     [model.featDetails(back).cited, model.featDetails(back).text], [false, 'Corrected since.']);
+  registerTables(mergeTables(bundledPacks()), model);
+}
+
+/*  A published sheet lists the sources of the pack text it includes, one
+ *  line per book. Made-up entries, so this runs whatever the roster holds. */
+{
+  model.setFeatCatalogue({ feats: [
+    { name: 'Test Feat', text: 'One.', source: 'Test Book pg. 12' },
+    { name: 'Other Feat', text: 'Two.', source: 'Test Book p. 40' },
+  ] });
+  model.setSpellCatalogue({ spells: [{ name: 'Test Spell', text: 'Three.', source: 'Second Book, pgs. 4–7 (Test Press)' }] });
+  model.setCardcastingTables({ manipulations: [{ name: 'Test Draw', group: 'Hand', text: 'Four.', source: 'A Third Book' }] });
+  const c = new Character(blankDocument({ name: 'Sourced' }));
+  c.data.featGroups = [{ name: 'Feats', entries: [{ name: 'Test Feat' }, { name: 'Other Feat' }, { name: 'Homebrew Feat' }] }];
+  c.data.vancian.prepared = [{ name: 'Test Spell' }];
+  c.set('cardcasting.manipulations', [{ name: 'Test Draw', count: 1, group: 'Hand', note: '' }]);
+  const { doc } = publishDocument(c.toJSON());
+  check('a published sheet lists one line per book, page references dropped, sorted', citedSources(doc),
+    ['A Third Book', 'Second Book (Test Press)', 'Test Book']);
+  check('a sheet with no pack text lists none', citedSources(new Character(blankDocument({ name: 'Bare' })).toJSON()), []);
   registerTables(mergeTables(bundledPacks()), model);
 }
 

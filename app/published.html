@@ -48,9 +48,20 @@
   }
   .wrap { padding: 14px; }
   .empty { padding: 40px 16px; text-align: center; color: #9aa3b2; }
+  /* The legal notice and Donate link (js/site-notice.js). */
+  footer.legal {
+    max-width: 60rem; margin: 0 auto; padding: 14px 16px 24px;
+    border-top: 1px solid #2c313b; color: #9aa3b2; font-size: 0.78rem;
+  }
+  footer.legal p { margin: 0 0 6px; }
+  footer.legal ul { margin: 0 0 12px; padding-left: 1.2rem; }
+  footer.legal a { color: #b9c2d0; }
+  footer.legal a[hidden] { display: none; }
   @media (prefers-color-scheme: light) {
     body { background: #f4f5f7; color: #1b1d21; }
     .bar { background: #fff; border-bottom-color: #dfe2e8; }
+    footer.legal { border-top-color: #dfe2e8; color: #5c6472; }
+    footer.legal a { color: #475065; }
     .bar .note { color: #5c6472; }
     .bar .tag { background: #eceef2; color: #475065; }
   }
@@ -70,8 +81,22 @@
     “Preview published” on a sheet.</p>
 </div>
 
+<footer class="legal">
+  <div id="sources" hidden>
+    <p>Pack text on this sheet is Open Game Content. Sources:</p>
+    <ul id="sourceList"></ul>
+  </div>
+  <div id="legalText"></div>
+  <p><a id="donate" target="_blank" rel="noopener" hidden>Donate</a></p>
+</footer>
+
 <script type="module">
 import './js/sheet-element.js';
+import { legalHtml, showDonate } from './js/site-notice.js';
+import { citedSources } from './js/publish.js';
+
+document.getElementById('legalText').innerHTML = legalHtml();
+showDonate(document.getElementById('donate'));
 
 const params = new URLSearchParams(location.search);
 
@@ -160,6 +185,16 @@ if (payload?.doc) {
   sheet.setAttribute('hotkeys', 'off');
   document.getElementById('wrap').append(sheet);
   sheet.character = payload.doc;
+  // The copyright notices of the Open Game Content this sheet includes.
+  const sources = citedSources(payload.doc);
+  if (sources.length) {
+    document.getElementById('sourceList').replaceChildren(...sources.map((s) => {
+      const li = document.createElement('li');
+      li.textContent = s;
+      return li;
+    }));
+    document.getElementById('sources').hidden = false;
+  }
 } else if (key) {
   fail('That preview has already been opened. Press “Preview published” again to make a new one.');
 }
