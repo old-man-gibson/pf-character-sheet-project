@@ -1137,15 +1137,22 @@ depend on one of these rules show the same badge.
 
 **Traits and templates.** Every companion has a **Traits** table (source, name, notes) and
 a **Templates** panel. A companion template has the same editor as the character's
-Template tab: abilities, sub-abilities and tables, all of which take inline formulas. A
-template whose Kind is **Simple class template** adds +4 to the ability picked on it, and
-`<id>.template.level` is the companion's HD.
+Template tab: abilities, sub-abilities and tables, all of which take inline formulas. Its
+**Kind** marks it a **Simple template** or a **Greater template**, as the character's can
+be. A companion's can also be a **Simple class template**, which adds +4 to the ability
+picked on it, and `<id>.template.level` is the companion's HD.
 
 A trait's Name box suggests the traits in the loaded packs. A name a pack has gets a ✦
 with the pack's text, typing it fills the row's empty Notes cell, and **Fill** does the
 same for every empty note in the table. A template's name box, on a companion and on the
 character's Template tab, suggests the packs' creature templates. Naming a template that
-has no abilities adds the pack's text as its first ability.
+has no abilities adds the pack's text as its first ability. The numbers its **Rebuild
+Rules** line states are written beside it as bonuses: `+4 Str` becomes
+`{str.score += 4}` on the character and `{<id>.str.score += 4}` on a companion, and a
+natural armor change becomes `{ac.natural += 2}` or the companion's AC and flat-footed
+AC. A choice ("Strength or Dexterity"), a size change and an HD table stay as text. A
+template the pack calls simple is marked as one when its Kind is blank. A Simple class
+template's score is the one picked on the row, so its text gets no score bonus.
 
 **Cohorts and perks.** With **Leadership perks** on, a familiar can be a Familiar Cohort
 and an animal companion an Awakened Animal. Either gains a perk slot at 2 HD and every

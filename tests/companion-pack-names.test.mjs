@@ -128,7 +128,7 @@ console.log('\ntemplates');
 
   m.set('animalCompanion.0.templates.0.name', 'Stonehide');
   check('naming it adds the pack\'s text as its first ability', [m.fillNotes('templates|animalCompanion.0.templates', 0), templates(m)[0].features],
-    [1, [{ name: 'Stonehide', type: null, text: 'Rebuild Rules: natural armor increases by 2.', tables: [], children: [] }]]);
+    [1, [{ name: 'Stonehide', type: null, text: 'Rebuild Rules: natural armor increases by 2 {animalCompanion.ac.total += 2} {animalCompanion.ac.flatFooted += 2}.', tables: [], children: [] }]]);
   m.set('animalCompanion.0.templates.0.name', 'Swift');
   check('a template with abilities is left alone', [m.fillNotes('templates|animalCompanion.0.templates', 0), templates(m)[0].features[0].name], [0, 'Stonehide']);
 
