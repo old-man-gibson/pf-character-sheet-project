@@ -10,17 +10,20 @@
  *   feats|<list path>|<note field>         feat rows: featGroups.0.entries, <kind>.<i>.feats
  *   feats|grantedFeats|note                the granted feats, fixed rows and the others
  *   abilities|<kind>.<i>                   a familiar's or an animal companion's abilities
+ *   traits|<list path>|<note field>        trait rows: <kind>.<i>.traits
+ *   templates|<list path>                  templates: templates, <kind>.<i>.templates
  *
  * The rule is the talents' and is the same everywhere: only a note that is
  * empty, only from a name a pack knows. Each list is filled on its own, so
- * filling one never touches another.
+ * filling one never touches another. A template has no note: one with no
+ * abilities takes the pack's text as its first ability.
  */
 import { abilityTextKey, addedAbilitiesOf, companionAbilityText, takesArchetypes } from '../companions.js';
 import { isAntihero, occupationFeatInPlay, specialtyInPlay, vmcTakesSlot } from './campaign.js';
 import { emit } from './events.js';
 import { featLevel } from './feats.js';
 import { blankTalentNotes, fillTalentNotes } from './spheres.js';
-import { featDetails } from './subsystems/catalogues.js';
+import { featDetails, packTemplate, packTrait } from './subsystems/catalogues.js';
 import { markUndo } from './undo.js';
 
 const TALENT_SCOPES = new Set(['combat', 'magic', 'guile', 'altTraining']);
@@ -65,6 +68,32 @@ function featRow(row, id, field) {
   };
 }
 
+/** A trait row as a fillable note. */
+function traitRow(row, id, field) {
+  if (!row || typeof row !== 'object' || blank(row.name)) return null;
+  return {
+    id,
+    note: row[field],
+    text: String(packTrait(row.name)?.text ?? '').trim(),
+    write: (text) => { row[field] = text; },
+  };
+}
+
+/** A template as a fillable row: empty while it has no abilities. */
+function templateRow(row, id) {
+  if (!row || typeof row !== 'object' || blank(row.name)) return null;
+  const has = Array.isArray(row.features) && row.features.length > 0;
+  return {
+    id,
+    note: has ? 'abilities' : '',
+    text: String(packTemplate(row.name)?.text ?? '').trim(),
+    write: (text) => { row.features = [{ name: String(row.name).trim(), type: null, text, tables: [], children: [] }]; },
+  };
+}
+
+/** What a scope's Fill step is called in the undo list. */
+const FILL_LABELS = { abilities: 'Filled ability notes', traits: 'Filled trait notes', templates: 'Filled templates' };
+
 /** The rows of a scope that a note can be written on, each with what the packs say. */
 function noteRows(model, scope) {
   const d = model.data;
@@ -82,6 +111,8 @@ function noteRows(model, scope) {
     const taken = (row) => group?.levelUp === true && vmcTakesSlot(d, featLevel(group, row));
     return (model.list(path) || []).map((row, i) => (taken(row) ? null : featRow(row, i, field))).filter(Boolean);
   }
+  if (kind === 'traits') return (model.list(path) || []).map((row, i) => traitRow(row, i, field)).filter(Boolean);
+  if (kind === 'templates') return (model.list(path) || []).map((row, i) => templateRow(row, i)).filter(Boolean);
   if (kind === 'abilities') {
     const [list, index] = path.split('.');
     const b = d[list]?.[Number(index)];
@@ -168,7 +199,7 @@ export function fillNotes(model, scope, only = undefined) {
   if (TALENT_SCOPES.has(scope)) return fillTalentNotes(model, scope);
   const rows = fillable(model, scope).filter((r) => only === undefined || String(r.id) === String(only));
   if (!rows.length) return 0;
-  if (only === undefined) markUndo(model, scope.startsWith('abilities') ? 'Filled ability notes' : 'Filled feat notes');
+  if (only === undefined) markUndo(model, FILL_LABELS[String(scope).split('|')[0]] || 'Filled feat notes');
   for (const r of rows) r.write(r.text);
   model.recompute();
   emit(model, { type: 'notes-filled', scope, filled: rows.length });

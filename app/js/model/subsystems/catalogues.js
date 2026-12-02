@@ -452,3 +452,27 @@ export function referenceSearch(query, { kind = null, limit = 50 } = {}) {
   }
   return out;
 }
+
+/** The value an entry's page gave one of its fields, by the field's label. */
+const fieldOf = (e, label) => e.fields.find(([k]) => lower(k) === lower(label))?.[1] || '';
+
+/** The traits the packs describe, in name order, each with its category. */
+export function traitsAvailable() {
+  return uniqueBy(referenceEntries('trait'), (e) => lower(e.name))
+    .map((e) => ({ ...e, category: fieldOf(e, 'Category') }));
+}
+
+/** One trait by name, or null where no pack describes it. */
+export const packTrait = (name) => referenceEntry(name, 'trait');
+
+/** The kind a creature template has in the reference catalogue. */
+const TEMPLATE_KIND = 'monster template';
+
+/** The creature templates the packs describe, in name order; `simple` marks a simple template. */
+export function templatesAvailable() {
+  return uniqueBy(referenceEntries(TEMPLATE_KIND), (e) => lower(e.name))
+    .map((e) => ({ ...e, simple: lower(fieldOf(e, 'Simple Template')) === 'yes' }));
+}
+
+/** One creature template by name, or null where no pack describes it. */
+export const packTemplate = (name) => referenceEntry(name, TEMPLATE_KIND);

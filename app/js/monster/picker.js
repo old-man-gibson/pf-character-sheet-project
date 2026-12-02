@@ -103,20 +103,17 @@ export function mountMonsterTool({ picker, welcome, adminToggle, add }) {
   form.elements.block.addEventListener('input', async () => {
     const text = form.elements.block.value;
     if (!text.trim()) { preview.textContent = ''; return; }
-    const { parseStatBlock, describeBlock } = await loadReader();
-    const block = parseStatBlock(text);
-    const read = describeBlock(block);
-    const notes = [...block.warnings, block.unread.length
-      ? `${block.unread.length} line${block.unread.length === 1 ? '' : 's'} not placed` : ''].filter(Boolean);
-    preview.textContent = `${block.name ? `${block.name}: ` : ''}${read || 'nothing read yet'}${notes.length ? `; ${notes.join('; ')}` : ''}`;
-    preview.classList.toggle('err', !read);
+    const { parseStatBlock, blockPreview } = await loadReader();
+    const read = blockPreview(parseStatBlock(text));
+    preview.textContent = read.text;
+    preview.classList.toggle('err', !read.ok);
   });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const { parseStatBlock, monsterDocument, describeBlock } = await loadReader();
+    const { parseStatBlock, monsterDocument, describeBlock, NOT_A_BLOCK } = await loadReader();
     const block = parseStatBlock(form.elements.block.value);
     if (!describeBlock(block)) {
-      preview.textContent = 'This is not a stat block. It needs a "Name CR n" line, then the AC, hp and ability score lines.';
+      preview.textContent = NOT_A_BLOCK;
       preview.classList.add('err');
       return;
     }

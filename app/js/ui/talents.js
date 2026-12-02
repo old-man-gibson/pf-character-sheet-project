@@ -15,7 +15,7 @@ import { richText } from './links.js';
 import { hasTokens, plainTokens } from '../inline.js';
 import {
   catalogueEntry, sphereCatalogue, sphereTalent, talentPackage,
-  manipulationEntry, MANIPULATION_NEEDS, featDetails, companionAbilityShared,
+  manipulationEntry, MANIPULATION_NEEDS, featDetails, companionAbilityShared, packTrait,
 } from '../model.js';
 
 /**
@@ -143,9 +143,9 @@ export function foldingNote(model, binding, value, path, { name = '' } = {}) {
 
 /**
  * A name box with the ✦ of what a pack says about the name, for a row that is
- * not a sphere talent's: a feat, or a companion's ability. `spec` is what the
- * panel is opened with (`talentPopHtml`): `{ k: 'feat', p }` with the row's
- * place (`list|i`, or a plain path), or `{ k: 'ability', p, n }` with the
+ * not a sphere talent's: a feat, a trait, or a companion's ability. `spec` is
+ * what the panel is opened with (`talentPopHtml`): `{ k: 'feat', p }` or
+ * `{ k: 'trait', p }` with the row's place (`list|i`, or a plain path for a feat), or `{ k: 'ability', p, n }` with the
  * companion's path and the ability's name (`a: 1` for one added by hand).
  * The box alone when no pack knows the name.
  */
@@ -169,6 +169,11 @@ function packInfo(model, spec) {
     const d = row && String(row.name ?? '').trim() ? featDetails(row) : null;
     if (!d?.known) return null;
     return { head: d.entry?.name || d.name, lines: d.fields.map(([k, v]) => `${k}: ${v}`), text: d.text, source: d.source };
+  }
+  if (spec?.k === 'trait') {
+    const [list, index] = where.split('|');
+    const e = packTrait(model.list(list)?.[Number(index)]?.name);
+    return e ? { head: e.name, lines: e.fields.map(([k, v]) => `${k}: ${v}`), text: e.text, source: e.source } : null;
   }
   if (spec?.k === 'ability') {
     const b = where.split('.').reduce((o, k) => o?.[k], model.data);
@@ -362,7 +367,7 @@ export function talentPopHtml(model, spec) {
       [note ? 'Your note. Open the row with ▸ to edit it.' : ''],
       note || entry?.text || '', note ? '' : (entry ? '' : 'Not in the catalog'));
   }
-  if (s?.k === 'feat' || s?.k === 'ability') {
+  if (s?.k === 'feat' || s?.k === 'trait' || s?.k === 'ability') {
     const info = packInfo(model, s);
     return info ? panel(info.head, '', info.lines, info.text, info.source) : '';
   }

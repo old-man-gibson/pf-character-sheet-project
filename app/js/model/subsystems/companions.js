@@ -6,10 +6,10 @@
  */
 
 import {
-  COMPANION_KINDS, COMPANION_TARGETS, CONJURED_ARCHETYPES, MINION_PRESETS, abilityIncreaseLevels, armoredSpeeds,
+  COMPANION_KINDS, COMPANION_LABELS, COMPANION_TARGETS, CONJURED_ARCHETYPES, MINION_PRESETS, abilityIncreaseLevels, armoredSpeeds,
   companionAttackKey, companionEntries, companionFormulas, companionLevel, companionSkillKey, computeCompanion,
   defaultCompanion, emptyCompanionFeat, NO_LEVEL_CAP, keepTypedRows, LEGACY_SPEED_TYPES, legacySpeedRows, minionPreset, seedSkills,
-  withTypedNumbers,
+  companionMerges, mergeInput, withTypedNumbers,
 } from '../../companions.js';
 import { emit } from '../events.js';
 import { markUndo } from '../undo.js';
@@ -518,6 +518,7 @@ export function companionMaster(model) {
       babHD: campaign.companionBabHD,
       fullHD: campaign.companionFullHD,
       perks: campaign.leadershipPerks,
+      merge: campaign.mergedCompanions,
     },
     // The magic training's global caster level, or the character's own level
     // for a caster with no sphere block behind it -- the same number the
@@ -589,28 +590,42 @@ export function companionBonuses(model, kind, b) {
  */
 export function recomputeCompanions(model, { bare = false } = {}) {
   const master = companionMaster(model);
-  for (const kind of COMPANION_KINDS) {
-    (model.data[kind] || []).forEach((b) => {
-      // The boxes written as formulas are worked out first and the sums read
-      // the answers; what was typed stays on the block (see companionFormulas).
-      const bonuses = bare ? null : companionBonuses(model, kind, b);
-      // A minion's progression boxes read its level as its source rows now
-      // make it, so the level is worked out between the two sets of boxes.
-      const own = kind === 'minion' ? (soFar) => ({
-        id: b.id,
-        level: companionLevel(kind, withTypedNumbers(b, soFar), master, bonuses?.level).level,
-      }) : null;
-      const { typed, speeds } = companionFormulas(b, () => model.scope(), own);
-      const { calc, skills, attacks } = computeCompanion(kind, withTypedNumbers(b, typed), master, bonuses);
-      growAbilityIncreases(kind, b, calc);
-      calc.typed = typed;
-      calc.speeds = armoredSpeeds(b.speeds, speeds, calc.armor);
-      b.calc = calc;
-      // The rows came back from the worked-out copy; each keeps its formula
-      // boxes as typed.
-      b.skills = keepTypedRows('skills', skills, b.skills);
-      b.attacks = keepTypedRows('attacks', attacks, b.attacks);
-    });
+  const work = (kind, b, merge = null) => {
+    // The boxes written as formulas are worked out first and the sums read
+    // the answers; what was typed stays on the block (see companionFormulas).
+    const bonuses = bare ? null : companionBonuses(model, kind, b);
+    // A minion's progression boxes read its level as its source rows now
+    // make it, so the level is worked out between the two sets of boxes.
+    const own = kind === 'minion' ? (soFar) => ({
+      id: b.id,
+      level: companionLevel(kind, withTypedNumbers(b, soFar), master, bonuses?.level).level,
+    }) : null;
+    const { typed, speeds } = companionFormulas(b, () => model.scope(), own);
+    const { calc, skills, attacks } = computeCompanion(kind, withTypedNumbers(b, typed), master, bonuses, merge);
+    growAbilityIncreases(kind, b, calc);
+    calc.typed = typed;
+    calc.speeds = armoredSpeeds(b.speeds, speeds, calc.armor);
+    b.calc = calc;
+    // The rows came back from the worked-out copy; each keeps its formula
+    // boxes as typed.
+    b.skills = keepTypedRows('skills', skills, b.skills);
+    b.attacks = keepTypedRows('attacks', attacks, b.attacks);
+  };
+  for (const kind of COMPANION_KINDS) (model.data[kind] || []).forEach((b) => work(kind, b));
+  // Merged pairs (a campaign rule): the base is worked out again with what
+  // its part came to, and the part says where it went.
+  if (campaignRules(model.data).mergedCompanions) {
+    for (const pair of companionMerges(model.data)) {
+      work(pair.kind, pair.base, mergeInput(pair));
+      const k = pair.base.calc;
+      pair.part.calc.mergedInto = {
+        kind: pair.kind,
+        id: pair.base.id,
+        name: String(pair.base.name || '').trim() || COMPANION_LABELS[pair.kind],
+        // An animal companion's bonus tricks at the level the familiar reads it at.
+        ...(pair.partKind === 'animalCompanion' ? { bonusTricks: k.bonusTricks ?? 0 } : null),
+      };
+    }
   }
   model.minionTotals = minionTotals(model);
 }

@@ -2,7 +2,7 @@
  * ui/datalist.js -- the suggestions a catalogue cell offers as it is typed in.
  *
  * A cell typed against a catalogue -- a feat, a spell, a power, a sphere
- * talent, a class's archetypes -- points at a datalist whose `data-fill`
+ * talent, a trait, a creature template, a class's archetypes -- points at a datalist whose `data-fill`
  * names the catalogue, `data-classes` the classes to narrow a spell or power
  * list to (or the class row an archetype list is for), and `data-sphere` the
  * sphere to narrow a talent list to. FILLERS says, catalogue by catalogue,
@@ -11,7 +11,9 @@
  * class-feature menus, which their panels draw whole) is left alone. No DOM,
  * so the tests can reach it.
  */
-import { featsAvailable, powersAvailable, spellsAvailable, talentsAvailable } from '../model.js';
+import {
+  featsAvailable, powersAvailable, spellsAvailable, talentsAvailable, templatesAvailable, traitsAvailable,
+} from '../model.js';
 import { runtime as extensionRuntime } from '../extension-runtime.js';
 import { archetypesForClassRow } from '../extensions.js';
 
@@ -41,6 +43,16 @@ export const FILLERS = {
     pool: ({ sphere }) => talentsAvailable({ sphere }),
     label: (e, { sphere }) => (e.base ? 'base sphere'
       : [sphere ? '' : e.sphere, ...e.tags].filter(Boolean).join(DOT)),
+  },
+  // A trait is labelled with its category, a creature template with whether
+  // it is a simple one.
+  traits: {
+    pool: () => traitsAvailable(),
+    label: (e) => e.category,
+  },
+  templates: {
+    pool: () => templatesAvailable(),
+    label: (e) => (e.simple ? 'simple template' : ''),
   },
   // The archetypes the active packs offer for a class row, named by its
   // class. The cell names several, comma-separated (`several`). The label

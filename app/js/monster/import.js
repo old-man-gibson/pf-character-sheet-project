@@ -840,6 +840,23 @@ export function monsterDocument(block, options = {}) {
   return doc;
 }
 
+/**
+ * The line shown under a paste box as it is typed in: the block's name, what
+ * was read, and what was not. `ok` is false when nothing was read.
+ */
+export function blockPreview(b) {
+  const read = describeBlock(b);
+  const notes = [...b.warnings, b.unread.length
+    ? `${b.unread.length} line${b.unread.length === 1 ? '' : 's'} not placed` : ''].filter(Boolean);
+  return {
+    ok: !!read,
+    text: `${b.name ? `${b.name}: ` : ''}${read || 'nothing read yet'}${notes.length ? `; ${notes.join('; ')}` : ''}`,
+  };
+}
+
+/** What a paste box says when its text is not a stat block. */
+export const NOT_A_BLOCK = 'This is not a stat block. It needs a "Name CR n" line, then the AC, hp and ability score lines.';
+
 /** What the picker and the banner say about a block before it becomes a sheet. */
 export function describeBlock(b) {
   const bits = [];

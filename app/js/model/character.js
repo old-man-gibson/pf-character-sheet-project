@@ -120,6 +120,7 @@ import {
   addCompanion, applyMinionPreset, companionDamage, companionHeal, companionMaster, companionOpenSlot, companionRest,
   recomputeCompanions,
 } from './subsystems/companions.js';
+import { addMinionFromBlock } from './subsystems/minion-block.js';
 import { cookingView } from './subsystems/cooking.js';
 import { craftSkills, recomputeCrafting } from './subsystems/crafting.js';
 import {
@@ -1004,6 +1005,8 @@ export class Character {
   // edit.js setItem: the row a write past a list's end grows it by.
   openSlotRow(...a) { return companionOpenSlot(this, ...a); }
   applyMinionPreset(...a) { return applyMinionPreset(this, ...a); }
+  // subsystems/minion-block.js
+  addMinionFromBlock(...a) { return addMinionFromBlock(this, ...a); }
   companionDamage(kind, i, n) { return this.play(`${this.#companionName(kind, i)}: ${points(n)} damage`, () => companionDamage(this, kind, i, n)); }
   companionHeal(kind, i, n) { return this.play(`${this.#companionName(kind, i)}: heal ${points(n)}`, () => companionHeal(this, kind, i, n)); }
   companionRest(kind, i) { return this.play(`${this.#companionName(kind, i)}: rest`, () => companionRest(this, kind, i)); }

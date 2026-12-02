@@ -55,7 +55,7 @@ import {
   maneuverCatalogue, maneuverDc, maneuverDetails, maneuverIsWritten, maneuverOwn, altTrainingLink,
   SOURCE_COUNTS, countFromTable, initiatorPackClass, normalizeName,
   altTrainingNames, altTrainingRepeatFrom, altTrainingTechniques, psionicCurveTotals, psionicTables, TEMPLATE_CLASS_SUFFIX,
-  spellCatalogue, spellDetails, powerCatalogue, powerDetails, veilsAvailable, veilDetails, veilOwn,
+  spellCatalogue, spellDetails, powerCatalogue, powerDetails, traitsAvailable, veilsAvailable, veilDetails, veilOwn,
   slug, manifesterForwardKey, vancianForwardKey, poolTracker, essenceCellBlank,
 } from '../../model.js';
 import { ABILITY_LABELS_LIST, nameDatalist, noteCell, packText, portraitHtml } from '../html.js';
@@ -75,7 +75,7 @@ import {
 import {
   BODY_TYPES, COMPANION_LABELS, COMPANION_LEVEL_SOURCES, CONJURED_ARCHETYPES,
   CONJURED_BASE_FORMS, CONJURED_LEVEL_SOURCES, MINION_HIT_DICE, MINION_LEVEL_SOURCES, NO_LEVEL_CAP, MINION_PROGRESSION,
-  MINION_PRESETS, NATURAL_ATTACKS, SIMPLE_TEMPLATE, startsEmpty,
+  MERGE_KINDS, MINION_PRESETS, NATURAL_ATTACKS, SIMPLE_TEMPLATE, startsEmpty,
   abilityTextKey, addedAbilitiesOf, companionArchetypeNames, namesProtector, takesArchetypes,
   companionAttackKey, companionScopeName, companionSkillKey, emptyCompanionFeat, hasArmorSlot, isOtherConjurationTalent,
   wearsBarding,
@@ -1871,9 +1871,12 @@ export function companionFace(model, kind, id) {
  * the second one comes to exist. Every chip wears the id a formula reads the
  * companion by, the way a tracker's row wears its own.
  */
-/** The button that adds a minion. */
+/** The button that adds a minion from a pasted stat block (ui/minion-paste.js). */
+const minionPasteButton = () => '<button data-action="minion-paste" title="Add a minion from a pasted stat block.">Paste stat block</button>';
+
+/** The buttons that add a minion. */
 function minionAddButtons() {
-    return '<button class="primary" data-action="companion-add" data-kind="minion">+ Add minion</button>';
+    return `<button class="primary" data-action="companion-add" data-kind="minion">+ Add minion</button> ${minionPasteButton()}`;
   }
 
 
@@ -1890,6 +1893,7 @@ function companionSwitchPanel(model, kind, list, active, label) {
         </button>`).join('') : ''}
         <button data-action="companion-add" data-kind="${kind}"
           title="Add another ${label.toLowerCase()}. Its numbers get their own name (${kind}2.*, ${kind}3.*).">+ Add ${esc(label.toLowerCase())}</button>
+        ${kind === 'minion' ? minionPasteButton() : ''}
         ${removable ? removeButton(kind, active, {
     what: `this ${label.toLowerCase()}`,
     title: `Remove the ${label.toLowerCase()} shown. You can undo this.`,
@@ -2002,6 +2006,7 @@ function companionHeadPanel(model, cc) {
     ? `<span class="badge" title="Summoning is a standard action. One more spell point lets it stay 1 minute per caster level without concentration.">${k.summonCost} sp to summon</span>` : ''}
         ${(k.archetypes || []).map((a) => `<span class="badge">${esc(a.toLowerCase())}</span>`).join('')}
         ${k.penalty ? `<span class="badge">−${k.penalty} master level</span>` : ''}
+        ${k.merge ? `<span class="badge">merged with ${esc(k.merge.name)}</span>` : ''}
         ${!k.level ? '<span class="badge">no level yet</span>' : ''}
       </h3>
       <div class="cportrait">
@@ -2016,6 +2021,7 @@ function companionHeadPanel(model, cc) {
       </div>
       ${companionLevelSources(cc)}
       ${cohortControl(model, cc)}
+      ${mergeControl(model, cc)}
       ${k.hdLimitTook ? `<p class="hint">The campaign limits it to ${k.hdLimit} HD. ${houseBadge(model.data)}</p>` : ''}
       <div class="bigstats" style="margin-top:10px">
         ${bigStat('HP', { html: w('hp', esc(`${k.hpCurrent ?? 0} / ${k.hpMax ?? 0}`)) }, k.hpTemp ? `+${k.hpTemp} temp` : '')}
@@ -2070,7 +2076,7 @@ function companionHpPanel(cc) {
     ? `Half the master’s maximum${k.protectorDoubles ? ', doubled for a Protector' : ''}, plus the bonus.`
     : `${kind === 'conjured'
       ? `${k.hpPerDie ?? 10} per hit die (the full d${k.hitDie ?? 10}${k.hitDie === 6 ? ' of the mage archetype' : ''})`
-      : `${k.hpPerDie ?? 8} per hit die`} plus the ${esc(b.hpAbility || 'Con')} modifier per die, plus the bonus. Damage uses temporary hit points first.`}</p>
+      : `${k.hpPerDie ?? 8} per hit die`} plus the ${esc(b.hpAbility || 'Con')} modifier per die, plus the bonus. Damage uses temporary hit points first.`}${k.merge ? ` The merged ${esc(k.mergeLabel)} adds ${k.hpMerged ?? 0}.` : ''}</p>
     </section>`;
   }
 
@@ -2347,7 +2353,7 @@ function eidolonEvolutionsPanel(model, cc) {
  */
 function companionListPanel(model, {
   list, rows, heading, badge, what, sourcePlaceholder, hint, slots = null, extra = '',
-  only = null, template = emptyCompanionFeat(), feats = false,
+  only = null, template = emptyCompanionFeat(), catalog = null,
 }) {
     // With `slots` (one label per place the list is owed a row), the list is
     // drawn slot by slot whether or not a row is stored for each -- writing
@@ -2360,12 +2366,15 @@ function companionListPanel(model, {
     // of talents). Each row keeps its place in the list, which is what its
     // fields and its × are bound to, and Add adds `template`.
     //
-    // With `feats`, the rows are feats: a name a pack knows carries its ✦,
-    // fills its row's empty note when typed, and the list has a Fill button.
-    const scope = `feats|${list}|notes`;
-    const fill = feats ? fillNotesButton(model, scope, 'feat') : '';
-    const nameBox = (r, i) => (feats
-      ? markedName(model, itemText(list, i, 'name', r.name, what, { attrs: noteFillAttrs(scope, i) }), { k: 'feat', p: `${list}|${i}` })
+    // With `catalog` ('feat' or 'trait'), the rows name things a pack
+    // describes: a name a pack knows carries its ✦, fills its row's empty
+    // note when typed, and the list has a Fill button. A trait's name box
+    // also suggests the packs' traits.
+    const scope = catalog ? `${catalog}s|${list}|notes` : '';
+    const fill = catalog ? fillNotesButton(model, scope, catalog) : '';
+    const names = catalog === 'trait' && traitsAvailable().length ? `traits:${list}` : '';
+    const nameBox = (r, i) => (catalog
+      ? markedName(model, itemText(list, i, 'name', r.name, what, { list: names, attrs: noteFillAttrs(scope, i) }), { k: catalog, p: `${list}|${i}` })
       : itemText(list, i, 'name', r.name, what));
     const count = slots ? Math.max(rows.length, slots.length) : rows.length;
     const shown = Array.from({ length: count }, (_, i) => [rows[i] || {}, i])
@@ -2384,7 +2393,7 @@ function companionListPanel(model, {
           <td data-label="Notes">${foldingNote(model, `data-item="${list}|${i}|notes"`, r.notes, `${list}|${i}|notes`, { name: r.name })}</td>
           ${!slots || over(i) ? rowRemove(list, i) : '<td class="tools"></td>'}
         </tr>`).join('')}
-      </tbody></table></div>` : `<p class="empty">No ${what.toLowerCase()}s yet.</p>`}
+      </tbody></table></div>${names ? nameDatalist(names, 'traits') : ''}` : `<p class="empty">No ${what.toLowerCase()}s yet.</p>`}
       ${slots && !fill ? '' : `<div style="margin-top:6px">${slots ? '' : addButton(list, `Add ${what.toLowerCase()}`, template)}
         ${fill}</div>`}
       <p class="hint">${hint}</p>
@@ -2398,7 +2407,7 @@ function companionTricksPanel(model, cc) {
       list: `${p}.tricks`,
       rows: b.tricks || [],
       heading: 'Tricks',
-      badge: `<span class="badge">${k.tricksTaken ?? 0} taken · ${k.bonusTricks ?? 0} bonus</span>`,
+      badge: `<span class="badge">${k.tricksTaken ?? 0} taken · ${k.mergedInto?.bonusTricks ?? k.bonusTricks ?? 0} bonus</span>`,
       what: 'Trick',
       sourcePlaceholder: 'Bonus, Handle Animal…',
       hint: 'Bonus tricks come from the table; the rest are taught with Handle Animal.',
@@ -2542,7 +2551,12 @@ function companionFeatsPanel(model, cc) {
     const allowed = k.featsAllowed ?? 0;
     if (kind === 'familiar') {
       // A Familiar Cohort: a feat at 1 HD and every 2 HD after.
-      const slots = Array.from({ length: k.featSlots ?? 0 }, (_, i) => `${2 * i + 1} HD`);
+      // Merged with an animal companion: that table's feats after them.
+      const merged = k.mergeFeats ?? 0;
+      const slots = [
+        ...Array.from({ length: Math.max(0, (k.featSlots ?? 0) - merged) }, (_, i) => `${2 * i + 1} HD`),
+        ...Array.from({ length: merged }, () => 'Animal companion'),
+      ];
       const taken = k.featsTaken ?? 0;
       return companionListPanel(model, {
         list: `${p}.feats`,
@@ -2550,12 +2564,15 @@ function companionFeatsPanel(model, cc) {
         heading: 'Feats',
         badge: `<span class="badge${taken > slots.length ? ' err' : ''}">${taken} of ${slots.length}</span> ${houseBadge(model.data)}`,
         what: 'Feat',
-        feats: true,
+        catalog: 'feat',
         slots,
-        hint: 'A Familiar Cohort gains a feat at 1 HD and every 2 HD after.',
+        hint: [k.cohort ? 'A Familiar Cohort gains a feat at 1 HD and every 2 HD after.' : '',
+          k.merge ? 'The merged animal companion adds its table’s feats.' : ''].filter(Boolean).join(' '),
       });
     }
     if (kind === 'minion') {
+      // A blank Feats box keeps no budget, so the badge is the count alone.
+      const allowed = k.featsAllowed ?? null;
       const taken = k.featsTaken ?? 0;
       return companionListPanel(model, {
         list: `${p}.feats`,
@@ -2564,7 +2581,7 @@ function companionFeatsPanel(model, cc) {
         badge: allowed === null ? `<span class="badge">${taken}</span>`
           : `<span class="badge${taken > allowed ? ' err' : ''}">${taken} of ${allowed}</span>`,
         what: 'Feat',
-        feats: true,
+        catalog: 'feat',
         sourcePlaceholder: '1 HD',
         hint: 'Multiattack reduces the secondary attack penalty to −2.',
       });
@@ -2583,7 +2600,7 @@ function companionFeatsPanel(model, cc) {
         heading: 'Feats',
         badge: `<span class="badge${taken > slots.length ? ' err' : ''}">${taken} of ${slots.length}</span>`,
         what: 'Feat',
-        feats: true,
+        catalog: 'feat',
         slots,
         extra: `<div class="fieldgrid tight">${field('Bonus feats', formulaBox(cc, 'bonusFeats'))}</div>`,
         hint: `One feat at every odd Hit Die (${allowed} at ${k.hd ?? 0} HD), plus a slot for each bonus feat.
@@ -2598,7 +2615,7 @@ function companionFeatsPanel(model, cc) {
       heading: 'Feats',
       badge: `<span class="badge${over ? ' err' : ''}">${k.featsTaken ?? 0} of ${allowed}</span>`,
       what: 'Feat',
-      feats: true,
+      catalog: 'feat',
       // What the importer reads off the table beside each feat, and what a
       // player adding one by hand is being asked for.
       sourcePlaceholder: 'Level 5',
@@ -2661,6 +2678,7 @@ function companionTraitsPanel(model, cc) {
       what: 'Trait',
       sourcePlaceholder: 'Additional Traits…',
       hint: 'A trait’s note can add a bonus.',
+      catalog: 'trait',
     });
   }
 
@@ -2705,6 +2723,34 @@ function cohortControl(model, cc) {
       <label class="fld"><span>Cohort</span>${select(`${p}.cohort`, b.cohort || '', COHORTS[kind])}</label>
       ${houseBadge(model.data)}
       ${k.cohort === 'awakenedAnimal' ? `<span class="hint">Intelligence is at least ${k.awakenedInt}.</span>` : ''}
+    </div>`;
+  }
+
+
+/**
+ * The Merge with picker, shown while the campaign's Merged companions rule is
+ * on. The companion it is picked on is the base; the one picked says where it
+ * went and has no picker of its own.
+ */
+function mergeControl(model, cc) {
+    const { kind, p, b, k } = cc;
+    const other = MERGE_KINDS[kind];
+    if (!other || !k.mergeOffered) return '';
+    if (k.mergedInto) {
+      return `<p class="hint">Merged into ${esc(k.mergedInto.name)}. Its level, archetype and abilities count there. ${houseBadge(model.data)}</p>`;
+    }
+    const label = COMPANION_LABELS[other];
+    const options = (model.data[other] || []).map((c, i) => [c.id, String(c.name || '').trim() || `${label} ${i + 1}`]);
+    const m = k.merge;
+    const says = !m ? ''
+      : kind === 'familiar'
+        ? `It gains the animal companion table’s hit points, feats, skill ranks, natural armor, Str/Dex bonus and abilities at level ${m.level}.`
+        : 'It gains the familiar’s Intelligence, natural armor, hit points and abilities.';
+    return `<div class="pair cohortpick">
+      <label class="fld"><span>Merge with</span>${select(`${p}.mergeWith`, b.mergeWith || '', options)}</label>
+      ${m && kind === 'familiar' ? `<label class="fld"><span>Base form CR</span>${formulaBox(cc, 'baseCR', { blank: true, placeholder: 1, width: '6rem', example: '2' })}</label>` : ''}
+      ${houseBadge(model.data)}
+      ${says ? `<span class="hint">${says}</span>` : ''}
     </div>`;
   }
 
@@ -3038,6 +3084,8 @@ function companionGainsPanel(model, cc) {
         </tr></thead>
         <tbody>${rows.join('')}</tbody>
       </table></div>` : '<p class="empty">Nothing yet at this level.</p>'}
+      ${k.merge ? `<p class="mergedgains"><strong>From ${esc(k.merge.name)}:</strong> ${
+        esc(andList((k.mergeGains || []).flatMap((g) => g.abilities || [g.text]))) || 'nothing yet'}. Their notes are on its tab.</p>` : ''}
       ${(k.archetypeClashes || []).map((c) => `<p class="hint warn">${esc(c.archetypes.join(' and '))} both change
         ${esc(andList(c.abilities.map((n) => n.toLowerCase())))}, so they cannot be taken together.</p>`).join('')}
       ${k.archetypesMissing?.length ? `<p class="hint">${esc(andList(k.archetypesMissing))}

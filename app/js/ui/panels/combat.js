@@ -13,7 +13,7 @@
  * Bodies keep the indentation they had as methods, because the markup they
  * return is whitespace-sensitive; see ui/panels/gear.js for the reasoning.
  */
-import { esc } from '../html.js';
+import { esc, nameDatalist } from '../html.js';
 import {
   collapsible, addButton, exprField, exprLine, foldButton, itemCheck, itemSelect, itemText, line, lineHtml,
   proseList, removeAction, removeButton, removeControl, rowTools,
@@ -21,10 +21,10 @@ import {
 import { itemArea, prose } from '../prose.js';
 import { forwardedBadge } from '../badges.js';
 import { countsTowardLine } from '../counts-toward.js';
-import { fillNotesButton, noteField, talentCell, talentLegend } from '../talents.js';
+import { fillNotesButton, noteField, noteFillAttrs, talentCell, talentLegend } from '../talents.js';
 import { rollButton } from '../roll.js';
 import {
-  TEMPLATE_TYPES, getPath, sphereForwardKey, sphereNames, trackSphereNames, trackTalentSide, TRAINING_SIDES, sideSphereNames,
+  TEMPLATE_TYPES, getPath, templatesAvailable, sphereForwardKey, sphereNames, trackSphereNames, trackTalentSide, TRAINING_SIDES, sideSphereNames,
 } from '../../model.js';
 import {
   COMBAT_SPHERES, MAGIC_BONUS_BOXES, SP_PER_TEMP_ESSENCE, TALENT_RATE_OPTIONS, TRACK_SPHERE_LABELS, TRACK_SPHERE_NOUNS, TRACK_SPHERE_SIDES, fmt, mergeLayout, parseLadderRule,
@@ -694,14 +694,18 @@ const tpath = (ti) => (typeof ti === 'number' ? `templates.${ti}` : String(ti));
 /**
  * One template as a panel: its name, links and abilities. `list` and `index`
  * say which list its remove button takes it from; `extra` is markup drawn
- * under the heading.
+ * under the heading. The name box suggests the packs' creature templates,
+ * and a template with no abilities takes the text of the one it is named
+ * (the `templates` scope in model/note-fill.js).
  */
 export function templateSection(model, ctx, ti, tp, { list = 'templates', index = ti, extra = '' } = {}) {
     const at = tpath(ti);
     const features = tp.features || [];
+    const names = templatesAvailable().length ? `templates:${at}` : '';
     return `<section class="panel span2">
         <h3>
-          ${text(`${at}.name`, tp.name ?? tp.tab ?? 'Template', 'Template name')}
+          ${text(`${at}.name`, tp.name ?? tp.tab ?? 'Template', 'Template name', { list: names, attrs: noteFillAttrs(`templates|${list}`, index) })}${
+  names ? nameDatalist(names, 'templates') : ''}
           ${tp.tab ? `<span class="badge">from “${esc(tp.tab)}”</span>` : ''}
           ${removeButton(list, index, { what: 'template' })}
         </h3>

@@ -177,9 +177,9 @@ console.log('\nhouse rules are marked with the campaign\'s name');
 {
   const m = character(5);
   const count = (html, text) => html.split(`class="badge house" title="A house rule of this campaign">${text}<`).length - 1;
-  check('five rows marked House rule', count(campaignPanel(m), 'House rule'), 5);
+  check('six rows marked House rule', count(campaignPanel(m), 'House rule'), 6);
   m.set('campaign.name', 'Stonewake');
-  check('named after the campaign', [campaignName(m.data), count(campaignPanel(m), 'Stonewake')], ['Stonewake', 5]);
+  check('named after the campaign', [campaignName(m.data), count(campaignPanel(m), 'Stonewake')], ['Stonewake', 6]);
   check('the name is not a changed rule', campaignChanges(m.data).includes('name'), false);
   check('the name travels in a rules file', campaignPreset(m.data).campaign.name, 'Stonewake');
 }

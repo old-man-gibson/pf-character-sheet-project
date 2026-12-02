@@ -1475,6 +1475,49 @@ export const COHORT_KINDS = { familiar: 'familiarCohort', animalCompanion: 'awak
 /** The cohort a companion is, or '' when it is none or the campaign has no such rule. */
 export const cohortOf = (kind, b, rules) => (rules?.perks && b?.cohort && b.cohort === COHORT_KINDS[kind] ? b.cohort : '');
 
+/** The kind each kind can merge with, under the campaign's Merged companions rule. */
+export const MERGE_KINDS = { familiar: 'animalCompanion', animalCompanion: 'familiar' };
+
+/**
+ * The merged pairs on a character as `{ kind, base, partKind, part }`. A
+ * block's `mergeWith` names a block of the other kind by id, and the block
+ * that names is the base. Each block is in one pair at most: familiars are
+ * read first, and a pair that would reuse a block is left out.
+ */
+export function companionMerges(d) {
+  const used = new Set();
+  const out = [];
+  for (const kind of Object.keys(MERGE_KINDS)) {
+    const partKind = MERGE_KINDS[kind];
+    for (const base of d?.[kind] || []) {
+      const want = String(base?.mergeWith || '');
+      const part = want ? (d[partKind] || []).find((x) => String(x?.id) === want) : null;
+      if (!part || used.has(base) || used.has(part)) continue;
+      used.add(base);
+      used.add(part);
+      out.push({ kind, base, partKind, part });
+    }
+  }
+  return out;
+}
+
+/**
+ * What a merged pair's base takes from its part, read off the part as
+ * already worked out (computeCompanion's `merge`). A familiar gives its
+ * Intelligence, the familiar table's natural armor, half the master's hit
+ * points and its abilities. An animal companion gives its level, its ability
+ * score picks and its abilities; the base works the table out at that level
+ * less its base form's CR.
+ */
+export function mergeInput({ partKind, part }) {
+  const k = part?.calc || {};
+  const name = String(part?.name || '').trim() || COMPANION_LABELS[partKind];
+  const shared = { from: partKind, id: part?.id, name, gains: k.gains || [] };
+  return partKind === 'familiar'
+    ? { ...shared, int: k.scores?.int?.base, natural: k.tableNatural, hp: k.hpFromMaster }
+    : { ...shared, level: k.level, increases: part?.abilityIncreases || [] };
+}
+
 /** The kind a template row carries when it is a simple class template. */
 export const SIMPLE_TEMPLATE = 'simple class';
 
@@ -1551,7 +1594,7 @@ function bonusesFor(x) {
  * character's own skills keep theirs beside Misc: the column has to go on
  * saying what was written in it, and the row has to go on adding up.
  */
-export function computeCompanion(kind, block, master, bonuses = null) {
+export function computeCompanion(kind, block, master, bonuses = null, merge = null) {
   const b = block;
   const fwd = bonusesFor(bonuses);
   const rules = master?.rules || {};
@@ -1595,10 +1638,25 @@ export function computeCompanion(kind, block, master, bonuses = null) {
   const size = sizeModifiers(b.size);
   const sizeAC = size.ac;
 
+  // A merged companion (a campaign rule, see mergeInput). An animal companion
+  // base takes the familiar's side as worked out on the familiar. A familiar
+  // base takes the animal companion table's row at that companion's level
+  // less the base form's CR, which counts as at least 1.
+  const fromFamiliar = kind === 'animalCompanion' && merge?.from === 'familiar' ? merge : null;
+  const fromAnimal = kind === 'familiar' && merge?.from === 'animalCompanion' ? merge : null;
+  const mergeCR = fromAnimal ? Math.max(1, Math.floor(Number(b.baseCR) || 0)) : 0;
+  const acLevel = fromAnimal ? Math.max(0, (Number(fromAnimal.level) || 0) - mergeCR) : 0;
+  const acRow = acLevel >= 1 ? companionRow('animalCompanion', acLevel) : null;
+
   // Ability scores. Str and Dex carry the table's bonus; the chosen abilities
   // carry the +1s at the increase levels; the eidolon's evolutions add on top.
-  const strDex = kind === 'familiar' || kind === 'conjured' || level < 1 ? 0 : row.strDex;
+  const strDex = (kind === 'familiar' || kind === 'conjured' || level < 1 ? 0 : row.strDex) + (acRow ? acRow.strDex : 0);
   const increases = {};
+  // The +1s picked on the merged animal companion, at the reduced level.
+  for (const inc of acRow ? fromAnimal.increases || [] : []) {
+    const k = abilityKey(inc.ability);
+    if (k && acLevel >= (Number(inc.level) || Infinity)) increases[k] = (increases[k] || 0) + 1;
+  }
   for (const inc of b.abilityIncreases || []) {
     const k = abilityKey(inc.ability);
     // The conjured companion's increases arrive by Hit Dice, everyone else's
@@ -1625,6 +1683,8 @@ export function computeCompanion(kind, block, master, bonuses = null) {
     // An Awakened Animal has the Intelligence a familiar of its Hit Dice
     // would, when that is higher than its own.
     if (k === 'int' && cohort === 'awakenedAnimal' && hd >= 1) base = Math.max(base, companionRow('familiar', hd).int);
+    // Merged with a familiar, it has the familiar's Intelligence.
+    if (k === 'int' && fromFamiliar && Number.isFinite(Number(fromFamiliar.int))) base = Math.max(base, Number(fromFamiliar.int));
     const lvlUp = (k === 'str' || k === 'dex' ? strDex : 0) + (increases[k] || 0);
     const evo = kind === 'eidolon' ? (Number(s.evo) || 0) : 0;
     // Each simple class template gives +4 to the ability picked on it.
@@ -1657,9 +1717,13 @@ export function computeCompanion(kind, block, master, bonuses = null) {
         ? (isBlank(b.hpPerDie) ? (rules.fullHD ? minionDie : minionDie / 2 + 1) : Math.max(0, Math.floor(Number(b.hpPerDie) || 0)))
         : 8;
   const ownDice = hd * perDie + mod(conKey) * hd;
+  // Merged, the other kind's hit points add: the familiar's half of the
+  // master's, or the animal companion's dice at the reduced level.
+  const hpMerged = fromFamiliar ? Number(fromFamiliar.hp) || 0
+    : acRow ? acRow.hd * 8 + mod(conKey) * acRow.hd : 0;
   const hpMax = (kind === 'familiar'
     ? Math.floor(master.hp / 2) * (protector && master.level >= 11 ? 2 : 1) + (Number(b.hp?.bonus) || 0)
-    : (halfHp ? Math.max(1, Math.floor(ownDice / 2)) : ownDice) + (Number(b.hp?.bonus) || 0)) + fwd.hp;
+    : (halfHp ? Math.max(1, Math.floor(ownDice / 2)) : ownDice) + (Number(b.hp?.bonus) || 0)) + hpMerged + fwd.hp;
   const damage = Math.max(0, Number(b.hp?.damage) || 0);
   const temp = Math.max(0, Number(b.hp?.temp) || 0);
 
@@ -1699,7 +1763,10 @@ export function computeCompanion(kind, block, master, bonuses = null) {
   // Animal Companion tab's formula said.
   // The conjured companion's base form has natural armour of its own (+2, or
   // +4 for the ooze and serpentine) under the table's growing bonus.
-  const tableNatural = (level >= 1 ? row.naturalArmor : 0) + (form ? form.natural : 0);
+  // Merged, the other kind's table adds its natural armour.
+  const mergeNatural = fromFamiliar ? Number(fromFamiliar.natural) || 0 : acRow ? acRow.naturalArmor : 0;
+  const mergeLabel = merge ? COMPANION_LABELS[merge.from].toLowerCase() : '';
+  const tableNatural = (level >= 1 ? row.naturalArmor : 0) + (form ? form.natural : 0) + mergeNatural;
   // Combat maneuvers use Strength, but a Tiny or smaller creature uses
   // Dexterity instead, and a feat such as Agile Maneuvers lets any creature:
   // `cmbAbility` picks, blank for the rule.
@@ -1713,7 +1780,7 @@ export function computeCompanion(kind, block, master, bonuses = null) {
   // of their recipe (companionRecipe), which the working shown beside each
   // number lists line by line.
   const inputs = {
-    scores, bab, sizeAC, tableNatural, formNatural: form ? form.natural : 0, armor,
+    scores, bab, sizeAC, tableNatural, formNatural: form ? form.natural : 0, mergeNatural, mergeLabel, armor,
     attackAbility: ABILITY_LABELS[atkKey], attackMod, cmbAbility: ABILITY_LABELS[cmbKey],
     forwarded: { ac: fwd.ac, touch: fwd.touch, ff: fwd.ff, cmd: fwd.cmd, cmb: fwd.cmb, init: fwd.init, attack: fwd.attack },
   };
@@ -1749,7 +1816,7 @@ export function computeCompanion(kind, block, master, bonuses = null) {
   // 1 a die under it, which is what makes the wiki table's column (1 a die,
   // every base form starting at Int 7) come out as printed. Mindless gets
   // none at all.
-  const ranksAllowed = kind === 'familiar' ? null
+  const ranksAllowed = kind === 'familiar' ? (acRow ? acRow.skills : null)
     : kind === 'eidolon' ? Math.max(0, hd * (6 + mod('int')))
       : kind === 'conjured' ? (arch('mindless') ? 0 : hd * (scores.int.total >= 10 ? 2 : 1))
         : kind === 'minion' ? row.skills
@@ -1859,6 +1926,8 @@ export function computeCompanion(kind, block, master, bonuses = null) {
     perksOffered: !!rules.perks && !!COHORT_KINDS[kind],
     cohort,
     perkSlots: cohort ? Math.floor(hd / 2) : 0,
+    // Whether the campaign lets this kind merge with another.
+    mergeOffered: !!rules.merge && !!MERGE_KINDS[kind],
     forwarded: {
       hp: fwd.hp, ac: fwd.ac, touch: fwd.touch, ff: fwd.ff, cmd: fwd.cmd, cmb: fwd.cmb, init: fwd.init, attack: fwd.attack,
     },
@@ -1901,6 +1970,24 @@ export function computeCompanion(kind, block, master, bonuses = null) {
     }
   }
   if (cohort === 'awakenedAnimal') calc.awakenedInt = hd >= 1 ? companionRow('familiar', hd).int : 0;
+  if (merge) {
+    // What the merge added, for the working beside each number and the tab.
+    calc.merge = { from: merge.from, id: merge.id, name: merge.name };
+    calc.hpMerged = hpMerged;
+    calc.mergeNatural = mergeNatural;
+    calc.mergeLabel = mergeLabel;
+    calc.mergeGains = (merge.gains || []).filter((g) => !fromAnimal || g.level <= acLevel);
+    if (fromAnimal) {
+      // The animal companion's feats, skill ranks and bonus tricks at its
+      // level less the base form's CR.
+      calc.merge.level = acLevel;
+      calc.merge.cr = mergeCR;
+      calc.mergeFeats = acRow ? acRow.feats : 0;
+      calc.featSlots = (calc.featSlots || 0) + calc.mergeFeats;
+      calc.featsAllowed = calc.featSlots;
+      calc.bonusTricks = acRow ? acRow.tricks : 0;
+    }
+  }
   if (kind === 'minion') {
     // One creature's numbers stand for every copy; each copy keeps its own
     // damage (the first in `hp.damage`, the rest in `copyDamage`).
@@ -2095,8 +2182,10 @@ export function companionRecipe(b, k, stat) {
   // own under it -- computeCompanion keeps the two summed in `tableNatural`.
   const natural = () => {
     const form = Number(k.formNatural) || 0;
+    const merged = Number(k.mergeNatural) || 0;
     return [
-      part('natural armor', (Number(k.tableNatural) || 0) - form, 'from the table'),
+      part('natural armor', (Number(k.tableNatural) || 0) - form - merged, 'from the table'),
+      part(`${k.mergeLabel || 'merged'} natural armor`, merged, 'merged'),
       part(`${b.baseForm || 'base form'} natural armor`, form, 'the base form’s own'),
     ];
   };
@@ -2171,7 +2260,12 @@ export function companionBreakdown(kind, block, stat) {
         ];
         if (k.hpHalved) parts.push(part('halved', Math.max(1, Math.floor(dice / 2)) - dice, 'the familiar archetype’s 1 HD is on half hit points, never under 1'));
       }
-      return { label: 'Hit points', total: k.hpMax, parts: [...parts, part('bonus max HP', b.hp?.bonus), forwarded('hp')] };
+      return {
+        label: 'Hit points',
+        total: k.hpMax,
+        parts: [...parts, part('bonus max HP', b.hp?.bonus),
+          part(`${k.mergeLabel || 'merged'} hit points`, k.hpMerged, 'merged'), forwarded('hp')],
+      };
     }
     case 'ac': return recipe('Armor class', k.ac);
     case 'touch': return recipe('Touch AC', k.touch);
@@ -2266,6 +2360,7 @@ export const COMPANION_FORMULA_FIELDS = {
   levelOverride: 'Level override',
   levelMax: 'Highest level',
   masterLevelPenalty: 'Master level penalty',
+  baseCR: 'Base form CR',
 };
 
 /**

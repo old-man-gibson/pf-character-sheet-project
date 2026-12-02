@@ -105,6 +105,7 @@ import { showBrackets, hideBrackets } from './ui/brackets.js';
 import { bindTonguesBox } from './ui/tongues-box.js';
 import { breakdownHtml, placeAt } from './ui/breakdown-popover.js';
 import { talentPopHtml } from './ui/talents.js';
+import { openMinionPaste } from './ui/minion-paste.js';
 import { blankDraft, blankView } from './ui/view-state.js';
 import { foldValue, isOpen } from './ui/folds.js';
 import { colorControl } from './ui/color-control.js';
@@ -8655,6 +8656,16 @@ export class CharacterSheetElement extends HTMLElement {
         // Fill the shown minion's progression boxes from a preset.
         this.#model.applyMinionPreset(Number(button?.dataset.index), button?.dataset.preset);
         this.#render();
+        break;
+      case 'minion-paste':
+        // A minion from a pasted stat block; the tab switches to it.
+        openMinionPaste(this.shadowRoot, (block) => {
+          this.#model.addMinionFromBlock(block);
+          const prefs = this.#model.data.uiPrefs || (this.#model.data.uiPrefs = {});
+          if (!prefs.activeCompanion) prefs.activeCompanion = {};
+          prefs.activeCompanion.minion = (this.#model.data.minion || []).length - 1;
+          this.#render();
+        });
         break;
       case 'companion-add': {
         // Another companion of this kind; the tab switches to the newcomer.

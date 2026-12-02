@@ -1126,11 +1126,12 @@ rule **Companion levels past 20** on, a companion's level can go up to the campa
 Highest level, or has no cap when the campaign's Highest level is 20, and each +1 ability increase past 20th gets its own row when it is reached.
 With the rule off, these three stop at 20 and the conjured companion at 40.
 
-**Campaign rules.** Five rules in the **Companions** group, all off by default: Companion
+**Campaign rules.** Six rules in the **Companions** group, all off by default: Companion
 levels past 20, Animal companion HD limit (an animal companion's HD cannot go above the
 value beside it, a number or a formula on the master's numbers, `level + 1` until one is
 typed; its level stops at the last one whose HD fit), Animal companion BAB (BAB equals HD), Companion hit points
-(the whole hit die per HD for eidolons and minions) and Leadership perks. Each row shows
+(the whole hit die per HD for eidolons and minions), Leadership perks and Merged
+companions. Each row shows
 the **Campaign name** as a badge, or "House rule" when no name is set. Controls that
 depend on one of these rules show the same badge.
 
@@ -1140,11 +1141,33 @@ Template tab: abilities, sub-abilities and tables, all of which take inline form
 template whose Kind is **Simple class template** adds +4 to the ability picked on it, and
 `<id>.template.level` is the companion's HD.
 
+A trait's Name box suggests the traits in the loaded packs. A name a pack has gets a ✦
+with the pack's text, typing it fills the row's empty Notes cell, and **Fill** does the
+same for every empty note in the table. A template's name box, on a companion and on the
+character's Template tab, suggests the packs' creature templates. Naming a template that
+has no abilities adds the pack's text as its first ability.
+
 **Cohorts and perks.** With **Leadership perks** on, a familiar can be a Familiar Cohort
 and an animal companion an Awakened Animal. Either gains a perk slot at 2 HD and every
 2 HD after. A Familiar Cohort also gains a feat slot at 1 HD and every 2 HD after. An
 Awakened Animal's Intelligence is at least a familiar's at the same HD. A perk's note
 applies once its HD is reached.
+
+**Merged companions.** With **Merged companions** on, a familiar and an animal companion
+have a **Merge with** picker that lists the other kind. The one it is picked on is the
+base, and its tab shows the merged creature. The other keeps its tab for its level,
+archetype, ability score picks, tricks and ability notes.
+
+- An animal companion as the base gains the familiar's Intelligence when that is higher,
+  the familiar table's natural armor, the familiar's hit points (half the master's) and
+  the familiar's abilities. Its level, HD, BAB and saves stay its own.
+- A familiar as the base reads the animal companion table at that companion's level less
+  **Base form CR**, which counts as at least 1. It gains that row's hit points (8 per HD
+  plus Con per HD), feats, skill ranks, natural armor, Str/Dex bonus, ability score
+  increases, bonus tricks and abilities. Its level, HD, BAB and saves stay the familiar's.
+
+Each side uses its own level, so a familiar from 10 levels of one class adds a 10th-level
+familiar's numbers. Formulas read the merged totals under the base's id.
 
 ## Minions
 
@@ -1165,6 +1188,15 @@ whole die under the Companion hit points rule. **Copies** is how many of the cre
 are; each copy after the first has its own damage box. **HD limit, all minions** takes a
 number or a formula, and the badge beside it shows the HD of every minion, copies counted,
 against the limit.
+
+**Paste stat block** adds a minion from a creature's pasted stat block, read by the same
+reader as a monster (see `docs/monsters.md`). The Hit Dice become the minion's typed
+level, the scores its base scores, and each attack, speed, feat and skill a row. Natural
+armor goes in its Progression box, and BAB picks the full, 3/4 or half rate or is typed
+when none fits. The stated totals are kept: any difference goes into the AC bonuses, CMD
+and CMB other, the initiative bonus, each save's Misc, each attack's Bonus, HP per die
+and bonus max HP. Lines with no box go to Special qualities and Notes. Undo removes the
+minion in one step.
 
 **Combat maneuvers.** CMB is BAB + Str + the special size modifier — the AC one the other
 way round, exactly as CMD already carried it. The worksheet never worked it out at all, so
