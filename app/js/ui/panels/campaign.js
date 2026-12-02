@@ -308,7 +308,9 @@ export function campaignPanel(model, ctx = {}) {
           row('companionFullHD', 'Companion hit points', check('companionFullHD', 'Maximum per HD'),
     'Companions and minions gain HP equal to their die size.', '', { house: true }),
           row('leadershipPerks', 'Leadership perks', check('leadershipPerks', 'Leadership perks'),
-    'Familiars and animal companions can be Familiar Cohorts or Awakened Animals.', '', { house: true }))}
+    'Familiars and animal companions can be Familiar Cohorts or Awakened Animals.', '', { house: true }),
+          row('mergedCompanions', 'Merged companions', check('mergedCompanions', 'Merged companions'),
+    'A familiar and an animal companion can be merged into one creature.', '', { house: true }))}
         ${group('Hero points',
           row('heroPoints', 'Hero points', check('heroPoints', 'Hero points'),
     'Hero points are tracked on <strong>Details</strong> and as a <strong>Trackers</strong> pool.'),

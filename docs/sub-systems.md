@@ -1126,11 +1126,12 @@ rule **Companion levels past 20** on, a companion's level can go up to the campa
 Highest level, or has no cap when the campaign's Highest level is 20, and each +1 ability increase past 20th gets its own row when it is reached.
 With the rule off, these three stop at 20 and the conjured companion at 40.
 
-**Campaign rules.** Five rules in the **Companions** group, all off by default: Companion
+**Campaign rules.** Six rules in the **Companions** group, all off by default: Companion
 levels past 20, Animal companion HD limit (an animal companion's HD cannot go above the
 value beside it, a number or a formula on the master's numbers, `level + 1` until one is
 typed; its level stops at the last one whose HD fit), Animal companion BAB (BAB equals HD), Companion hit points
-(the whole hit die per HD for eidolons and minions) and Leadership perks. Each row shows
+(the whole hit die per HD for eidolons and minions), Leadership perks and Merged
+companions. Each row shows
 the **Campaign name** as a badge, or "House rule" when no name is set. Controls that
 depend on one of these rules show the same badge.
 
@@ -1151,6 +1152,22 @@ and an animal companion an Awakened Animal. Either gains a perk slot at 2 HD and
 2 HD after. A Familiar Cohort also gains a feat slot at 1 HD and every 2 HD after. An
 Awakened Animal's Intelligence is at least a familiar's at the same HD. A perk's note
 applies once its HD is reached.
+
+**Merged companions.** With **Merged companions** on, a familiar and an animal companion
+have a **Merge with** picker that lists the other kind. The one it is picked on is the
+base, and its tab shows the merged creature. The other keeps its tab for its level,
+archetype, ability score picks, tricks and ability notes.
+
+- An animal companion as the base gains the familiar's Intelligence when that is higher,
+  the familiar table's natural armor, the familiar's hit points (half the master's) and
+  the familiar's abilities. Its level, HD, BAB and saves stay its own.
+- A familiar as the base reads the animal companion table at that companion's level less
+  **Base form CR**, which counts as at least 1. It gains that row's hit points (8 per HD
+  plus Con per HD), feats, skill ranks, natural armor, Str/Dex bonus, ability score
+  increases, bonus tricks and abilities. Its level, HD, BAB and saves stay the familiar's.
+
+Each side uses its own level, so a familiar from 10 levels of one class adds a 10th-level
+familiar's numbers. Formulas read the merged totals under the base's id.
 
 ## Minions
 

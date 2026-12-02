@@ -124,6 +124,8 @@ export const CAMPAIGN_DEFAULTS = Object.freeze({
   companionFullHD: false,
   /** Familiars and animal companions can be cohorts with leadership perks. */
   leadershipPerks: false,
+  /** A familiar and an animal companion can be merged into one creature. */
+  mergedCompanions: false,
   /**
    * How a character gains levels: `typed` (the level is typed in, as it
    * always was), `xp` (experience points against a table), or `milestones`
@@ -326,6 +328,7 @@ export function campaignRules(d) {
     companionBabHD: bool('companionBabHD'),
     companionFullHD: bool('companionFullHD'),
     leadershipPerks: bool('leadershipPerks'),
+    mergedCompanions: bool('mergedCompanions'),
     advancement: ADVANCEMENT_MODES.includes(c.advancement) ? c.advancement : CAMPAIGN_DEFAULTS.advancement,
     xpTrack: Object.hasOwn(XP_TRACKS, c.xpTrack) ? c.xpTrack : CAMPAIGN_DEFAULTS.xpTrack,
     milestoneRate: count(c.milestoneRate, CAMPAIGN_DEFAULTS.milestoneRate),
@@ -614,6 +617,7 @@ export const RULE_TITLES = Object.freeze({
   companionBabHD: 'Animal companion BAB',
   companionFullHD: 'Companion hit points',
   leadershipPerks: 'Leadership perks',
+  mergedCompanions: 'Merged companions',
   currency: 'Currency',
   skillSystem: 'Background',
   backgroundRanks: 'Background ranks',

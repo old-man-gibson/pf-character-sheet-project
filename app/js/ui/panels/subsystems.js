@@ -75,7 +75,7 @@ import {
 import {
   BODY_TYPES, COMPANION_LABELS, COMPANION_LEVEL_SOURCES, CONJURED_ARCHETYPES,
   CONJURED_BASE_FORMS, CONJURED_LEVEL_SOURCES, MINION_HIT_DICE, MINION_LEVEL_SOURCES, NO_LEVEL_CAP, MINION_PROGRESSION,
-  MINION_PRESETS, NATURAL_ATTACKS, SIMPLE_TEMPLATE, startsEmpty,
+  MERGE_KINDS, MINION_PRESETS, NATURAL_ATTACKS, SIMPLE_TEMPLATE, startsEmpty,
   abilityTextKey, addedAbilitiesOf, companionArchetypeNames, namesProtector, takesArchetypes,
   companionAttackKey, companionScopeName, companionSkillKey, emptyCompanionFeat, hasArmorSlot, isOtherConjurationTalent,
   wearsBarding,
@@ -2006,6 +2006,7 @@ function companionHeadPanel(model, cc) {
     ? `<span class="badge" title="Summoning is a standard action. One more spell point lets it stay 1 minute per caster level without concentration.">${k.summonCost} sp to summon</span>` : ''}
         ${(k.archetypes || []).map((a) => `<span class="badge">${esc(a.toLowerCase())}</span>`).join('')}
         ${k.penalty ? `<span class="badge">−${k.penalty} master level</span>` : ''}
+        ${k.merge ? `<span class="badge">merged with ${esc(k.merge.name)}</span>` : ''}
         ${!k.level ? '<span class="badge">no level yet</span>' : ''}
       </h3>
       <div class="cportrait">
@@ -2020,6 +2021,7 @@ function companionHeadPanel(model, cc) {
       </div>
       ${companionLevelSources(cc)}
       ${cohortControl(model, cc)}
+      ${mergeControl(model, cc)}
       ${k.hdLimitTook ? `<p class="hint">The campaign limits it to ${k.hdLimit} HD. ${houseBadge(model.data)}</p>` : ''}
       <div class="bigstats" style="margin-top:10px">
         ${bigStat('HP', { html: w('hp', esc(`${k.hpCurrent ?? 0} / ${k.hpMax ?? 0}`)) }, k.hpTemp ? `+${k.hpTemp} temp` : '')}
@@ -2074,7 +2076,7 @@ function companionHpPanel(cc) {
     ? `Half the master’s maximum${k.protectorDoubles ? ', doubled for a Protector' : ''}, plus the bonus.`
     : `${kind === 'conjured'
       ? `${k.hpPerDie ?? 10} per hit die (the full d${k.hitDie ?? 10}${k.hitDie === 6 ? ' of the mage archetype' : ''})`
-      : `${k.hpPerDie ?? 8} per hit die`} plus the ${esc(b.hpAbility || 'Con')} modifier per die, plus the bonus. Damage uses temporary hit points first.`}</p>
+      : `${k.hpPerDie ?? 8} per hit die`} plus the ${esc(b.hpAbility || 'Con')} modifier per die, plus the bonus. Damage uses temporary hit points first.`}${k.merge ? ` The merged ${esc(k.mergeLabel)} adds ${k.hpMerged ?? 0}.` : ''}</p>
     </section>`;
   }
 
@@ -2405,7 +2407,7 @@ function companionTricksPanel(model, cc) {
       list: `${p}.tricks`,
       rows: b.tricks || [],
       heading: 'Tricks',
-      badge: `<span class="badge">${k.tricksTaken ?? 0} taken · ${k.bonusTricks ?? 0} bonus</span>`,
+      badge: `<span class="badge">${k.tricksTaken ?? 0} taken · ${k.mergedInto?.bonusTricks ?? k.bonusTricks ?? 0} bonus</span>`,
       what: 'Trick',
       sourcePlaceholder: 'Bonus, Handle Animal…',
       hint: 'Bonus tricks come from the table; the rest are taught with Handle Animal.',
@@ -2549,7 +2551,12 @@ function companionFeatsPanel(model, cc) {
     const allowed = k.featsAllowed ?? 0;
     if (kind === 'familiar') {
       // A Familiar Cohort: a feat at 1 HD and every 2 HD after.
-      const slots = Array.from({ length: k.featSlots ?? 0 }, (_, i) => `${2 * i + 1} HD`);
+      // Merged with an animal companion: that table's feats after them.
+      const merged = k.mergeFeats ?? 0;
+      const slots = [
+        ...Array.from({ length: Math.max(0, (k.featSlots ?? 0) - merged) }, (_, i) => `${2 * i + 1} HD`),
+        ...Array.from({ length: merged }, () => 'Animal companion'),
+      ];
       const taken = k.featsTaken ?? 0;
       return companionListPanel(model, {
         list: `${p}.feats`,
@@ -2559,7 +2566,8 @@ function companionFeatsPanel(model, cc) {
         what: 'Feat',
         catalog: 'feat',
         slots,
-        hint: 'A Familiar Cohort gains a feat at 1 HD and every 2 HD after.',
+        hint: [k.cohort ? 'A Familiar Cohort gains a feat at 1 HD and every 2 HD after.' : '',
+          k.merge ? 'The merged animal companion adds its table’s feats.' : ''].filter(Boolean).join(' '),
       });
     }
     if (kind === 'minion') {
@@ -2715,6 +2723,34 @@ function cohortControl(model, cc) {
       <label class="fld"><span>Cohort</span>${select(`${p}.cohort`, b.cohort || '', COHORTS[kind])}</label>
       ${houseBadge(model.data)}
       ${k.cohort === 'awakenedAnimal' ? `<span class="hint">Intelligence is at least ${k.awakenedInt}.</span>` : ''}
+    </div>`;
+  }
+
+
+/**
+ * The Merge with picker, shown while the campaign's Merged companions rule is
+ * on. The companion it is picked on is the base; the one picked says where it
+ * went and has no picker of its own.
+ */
+function mergeControl(model, cc) {
+    const { kind, p, b, k } = cc;
+    const other = MERGE_KINDS[kind];
+    if (!other || !k.mergeOffered) return '';
+    if (k.mergedInto) {
+      return `<p class="hint">Merged into ${esc(k.mergedInto.name)}. Its level, archetype and abilities count there. ${houseBadge(model.data)}</p>`;
+    }
+    const label = COMPANION_LABELS[other];
+    const options = (model.data[other] || []).map((c, i) => [c.id, String(c.name || '').trim() || `${label} ${i + 1}`]);
+    const m = k.merge;
+    const says = !m ? ''
+      : kind === 'familiar'
+        ? `It gains the animal companion table’s hit points, feats, skill ranks, natural armor, Str/Dex bonus and abilities at level ${m.level}.`
+        : 'It gains the familiar’s Intelligence, natural armor, hit points and abilities.';
+    return `<div class="pair cohortpick">
+      <label class="fld"><span>Merge with</span>${select(`${p}.mergeWith`, b.mergeWith || '', options)}</label>
+      ${m && kind === 'familiar' ? `<label class="fld"><span>Base form CR</span>${formulaBox(cc, 'baseCR', { blank: true, placeholder: 1, width: '6rem', example: '2' })}</label>` : ''}
+      ${houseBadge(model.data)}
+      ${says ? `<span class="hint">${says}</span>` : ''}
     </div>`;
   }
 
@@ -3048,6 +3084,8 @@ function companionGainsPanel(model, cc) {
         </tr></thead>
         <tbody>${rows.join('')}</tbody>
       </table></div>` : '<p class="empty">Nothing yet at this level.</p>'}
+      ${k.merge ? `<p class="mergedgains"><strong>From ${esc(k.merge.name)}:</strong> ${
+        esc(andList((k.mergeGains || []).flatMap((g) => g.abilities || [g.text]))) || 'nothing yet'}. Their notes are on its tab.</p>` : ''}
       ${(k.archetypeClashes || []).map((c) => `<p class="hint warn">${esc(c.archetypes.join(' and '))} both change
         ${esc(andList(c.abilities.map((n) => n.toLowerCase())))}, so they cannot be taken together.</p>`).join('')}
       ${k.archetypesMissing?.length ? `<p class="hint">${esc(andList(k.archetypesMissing))}
