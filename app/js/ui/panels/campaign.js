@@ -228,6 +228,10 @@ export function campaignPanel(model, ctx = {}) {
       </div>` : ''}
       <div class="camprows">
         ${scopeRow(d, ctx)}
+        ${row('name', 'Campaign name',
+    `<input type="text" value="${esc(d.campaign?.name ?? '')}" data-set="campaign.name" data-kind="text"
+          aria-label="Campaign name" style="width:9rem">`,
+    'Shown on this campaign\'s house rules.')}
         ${group('Abilities and size',
           row('pointBuy', 'Point buy',
     `<input type="number" min="0" max="99" value="${esc(rules.pointBuy)}" data-set="campaign.pointBuy" data-kind="number"
@@ -304,11 +308,7 @@ export function campaignPanel(model, ctx = {}) {
           row('companionFullHD', 'Companion hit points', check('companionFullHD', 'Maximum per HD'),
     'Companions and minions gain HP equal to their die size.', '', { house: true }),
           row('leadershipPerks', 'Leadership perks', check('leadershipPerks', 'Leadership perks'),
-    'Familiars and animal companions can be Familiar Cohorts or Awakened Animals.', '', { house: true }),
-          row('name', 'Campaign name',
-    `<input type="text" value="${esc(d.campaign?.name ?? '')}" data-set="campaign.name" data-kind="text"
-          aria-label="Campaign name" style="width:9rem">`,
-    'Shown on this campaign\'s house rules.'))}
+    'Familiars and animal companions can be Familiar Cohorts or Awakened Animals.', '', { house: true }))}
         ${group('Hero points',
           row('heroPoints', 'Hero points', check('heroPoints', 'Hero points'),
     'Hero points are tracked on <strong>Details</strong> and as a <strong>Trackers</strong> pool.'),
