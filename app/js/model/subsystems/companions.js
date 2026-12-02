@@ -14,7 +14,7 @@ import {
 import { emit } from '../events.js';
 import { markUndo } from '../undo.js';
 import { ABILITIES, MAX_LEVEL, abilityOf } from '../../rules.js';
-import { campaignRules } from '../campaign.js';
+import { campaignRules, companionHdLimitText } from '../campaign.js';
 import { sheetReader } from '../document.js';
 import { classLevelCount } from '../progression.js';
 import { forwarded } from '../scope.js';
@@ -486,6 +486,16 @@ export function importConjuredCompanion(tab) {
 }
 
 /**
+ * The campaign's animal companion HD limit as `{ value, error }`, worked out
+ * on the master's numbers, or null while the rule is off.
+ */
+export function companionHdLimit(model) {
+  if (!campaignRules(model.data).companionHdLimit) return null;
+  const r = evaluateAmount(companionHdLimitText(model.data), () => model.scope());
+  return { value: Math.max(0, r.value), error: r.error };
+}
+
+/**
  * The master's side of a companion's sums: level, BAB, hit points, base
  * saves, skill ranks by name and levels in a class. All of it is read off
  * what the passes above have already worked out.
@@ -494,6 +504,7 @@ export function companionMaster(model) {
   const c = model.data;
   const ranksOf = (name, spec = '') => skillRanksNamed(c.skills, name, spec);
   const campaign = campaignRules(c);
+  const hdLimit = companionHdLimit(model);
   return {
     level: Number(c.identity?.level) || 0,
     // The campaign's companion rules: progressions past 20th (to its highest
@@ -502,7 +513,8 @@ export function companionMaster(model) {
     // A campaign that stops characters at 20th sets no cap of its own.
     levelCap: campaign.companionsPast20 ? (campaign.maxLevel > MAX_LEVEL ? campaign.maxLevel : NO_LEVEL_CAP) : 0,
     rules: {
-      hdLimit: campaign.companionHdLimit,
+      // A number, or null for no limit. A limit whose formula fails limits nothing.
+      hdLimit: hdLimit && !hdLimit.error ? hdLimit.value : null,
       babHD: campaign.companionBabHD,
       fullHD: campaign.companionFullHD,
       perks: campaign.leadershipPerks,

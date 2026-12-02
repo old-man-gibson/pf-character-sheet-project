@@ -1127,8 +1127,9 @@ Highest level, or has no cap when the campaign's Highest level is 20, and each +
 With the rule off, these three stop at 20 and the conjured companion at 40.
 
 **Campaign rules.** Five rules in the **Companions** group, all off by default: Companion
-levels past 20, Companion HD limit (an animal companion or familiar with more HD than its
-master's HD + 1 is flagged), Animal companion BAB (BAB equals HD), Companion hit points
+levels past 20, Animal companion HD limit (an animal companion's HD cannot go above the
+value beside it, a number or a formula on the master's numbers, `level + 1` until one is
+typed; its level stops at the last one whose HD fit), Animal companion BAB (BAB equals HD), Companion hit points
 (the whole hit die per HD for eidolons and minions) and Leadership perks. Each row shows
 the **Campaign name** as a badge, or "House rule" when no name is set. Controls that
 depend on one of these rules show the same badge.

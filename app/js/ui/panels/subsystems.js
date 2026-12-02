@@ -2016,7 +2016,7 @@ function companionHeadPanel(model, cc) {
       </div>
       ${companionLevelSources(cc)}
       ${cohortControl(model, cc)}
-      ${k.hdOver ? `<p class="hint warn">${k.hd} HD is over the limit of the master’s HD + 1. ${houseBadge(model.data)}</p>` : ''}
+      ${k.hdLimitTook ? `<p class="hint">The campaign limits it to ${k.hdLimit} HD. ${houseBadge(model.data)}</p>` : ''}
       <div class="bigstats" style="margin-top:10px">
         ${bigStat('HP', { html: w('hp', esc(`${k.hpCurrent ?? 0} / ${k.hpMax ?? 0}`)) }, k.hpTemp ? `+${k.hpTemp} temp` : '')}
         ${bigStat('AC', { html: w('ac', String(k.ac ?? 10)) }, `touch ${k.touch ?? 10} · flat ${k.flatFooted ?? 10}`)}

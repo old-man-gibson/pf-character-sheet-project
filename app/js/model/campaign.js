@@ -113,7 +113,10 @@ export const CAMPAIGN_DEFAULTS = Object.freeze({
    * level. Off, each stops at its table's last row.
    */
   companionsPast20: false,
-  /** An animal companion or familiar with more Hit Dice than its master's + 1 is flagged. */
+  /**
+   * An animal companion's Hit Dice stop at a limit: `companionHdLimitIs`, a
+   * number or a formula on the master's numbers (see companionHdLimitText).
+   */
   companionHdLimit: false,
   /** An animal companion's base attack bonus equals its Hit Dice. */
   companionBabHD: false,
@@ -355,6 +358,20 @@ export function campaignRules(d) {
 /** What the campaign is called, shown on its house rules. Not a rule; '' when it has no name. */
 export const campaignName = (d) => (typeof d?.campaign?.name === 'string' ? d.campaign.name.trim() : '');
 
+/** The animal companion HD limit a campaign has until it sets its own. */
+export const COMPANION_HD_LIMIT = 'level + 1';
+
+/**
+ * The animal companion HD limit as typed, a number or a formula: the
+ * campaign's `companionHdLimitIs`, or the master's level + 1 while that is
+ * blank. Not in CAMPAIGN_DEFAULTS, so a campaign that never set one saves none.
+ */
+export function companionHdLimitText(d) {
+  const v = d?.campaign?.companionHdLimitIs;
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  return typeof v === 'string' && v.trim() ? v.trim() : COMPANION_HD_LIMIT;
+}
+
 /** The secondary class, while the rule is on and one is picked; else ''. */
 export function vmcClass(d) {
   if (!campaignRules(d).vmc) return '';
@@ -498,7 +515,7 @@ const STEP_MAPS = ['mythicLevels', 'mythicTrialSteps', 'xpSteps', 'milestoneStep
  */
 export function campaignPreset(d) {
   const own = d?.campaign && typeof d.campaign === 'object' ? d.campaign : {};
-  const keys = [...Object.keys(CAMPAIGN_DEFAULTS), ...STEP_MAPS, 'name'];
+  const keys = [...Object.keys(CAMPAIGN_DEFAULTS), ...STEP_MAPS, 'name', 'companionHdLimitIs'];
   return {
     kind: 'campaign-rules',
     campaign: JSON.parse(JSON.stringify(Object.fromEntries(keys.filter((k) => own[k] !== undefined).map((k) => [k, own[k]])))),
@@ -593,7 +610,7 @@ export const RULE_TITLES = Object.freeze({
   tempHpStack: 'Temporary hit points',
   pastColossal: 'Past Colossal',
   companionsPast20: 'Companion levels past 20',
-  companionHdLimit: 'Companion HD limit',
+  companionHdLimit: 'Animal companion HD limit',
   companionBabHD: 'Animal companion BAB',
   companionFullHD: 'Companion hit points',
   leadershipPerks: 'Leadership perks',
