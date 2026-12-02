@@ -8,7 +8,7 @@
  * step with the tier.
  */
 
-import { BUFF_MOD_KEYS } from '../rules.js';
+import { BUFF_MOD_KEYS, BUFF_TURN_KEYS } from '../rules.js';
 import { companionById, companionEntries, companionHeading } from '../companions.js';
 import { evaluateFormula } from '../formula.js';
 import { isDefaultStyle, normalizeStyle, resolveZones } from '../tracker-style.js';
@@ -16,6 +16,7 @@ import { forwarded, scopeIfFormulas } from './scope.js';
 import { markUndo, rowLabel } from './undo.js';
 import { campaignRules, heroPointsInPlay, mythicTierOf } from './campaign.js';
 import { evaluateAmount, slug, trackerForwardKey } from './util.js';
+import { grantTempHp } from './stats/defenses.js';
 
 /**
  * Mythic Power is the one tracker every character carries -- granted at tier 1
@@ -575,29 +576,117 @@ export function removeTracker(model, id) {
   return true;
 }
 
+/** How a buff ends: left on, after a set time, with the combat, or a set time after it. */
+export const BUFF_LASTS = [['', 'Until turned off'], ['time', 'A set time'], ['combat', 'Until combat ends'],
+  ['after', 'A set time after combat']];
+/** A new buff row. The Buffs panel adds one ticked; a card's routine adds one off. */
+export const blankBuff = (over = {}) => ({ name: '', on: true, type: '', lasts: '', duration: '', unit: 'rounds', rounds: '',
+  attack: 0, damage: 0, ac: 0, saves: 0, skills: 0, initiative: 0, note: '', bonuses: [], ...over });
+/** The units a duration is written in, and the rounds in one. */
+export const BUFF_UNITS = [['rounds', 'Rounds', 1], ['minutes', 'Minutes', 10], ['hours', 'Hours', 600]];
+const timed = (b) => b?.lasts === 'time' || b?.lasts === 'after';
+const roundsOf = (b) => { const n = Math.floor(Number(b?.rounds)); return Number.isFinite(n) && n > 0 ? n : 0; };
+/** Whether a round passing takes one off this buff: on, with rounds left, and not waiting for combat to end. */
+export const buffCounting = (b) => !!b?.on && !b.held && roundsOf(b) > 0;
+
+/** The rounds a timed buff starts with: its duration in its unit. */
+export function buffLength(model, b) {
+  if (!timed(b)) return 0;
+  const { value } = evaluateAmount(b.duration, () => model.scope());
+  const per = BUFF_UNITS.find(([key]) => key === b.unit)?.[2] || 1;
+  return Math.max(0, Math.floor(value)) * per;
+}
+
+/** "3 rounds", "4 min", "1 hr 30 min": rounds as the largest units that fit. */
+export function timeLeftText(rounds) {
+  const n = Math.max(0, Math.floor(Number(rounds) || 0));
+  const hours = Math.floor(n / 600), minutes = Math.floor((n % 600) / 10), rest = n % 10;
+  if (hours) return [`${hours} hr`, minutes ? `${minutes} min` : ''].filter(Boolean).join(' ');
+  if (minutes) return [`${minutes} min`, rest ? `${rest} round${rest === 1 ? '' : 's'}` : ''].filter(Boolean).join(' ');
+  return `${rest} round${rest === 1 ? '' : 's'}`;
+}
+
 /**
- * A round passes for the ticked buffs: each with rounds left loses one, and
+ * A buff that ends takes the temporary hit points it last granted with it,
+ * as far as any are left. `tempGiven` is written by the turn that grants.
+ */
+function takeBuffTempHp(model, b) {
+  const given = Math.max(0, Number(b.tempGiven) || 0);
+  delete b.tempGiven;
+  const hp = model.data.hp;
+  if (given && hp) hp.temp = Math.max(0, (Number(hp.temp) || 0) - given);
+}
+
+/**
+ * Switch a buff on or off. On, a timed buff starts its duration over; one
+ * that lasts a set time after combat holds it until the combat ends. This is
+ * the one switch: the tick box and a card's step both come through here.
+ */
+export function switchBuff(model, b, on) {
+  if (!b || typeof b !== 'object') return;
+  b.on = !!on;
+  delete b.held;
+  if (!b.on) takeBuffTempHp(model, b);
+  if (b.on && b.lasts) {
+    const length = buffLength(model, b);
+    b.rounds = length || '';
+    if (b.lasts === 'after' && length) b.held = true;
+  }
+  model.recompute();
+  // Turning it on grants its temporary hit points at once; the turns renew them.
+  const temp = b.on ? Math.max(0, Number(b.turnTempHpNum) || 0) : 0;
+  if (temp) {
+    grantTempHp(model, temp, { had: Number(b.tempGiven) || 0 });
+    b.tempGiven = temp;
+  }
+}
+
+/** The buff a card's step names. A name two buffs share names neither. */
+export function buffNamed(model, name) {
+  const found = (model.data.buffs || []).filter((b) => b && String(b.name || '').trim() === String(name || '').trim());
+  return name && found.length === 1 ? found[0] : null;
+}
+
+/**
+ * Time passes for the ticked buffs: each with rounds left loses `by`, and
  * one that reaches none switches off. A buff with no rounds written lasts
- * until it is unticked. Run inside a play action by its callers -- the
- * session board's Next turn, the Buffs panel's Next round -- so it undoes as
+ * until it is unticked, and one waiting for combat to end does not count
+ * yet. Run inside a play action by its callers -- the session board's Next
+ * turn, the Buffs panel's Next round and its time buttons -- so it undoes as
  * part of that. Answers `{ ticked, ended }`, `ended` the names that ran out.
  */
-export function tickBuffRounds(model) {
+export function tickBuffRounds(model, by = 1) {
   const ended = [];
   let ticked = 0;
   for (const b of model.data.buffs || []) {
-    if (!b?.on) continue;
-    const left = Math.floor(Number(b.rounds));
-    if (String(b.rounds ?? '').trim() === '' || !Number.isFinite(left) || left <= 0) continue;
+    if (!buffCounting(b)) continue;
     ticked += 1;
-    b.rounds = left - 1;
+    b.rounds = Math.max(0, roundsOf(b) - by);
     if (b.rounds === 0) {
       b.on = false;
+      takeBuffTempHp(model, b);
       ended.push(String(b.name || '').trim() || 'Buff');
     }
   }
   if (ticked) model.recompute();
   return { ticked, ended };
+}
+
+/**
+ * Combat ends for the ticked buffs: one that lasts until then switches off,
+ * and one that lasts a set time after it starts counting. Answers `ended`,
+ * the names switched off.
+ */
+export function endCombatBuffs(model) {
+  const ended = [];
+  let changed = 0;
+  for (const b of model.data.buffs || []) {
+    if (!b?.on) continue;
+    if (b.lasts === 'combat') { b.on = false; takeBuffTempHp(model, b); ended.push(String(b.name || '').trim() || 'Buff'); changed += 1; }
+    else if (b.held) { delete b.held; changed += 1; }
+  }
+  if (changed) model.recompute();
+  return ended;
 }
 
 /** "Haste and Bless ended", or '' when none did: the tail of a round's undo label. */
@@ -621,7 +710,7 @@ export function recomputeBuffs(model) {
   // The dials feed the size the scope reads, so it is built here, and only
   // when a dial or a bonus row is written as a formula.
   const scope = scopeIfFormulas(model, buffs.flatMap((b) => (b && typeof b === 'object'
-    ? [...BUFF_MOD_KEYS.map(([key]) => b[key]), ...(Array.isArray(b.bonuses) ? b.bonuses.map((r) => r?.value) : [])]
+    ? [...BUFF_MOD_KEYS.map(([key]) => b[key]), ...BUFF_TURN_KEYS.map(([key]) => b[key]), b.duration, ...(Array.isArray(b.bonuses) ? b.bonuses.map((r) => r?.value) : [])]
     : [])));
   for (const b of buffs) {
     if (!b || typeof b !== 'object') continue;
@@ -637,6 +726,14 @@ export function recomputeBuffs(model) {
     for (const [key] of BUFF_MOD_KEYS) {
       b[`${key}Num`] = resolve(b[key], key, (e) => { b[`${key}Error`] = e; });
     }
+    // The each-turn amounts, kept only on a buff that has them, so a buff
+    // without any saves as it always did.
+    for (const [key, label] of BUFF_TURN_KEYS) {
+      if (String(b[key] ?? '').trim() === '') { delete b[`${key}Num`]; delete b[`${key}Error`]; continue; }
+      b[`${key}Num`] = Math.max(0, resolve(b[key], label, (e) => { b[`${key}Error`] = e; }));
+    }
+    // How long it lasts, where it is written at all: an old buff has no such field.
+    if (b.duration !== undefined) b.durationNum = resolve(b.duration, 'duration', (e) => { b.durationError = e; });
     // The extra bonuses: [target, value] rows pointed at anything the six
     // dials do not cover. Values take formulas exactly as the dials do.
     if (!Array.isArray(b.bonuses)) b.bonuses = [];

@@ -1,5 +1,6 @@
 import { actionFeatures, effectiveAction } from './action-features.js';
-import { sessionState, planAction, sessionShortcuts } from './session.js';
+import { sessionState, planAction, sessionShortcuts, applyGains } from './session.js';
+import { buffNamed, switchBuff } from './trackers.js';
 
 /*
  * A routine is the steps a card or class feature brings after its own. A
@@ -43,7 +44,10 @@ export function chainTargets(model) {
     // A routine can name a weapon or ability straight off the sheet, so a
     // blender's bite and claws need no card of their own on the board.
     ...sessionShortcuts(model).filter(s => !s.key.startsWith('class-feature:'))
-      .map(s => ({ key: `source:${s.key}`, title: `${s.kind[0].toUpperCase()}${s.kind.slice(1)}: ${s.title}`, group: 'From the sheet' }))];
+      .map(s => ({ key: `source:${s.key}`, title: `${s.kind[0].toUpperCase()}${s.kind.slice(1)}: ${s.title}`, group: 'From the sheet' })),
+    // A buff is named, like a weapon: a name two buffs share is not offered.
+    ...[...new Set((model.data.buffs || []).map(b => String(b?.name || '').trim()))].filter(name => buffNamed(model, name))
+      .map(name => ({ key: `buff:${name}`, title: name, group: 'Buffs' }))];
 }
 
 /** The cards a step's target can be: one, or each option of a choice group. */
@@ -56,6 +60,11 @@ function targetCards(model, target) {
   if (target.startsWith('source:')) {
     const s = sessionShortcuts(model).find(x => x.key === target.slice('source:'.length));
     return s ? [{ id: target, source: s.key, title: s.title, type: s.actionType || 'standard' }] : [];
+  }
+  // A buff as a step costs no action of its own; the Use switches it.
+  if (target.startsWith('buff:')) {
+    const b = buffNamed(model, target.slice('buff:'.length));
+    return b ? [{ id: target, title: String(b.name).trim(), type: 'free', buff: String(b.name).trim() }] : [];
   }
   const card = state.cards.find(c => `card:${c.id}` === target);
   if (!card) return [];
@@ -71,6 +80,7 @@ function applyStep(card, step) {
   const out = { ...card, stepId: step.id };
   for (const key of ['attackModifier', 'extraAttacks', 'extraDamage']) if (String(step[key] ?? '').trim()) out[key] = step[key];
   if (ATTACK_SETS[step.attacks]) out.attackSet = ATTACK_SETS[step.attacks];
+  if (card.buff && step.buffOff) Object.assign(out, { buffOff: true, title: `End ${card.title}` });
   return out;
 }
 
@@ -158,6 +168,8 @@ export function executeChainAction(model, raw, pendingId = null) {
   return model.play(card.title || SPEND_NAMES[card.type] || card.type || 'action', () => {
     if (group) next.cards = next.cards.map(c=>c.id===group.id?{...c,selectedId:card.id}:c);
     for (const {tracker,amount} of plan.costs) tracker.current = Number(tracker.current)+amount;
+    applyGains(model, plan.gains);
+    for (const part of run.parts) if (part.buff) switchBuff(model, buffNamed(model, part.buff), !part.buffOff);
     model.set('session',next);
     return '';
   });

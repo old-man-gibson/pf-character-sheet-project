@@ -366,12 +366,10 @@ export function mountExtensionManager(dialog, { say = () => {}, currentCharacter
       ${rulesHtml()}
       ${finder}
 
-      ${picking ? '' : `<h3>Bundled with this deployment${tally(bundledItems)}</h3>
-      ${bundledItems.length
-    ? section('bundled', bundledItems)
-    : '<p class="hint">No packs are bundled with this site.</p>'}`}
+      ${picking || !bundledItems.length ? '' : `<h3>Bundled with this deployment${tally(bundledItems)}</h3>
+      ${section('bundled', bundledItems)}`}
 
-      <h3>Mine, in this browser${tally(localItems)}</h3>
+      <h3>Extensions present in this browser${tally(localItems)}</h3>
       ${localItems.length
     ? `<div data-pick-scope><p class="hint">${libraryLine(localItems)}</p>
         ${localItems.length > 1 ? `<div class="bulk">${pickBar()}</div>` : ''}

@@ -3769,6 +3769,14 @@ export const BUFF_MOD_KEYS = [
 ];
 
 /**
+ * What a ticked buff gives each turn, each a number or a formula: applied by
+ * the session board's Next turn or End turn (`turnAt`).
+ */
+export const BUFF_TURN_KEYS = [
+  ['turnHeal', 'Healing each turn'], ['turnTempHp', 'Temporary hit points each turn'],
+];
+
+/**
  * Everything else a buff can point an extra bonus at, beyond the six standing
  * dials. Most are further channels through the condition totals; the special
  * ones are documented where they are applied:

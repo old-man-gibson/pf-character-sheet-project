@@ -98,6 +98,11 @@ export const CAMPAIGN_DEFAULTS = Object.freeze({
   /** Alternate Training techniques are offered: their tab, and what they grant. */
   altTraining: true,
   /**
+   * Temporary hit points from different sources add together. Off, the core
+   * rule: only the highest applies. One source never stacks with itself.
+   */
+  tempHpStack: false,
+  /**
    * Size may grow past Colossal: the steps beyond are counted rather than
    * lost. Colossal's modifiers are the last the rules give, so they hold;
    * each step past adds 1d6 to a weapon's damage.
@@ -184,6 +189,25 @@ export const CAMPAIGN_DEFAULTS = Object.freeze({
    * the tier comes from trials or the GM. 0 is no lowest tier.
    */
   mythicFloorLevels: 0,
+  /**
+   * Related languages are partly understood: a character who has a language
+   * near the one spoken, and not that one, makes out some of its words in
+   * the Languages panel's dialog (tongues.js, `listen`). Off, a language a
+   * character has not got gives them nothing, as it always did.
+   */
+  relatedTongues: false,
+  /**
+   * What raises how much of a related language a character makes out:
+   * `none`, their ranks in `linguistics`, the bonus of an `ability`
+   * (`relatedAbility`), or `both`.
+   */
+  relatedBy: 'none',
+  /** The ability whose bonus counts, under `ability` or `both`. */
+  relatedAbility: 'int',
+  /** A word not made out is a gap in the line; off, it stands as it was heard. */
+  relatedGaps: true,
+  /** Some of the words not made out are taken for another word, and nothing says which. */
+  relatedMisheard: false,
 });
 
 /** The levels a variant multiclass grants a secondary class feature at, in place of a feat. */
@@ -205,6 +229,9 @@ export const CRAFT_SPEED_MODES = Object.freeze(['add', 'multiply']);
 export const LADDERS = Object.freeze(['table', 'core']);
 /** The values a select offers for `mythicFeats`. */
 export const MYTHIC_FEAT_TIERS = Object.freeze(['odd', 'even', 'every']);
+/** What may raise how much of a related language is made out, and the abilities that may. */
+export const RELATED_BY = Object.freeze(['none', 'linguistics', 'ability', 'both']);
+export const RELATED_ABILITIES = Object.freeze(['int', 'wis', 'cha']);
 
 /**
  * The experience a level takes in all, from the core rules' three tables:
@@ -276,6 +303,7 @@ export function campaignRules(d) {
     mythicFeats: MYTHIC_FEAT_TIERS.includes(c.mythicFeats) ? c.mythicFeats : CAMPAIGN_DEFAULTS.mythicFeats,
     mythicFeatEvery: Math.max(1, count(c.mythicFeatEvery, CAMPAIGN_DEFAULTS.mythicFeatEvery)),
     altTraining: bool('altTraining'),
+    tempHpStack: bool('tempHpStack'),
     pastColossal: bool('pastColossal'),
     advancement: ADVANCEMENT_MODES.includes(c.advancement) ? c.advancement : CAMPAIGN_DEFAULTS.advancement,
     xpTrack: Object.hasOwn(XP_TRACKS, c.xpTrack) ? c.xpTrack : CAMPAIGN_DEFAULTS.xpTrack,
@@ -298,6 +326,11 @@ export function campaignRules(d) {
     traits: Math.min(TRAIT_KEYS.length, count(c.traits, CAMPAIGN_DEFAULTS.traits)),
     drawbackTraits: Math.min(DRAWBACK_KEYS.length, count(c.drawbackTraits, CAMPAIGN_DEFAULTS.drawbackTraits)),
     mythicFloorLevels: count(c.mythicFloorLevels, CAMPAIGN_DEFAULTS.mythicFloorLevels),
+    relatedTongues: bool('relatedTongues'),
+    relatedBy: RELATED_BY.includes(c.relatedBy) ? c.relatedBy : CAMPAIGN_DEFAULTS.relatedBy,
+    relatedAbility: RELATED_ABILITIES.includes(c.relatedAbility) ? c.relatedAbility : CAMPAIGN_DEFAULTS.relatedAbility,
+    relatedGaps: bool('relatedGaps'),
+    relatedMisheard: bool('relatedMisheard'),
   };
 }
 
@@ -536,6 +569,7 @@ export const RULE_TITLES = Object.freeze({
   craftSpeed: 'Crafting speed',
   optionalArray: 'Optional array',
   altTraining: 'Alternate Training',
+  tempHpStack: 'Temporary hit points',
   pastColossal: 'Past Colossal',
   currency: 'Currency',
   skillSystem: 'Background',
@@ -549,6 +583,11 @@ export const RULE_TITLES = Object.freeze({
   traits: 'Traits',
   drawbackTraits: 'Traits from drawbacks',
   mythicFloorLevels: 'Lowest mythic tier',
+  relatedTongues: 'Related Language Intelligibility',
+  relatedBy: 'Intelligibility modified by',
+  relatedAbility: 'Intelligibility ability',
+  relatedGaps: 'Gaps possible',
+  relatedMisheard: 'Misunderstandings possible',
 });
 
 /** The rules a campaign block changes from the table's, by name. */

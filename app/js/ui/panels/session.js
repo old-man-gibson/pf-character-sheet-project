@@ -10,8 +10,9 @@ import { bindSessionDrag } from '../session-drag.js';
 import { actionFeatures, linkedFeature, effectiveAction } from '../../model/action-features.js';
 import { previewChainUse, stepsOf, unfold, routineBranches } from '../../model/session-chains.js';
 import { routineEditor, pendingChains } from '../session-chains.js';
+import { campaignRules } from '../../model/campaign.js';
 import { ACTION_TYPES, ACTION_POOLS, sessionState, actionBudget, useSessionAction,
-  advanceTurn, sessionShortcuts } from '../../model/session.js';
+  advanceTurn, endCombat, sessionShortcuts, cardGains } from '../../model/session.js';
 
 const button = (command, text, attrs = '') => `<button data-session-command="${command}" ${attrs}>${text}</button>`;
 const input = (field, value, attrs = '') => `<input data-session-field="${field}" value="${esc(String(value ?? ''))}" ${attrs}>`;
@@ -24,6 +25,15 @@ export function renderSessionBoard(model) {
   // more than four attacks (so the attack line does not wrap into a
   // paragraph), three for several steps.
   const width = (card, attackCount = 0) => { const steps = stepsOf(card).length; return Math.max(1,Math.min(3,Number(card.width) || (steps>1?3:(steps || card.kind==='choice' || attackCount>4)?2:1))); };
+  // The picker's choices by kind, each kind a group the search list can name.
+  const KIND_GROUPS = [['attack', 'Attacks'], ['class feature', 'Class features'], ['ability', 'Abilities'], ['maneuver', 'Maneuvers'], ['veil', 'Veils']];
+  const shortcutOptions = (type) => {
+    const fit = shortcuts.filter(s => !s.actionType || s.actionType === type);
+    return KIND_GROUPS.map(([kind, name]) => {
+      const rows = fit.filter(s => s.kind === kind);
+      return rows.length ? `<optgroup label="${name}">${rows.map(s => `<option value="${esc(s.key)}">${esc(s.title)}${s.detail ? ` (${esc(s.detail)})` : ''}</option>`).join('')}</optgroup>` : '';
+    }).join('');
+  };
   const typeLabel = { standard: 'Standard', move: 'Move', swift: 'Swift', immediate: 'Immediate', aoo: 'AoO', full: 'Full round', free: 'Free' };
   const typeTag = card => `<span class="session-type-tag" data-type="${esc(card.type || '')}" title="${esc(ACTION_TYPES.find(([k]) => k === card.type)?.[1] || card.type || '')}">${esc(typeLabel[card.type] || card.type || '')}</span>`;
   // "Attack: …" errors belong under the field they name as well as at the foot of the card.
@@ -46,23 +56,32 @@ export function renderSessionBoard(model) {
       <button class="d20 session-copy-all" data-roll="session|${index}:routine" data-rollwhat="${esc(title)}" aria-label="Copy the routine for ${esc(title)}" title="Copy every step of this routine for Roll20, with its branches as buttons" ${run.error ? 'disabled' : ''}>${D20_ICON} Routine</button></div>`;
   };
   const widthPicker = (card,index) => `<label>Card width<select data-session-field="cards.${index}.width"><option value="">Automatic</option>${[1,2,3].map(n=>`<option value="${n}" ${Number(card.width)===n?'selected':''}>${n} column${n===1?'':'s'}</option>`).join('')}</select></label>`;
+  // A card is edited in place, one at a time per card: Edit swaps the card's
+  // face for its editor, which takes the full width of the board.
+  const editing = index => state.folded[`editor:${index}`] === false;
+  const editButton = (index, title) => `<button class="session-edit" data-session-command="edit" data-index="${index}" aria-expanded="${editing(index)}" aria-label="${editing(index) ? 'Finish editing' : 'Edit'} ${esc(title)}">${editing(index) ? 'Done' : 'Edit'}</button>`;
+  // The editor is a short list of sections, each closed on a line that says
+  // what it holds, so a card shows what it does before any field is opened.
+  const foldOf = (index, name) => ({ fold: `sec:${index}:${name}`, open: state.folded[`sec:${index}:${name}`] === false });
+  const section = (index, name, label, readout, body, force = false) => { const f = foldOf(index, name); return `<details class="session-sec" data-session-fold="${f.fold}" ${f.open || force ? 'open' : ''}><summary>${label} <small>${readout}</small></summary>${body}</details>`; };
   const cardHtml = (card, index) => {
     card = effectiveAction(model,card);
     if (card.kind === 'choice') {
       const members = state.cards.map((c, i) => ({c, i})).filter(({c}) => c.kind !== 'choice' && choiceParent(state, c) === card);
       const chosen = members.find(({c}) => c.id === card.selectedId) || members[0];
       return `<article class="session-choice session-width-${width(card)}" data-session-drop="${index}">
-        <header>${handle(index, card.title || 'Choice group')}<strong>${esc(card.title || 'Choice group')}</strong><small>${state.folded[`choices:${card.id}`] && chosen ? `${esc(effectiveAction(model,chosen.c).title || 'Untitled option')} · ` : ''}${members.length} choices</small></header>
+        <header>${handle(index, card.title || 'Choice group')}<strong>${esc(card.title || 'Choice group')}</strong><small>${state.folded[`choices:${card.id}`] && chosen ? `${esc(effectiveAction(model,chosen.c).title || 'Untitled option')} · ` : ''}${members.length} choices</small>${editButton(index, card.title || 'Choice group')}</header>
         ${members.length ? `<details class="session-choice-picker" data-session-fold="choices:${esc(card.id)}" ${state.folded[`choices:${card.id}`] ? '' : 'open'}><summary>Choices</summary><div class="session-choice-buttons" role="group" aria-label="Choose an option in ${esc(card.title || 'Choice group')}">${members.map(({c,i}) => `<button data-session-choice="${index}" data-choice-index="${i}" aria-pressed="${chosen.i === i}">${esc(effectiveAction(model,c).title || 'Untitled option')}</button>`).join('')}</div></details>${cardHtml(chosen.c, chosen.i)}` : '<p class="hint">Drag options here, or choose this group in an option’s editor.</p>'}
         <div class="session-choice-drop" data-session-group-drop="${index}">Drop an option into this group</div>
-        <details class="session-editor" data-session-fold="editor:${index}" ${state.folded[`editor:${index}`] === false ? 'open' : ''}><summary>Edit choice group</summary>
-          <label>Group title ${input(`cards.${index}.title`, card.title)}</label>
+        ${editing(index) ? `<div class="session-editor">
+          <div class="session-settings-grid"><label>Group title ${input(`cards.${index}.title`, card.title)}</label>
           <label>Action <select data-session-field="cards.${index}.type">${types(card.type)}</select></label>
-          ${widthPicker(card,index)}${routineEditor(model,card,`card:${index}`)}
-          ${button('up','Move earlier',`data-index="${index}"`)} ${button('down','Move later',`data-index="${index}"`)}
+          ${widthPicker(card,index)}</div>
+          ${routineEditor(model,card,`card:${index}`,foldOf(index,'routine'))}
+          <div class="session-editor-foot">${button('up','Move earlier',`data-index="${index}"`)} ${button('down','Move later',`data-index="${index}"`)}
           ${button('group-add','+ Custom choice',`data-index="${index}"`)}
-          ${button('remove','Ungroup (keep options)',`data-index="${index}"`)}
-        </details>
+          ${button('remove','Ungroup (keep options)',`data-index="${index}"`)}</div>
+        </div>` : ''}
       </article>`;
     }
     const source = card.source ? shortcuts.find(x => x.key === card.source) : null;
@@ -93,29 +112,40 @@ export function renderSessionBoard(model) {
     // One muted line under the title: what it is, its facts, and what it costs.
     const facts = [['range','Range'],['targets','Targets'],['save','Save'],['duration','Duration']].filter(([key]) => values[key])
       .map(([key,label]) => `<span><small>${label}</small> ${renderedProse(model, String(values[key]))}</span>`);
+    // What a Use gives, as it will be given. A broken amount is the card's
+    // reason for being unavailable, so it is not repeated here.
+    let gain = null;
+    try { gain = cardGains(model, card); } catch { gain = null; }
+    const gainTracker = model.trackers.find(t => t.id === card.gain);
     const subtitle = [
       source?.detail ? `<span>${esc(source.detail)}</span>` : '',
       ...facts,
       card.resource ? `<span><small>Cost</small> ${costShown} ${esc(tracker?.name || 'missing resource')}</span>` : '',
+      gain?.resource ? `<span><small>Gain</small> ${gain.resource.amount} ${esc(gain.resource.tracker.name)}</span>` : '',
+      gain?.heal ? `<span><small>Heal</small> ${gain.heal}</span>` : '',
+      gain?.temp ? `<span><small>Temp HP</small> ${gain.temp}</span>` : '',
     ].filter(Boolean).join(' · ');
+    // What the title unfolds. A card with none of it has no arrow to press.
+    const body = [
+      source && (source.title !== title || (source.actionType && source.actionType !== card.type)) ? `<p class="session-source">Linked ${esc(source.kind)}${source.title !== title ? ` · ${esc(source.title)}` : ''}${source.actionType && source.actionType !== card.type ? ` <em>(normally a ${esc((ACTION_TYPES.find(([k]) => k === source.actionType)?.[1] || source.actionType).toLowerCase())} action)</em>` : ''}</p>` : '',
+      source?.note && !linkedFeature(model,card) ? `<div class="session-description">${renderedProse(model, source.note)}</div>` : '',
+      card.note ? `<div class="session-description">${renderedProse(model, card.note)}</div>` : '',
+    ].join('');
+    // The Use row says only what is out of the ordinary.
+    const status = reason || (card.type === 'move' && !budget.move.remaining ? 'Uses a standard action' : card.type === 'full' ? 'Standard + movement' : card.type === 'immediate' && !state.onTurn ? 'Reserves next turn’s swift' : '');
     return `<article class="session-option session-width-${width(card, values.attackCount)} ${reason ? 'unavailable' : ''}" data-session-drop="${index}" data-type="${esc(card.type || '')}">
-      ${handle(index, title)}${typeTag(card)}
-      <details data-session-fold="card:${index}" ${state.folded[`card:${index}`] === false ? 'open' : ''}>
+      <div class="session-card-head">${handle(index, title)}${typeTag(card)}
+      <details class="${body ? '' : 'session-card-plain'}" data-session-fold="card:${index}" ${state.folded[`card:${index}`] === false ? 'open' : ''}>
         <summary>${shownTitle}${subtitle ? `<small class="session-card-facts">${subtitle}</small>` : ''}</summary>
-        ${source && (source.title !== title || (source.actionType && source.actionType !== card.type)) ? `<p class="session-source">Linked ${esc(source.kind)}${source.title !== title ? ` · ${esc(source.title)}` : ''}${source.actionType && source.actionType !== card.type ? ` <em>(normally a ${esc((ACTION_TYPES.find(([k]) => k === source.actionType)?.[1] || source.actionType).toLowerCase())} action)</em>` : ''}</p>` : ''}
-        ${source?.note && !linkedFeature(model,card) ? `<div class="session-description">${renderedProse(model, source.note)}</div>` : ''}
-        ${card.note ? `<div class="session-description">${renderedProse(model, card.note)}</div>` : ''}
-        <details class="session-editor" data-session-fold="editor:${index}" ${state.folded[`editor:${index}`] === false ? 'open' : ''}><summary>Edit option</summary>
-          <label>Title ${input(`${edit}.title`, card.title, 'aria-label="Option title"')}</label>
+        ${body}
+      </details></div>
+      ${editing(index) ? `<div class="session-editor">
+          <div class="session-settings-grid">
+            <label>Title ${input(`${edit}.title`, card.title, 'aria-label="Option title"')}</label>
+            <label>Action <select data-session-field="${edit}.type">${types(card.type)}</select></label>
+          </div>
           ${linkedFeature(model,card)?'<p class="hint">Rolls, costs, notes and the routine below edit the linked class feature in Progression.</p>':''}
-          <details class="session-placement"><summary>Placement <small>${esc(ACTION_TYPES.find(([k]) => k === card.type)?.[1] || 'Standard')} · ${Number(card.width) ? `${card.width} column${Number(card.width) === 1 ? '' : 's'}` : 'automatic width'} · ${esc(choiceParent(state,card)?.title || 'standalone')}</small></summary>
-            <div class="session-settings-grid">
-              <label>Action <select data-session-field="${edit}.type">${types(card.type)}</select></label>
-              ${widthPicker(card,index)}
-              <label>Choice group <select data-session-membership="${index}"><option value="">Standalone option</option>${state.cards.filter(g => g.kind === 'choice' && g.type === card.type).map(g => `<option value="${esc(g.id)}" ${choiceParent(state,card) === g ? 'selected' : ''}>${esc(g.title || 'Choice group')}</option>`).join('')}</select></label>
-            </div>
-          </details>
-          <fieldset class="session-fields"><legend>Rolls</legend>
+          ${section(index, 'rolls', 'Rolls', esc([values.attack && `Attack ${values.attackSummary}`, values.damage && `Damage ${values.damage}`].filter(Boolean).join(' · ') || 'None'), `
             <div class="session-settings-grid">
               <label>Attack bonus or formula ${input(`${edit}.attackFormula`, card.attackFormula, 'placeholder="e.g. attack.melee or bab + dex.mod"')}${fieldError(values, 'attackFormula')}</label>
               <label>Damage roll ${input(`${edit}.damageFormula`, card.damageFormula, 'placeholder="e.g. 2d6 + str.mod"')}${fieldError(values, 'damageFormula')}</label>
@@ -127,40 +157,52 @@ export function renderSessionBoard(model) {
             <details class="session-help"><summary>How the roll fields work</summary>
               <p class="hint">Leave a field blank to follow the linked source. Attack takes a number or a formula. <code>attack.melee</code> and <code>attack.ranged</code> include current conditions. Custom rolls add nothing else on their own. Damage takes dice plus a formula, such as <code>2d6 + str.mod</code> or <code>{floor(level / 2)}d6</code>. It also takes values defined as dice text. An override of either field omits the linked weapon’s critical rolls.</p>
               <p class="hint">Extra attacks repeat the card’s highest attack. Each group uses its own modifier, for example <code>1 @ -2, 2 @ -max(0, 4 - essence.shoulders)</code>. Counts and modifiers can be formulas. The attack modifier applies to every attack and crit confirmation. Extra damage is added to the Damage roll. It is added once, unmultiplied, to the crit damage. <em>Highest bonus only</em> drops the reduced-bonus iteratives, as a flurry requires.</p>
-            </details>
-          </fieldset>
-          <fieldset class="session-fields"><legend>Details</legend>
+            </details>`, values.errors.length > 0)}
+          ${section(index, 'details', 'Details', esc([...[['range','Range'],['targets','Targets'],['save','Save'],['duration','Duration']].filter(([key]) => values[key]).map(([, label]) => label), card.note && 'Notes'].filter(Boolean).join(' · ') || 'None'), `
             <div class="session-settings-grid">
               ${[['range', 'Range'], ['targets', 'Targets / area'], ['save', 'Save / DC'], ['duration', 'Duration']].map(([key,label]) => `<label>${label} ${input(`${edit}.${key}`, card[key], `placeholder="${esc(String(values[key] || ''))}"`)}</label>`).join('')}
             </div>
-            <label>Notes <textarea data-session-field="${edit}.note" placeholder="Inline values such as {caster.dc} work here">${esc(card.note || '')}</textarea></label>
-          </fieldset>
-          <fieldset class="session-fields"><legend>Cost</legend>
+            <label>Notes <textarea data-session-field="${edit}.note" placeholder="Inline values such as {caster.dc} work here">${esc(card.note || '')}</textarea></label>`)}
+          ${section(index, 'cost', 'Cost', card.resource ? `${costShown} ${esc(tracker?.name || 'missing resource')}` : 'None', `
             <div class="session-settings-grid">
               <label>Resource <select data-session-field="${edit}.resource"><option value="">No resource cost</option>
                 ${card.resource && !tracker ? `<option value="${esc(card.resource)}" selected>Missing resource; choose another</option>` : ''}
                 ${model.trackers.map(t => `<option value="${esc(t.id)}" ${card.resource === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>
               <label>Cost (number or formula) ${input(`${edit}.cost`, card.cost ?? '1')}</label>
             </div>
-            <p class="hint">Using adds this cost to the resource’s spent / accumulated amount.</p>
-          </fieldset>
-          ${routineEditor(model,card,linkedFeature(model,card)?`feature:${actionFeatures(model).indexOf(linkedFeature(model,card))}`:`card:${index}`)}
-          ${button('up', 'Move earlier', `data-index="${index}"`)}
+            <p class="hint">Using adds this cost to the resource’s spent / accumulated amount.</p>`)}
+          ${section(index, 'gain', 'Gain', esc([gain?.resource && `${gain.resource.amount} ${gain.resource.tracker.name}`, gain?.heal && `Heal ${gain.heal}`, gain?.temp && `Temp HP ${gain.temp}`].filter(Boolean).join(' · ') || 'None'), `
+            <div class="session-settings-grid">
+              <label>Resource <select data-session-field="${edit}.gain"><option value="">No resource gained</option>
+                ${card.gain && !gainTracker ? `<option value="${esc(card.gain)}" selected>Missing resource; choose another</option>` : ''}
+                ${model.trackers.map(t => `<option value="${esc(t.id)}" ${card.gain === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>
+              <label>Amount (number or formula) ${input(`${edit}.gainAmount`, card.gainAmount ?? '1')}</label>
+              <label>Healing (number or formula) ${input(`${edit}.heal`, card.heal)}</label>
+              <label>Temporary hit points (number or formula) ${input(`${edit}.tempHp`, card.tempHp)}</label>
+            </div>
+            <p class="hint">${campaignRules(model.data).tempHpStack ? 'Temporary hit points stack with other sources.' : 'Temporary hit points do not stack.'}</p>`)}
+          ${routineEditor(model,card,linkedFeature(model,card)?`feature:${actionFeatures(model).indexOf(linkedFeature(model,card))}`:`card:${index}`,foldOf(index,'routine'))}
+          ${section(index, 'layout', 'Layout', `${Number(card.width) ? `${card.width} column${Number(card.width) === 1 ? '' : 's'}` : 'Automatic width'} · ${esc(choiceParent(state,card)?.title || 'standalone')}`, `
+            <div class="session-settings-grid">
+              ${widthPicker(card,index)}
+              <label>Choice group <select data-session-membership="${index}"><option value="">Standalone option</option>${state.cards.filter(g => g.kind === 'choice' && g.type === card.type).map(g => `<option value="${esc(g.id)}" ${choiceParent(state,card) === g ? 'selected' : ''}>${esc(g.title || 'Choice group')}</option>`).join('')}</select></label>
+            </div>`)}
+          <div class="session-editor-foot">${button('up', 'Move earlier', `data-index="${index}"`)}
           ${button('down', 'Move later', `data-index="${index}"`)}
           ${card.source ? button('unlink', 'Make custom', `data-index="${index}"`) : ''}
-          ${button('remove', 'Remove', `data-index="${index}"`)}
-        </details>
-      </details>
+          ${button('remove', 'Remove', `data-index="${index}"`)}</div>
+        </div>` : ''}
       ${values.attack || values.damage ? rollSummary : ''}
       ${routineLine(card, index, title)}
       ${values.errors.map(error => `<p class="session-roll-error" role="alert">${esc(error)}</p>`).join('')}
-      <div class="session-option-use">${button('use', 'Use', `data-index="${index}" ${reason ? 'disabled' : ''}`)}
-        <small>${esc(reason || (card.type === 'move' && !budget.move.remaining ? 'Uses a standard action' : card.type === 'full' ? 'Standard + movement' : card.type === 'immediate' && !state.onTurn ? 'Reserves next turn’s swift' : 'Ready'))}</small></div>
+      <div class="session-option-use">${button('use', 'Use', `class="primary" data-index="${index}" ${reason ? 'disabled' : ''}`)}
+        <small>${esc(status)}</small>${editButton(index, title)}</div>
     </article>`;
   };
   return `<section class="session-board" aria-label="Session action board">
     <header class="session-heading"><div><span class="session-eyebrow">YOUR NEXT MOVE</span><h2>Turn ${Number(state.turn) || 1} <small>${state.onTurn ? 'Your turn' : 'Between turns'}</small></h2></div>
-      <div>${state.onTurn ? button('end', 'End turn',state.pendingFollowups?.length?'disabled':'') : ''} ${button('next', state.onTurn ? 'Next turn' : 'Start my turn',state.pendingFollowups?.length?'disabled':'')}</div></header>
+      <div>${state.onTurn ? button('end', 'End turn',state.pendingFollowups?.length?'disabled':'') : ''} ${button('next', state.onTurn ? 'Next turn' : 'Start my turn',state.pendingFollowups?.length?'disabled':'')}
+        ${button('combat-end', 'End combat', 'title="Start the turns over and end the buffs that last until combat ends."')}</div></header>
     ${pendingChains(model)}
     <div class="session-budget">${ACTION_POOLS.map(([key, label]) => `<div class="session-pool ${!budget[key].remaining ? 'spent' : ''}" data-type="${key}">
       <span>${label}</span><strong>${budget[key].remaining}<small> / ${budget[key].max}</small></strong>
@@ -173,31 +215,45 @@ export function renderSessionBoard(model) {
         <label>${label} spent (manual override) ${input(`spent.${key}`, state.spent[key] || 0, 'type="number" min="0"')}</label></div>`).join('')}
         <label>Swift reserved for next turn ${input('pendingSwift', state.pendingSwift, 'type="number" min="0"')}</label></div>
       <p class="hint">Combat Reflexes: set the AoO maximum to <code>1 + max(0, dex.mod)</code>, or put <code>{actions.aoo += max(0, dex.mod)}</code> in the feat’s text. Use one method, not both. Spent overrides and + change only the chosen counter. Next turn refreshes actions and AoOs and applies reserved swift costs. Conditions and exceptional abilities still need your judgment.</p>
-      ${button('reset', 'Reset encounter')}
     </details>
     <div class="session-groups">${ACTION_TYPES.map(([key, label]) => {
       const cards = state.cards.map((c, i) => ({ c, i })).filter(({ c }) => c.type === key && !choiceParent(state,c));
       return `<details class="session-group" data-session-fold="${key}" ${state.folded[key] ? '' : 'open'}>
         <summary data-session-type-drop="${key}"><span>${label}</span><small>${cards.length} option${cards.length === 1 ? '' : 's'}${budget[key] ? ` · ${budget[key].remaining} left` : ''}</small></summary>
         <div class="session-options" data-session-type-drop="${key}">${cards.map(({ c, i }) => cardHtml(c, i)).join('')}<div class="session-type-drop">Drop here to place an option at the end</div></div>
-        <div class="session-add">${button('add', '+ Custom option', `data-kind="${key}"`)}
-          ${button('choice-add', '+ Choice group', `data-kind="${key}"`)}
-          <select data-session-shortcut="${key}" aria-label="Add ${label} shortcut"><option value="">+ Link an attack or ability…</option>${shortcuts.filter(s => !s.actionType || s.actionType === key).map(s => `<option value="${esc(s.key)}">${esc(s.kind)} · ${esc(s.title)}${s.detail ? ` (${esc(s.detail)})` : ''}</option>`).join('')}</select></div>
+        <div class="session-add"><select data-session-shortcut="${key}" data-search aria-label="Add a ${label} option"><option value="" disabled selected>+ Add an option…</option>
+          <option value="!blank">Blank option</option><option value="!choice">Choice group</option>${shortcutOptions(key)}</select></div>
       </details>`;
     }).join('')}</div>
-    <p class="hint">Drag by ⠿ to reorder, move between action types, or drop into a choice group. A group shows only the selected option. Choosing an option spends nothing. Use spends that option’s action and resource. Undo restores edits.</p>
+    <p class="hint">Edit opens a card’s settings. Drag by ⠿ to reorder, move between action types, or drop into a choice group. A group shows only the selected option. Choosing an option spends nothing. Use spends that option’s action and resource. Undo restores edits.</p>
   </section>`;
 }
 
 export function bindSessionBoard(root, model, render) {
   const update = state => { model.set('session', state); render(); };
   bindSessionDrag(root, model, render);
+  // A new card opens in its editor. `type` makes a choice group; `group` adds
+  // an option to the group at that index.
+  const addChoice = (type, group) => {
+    const next = editableSession(model), id = crypto.randomUUID(), parent = next.cards[group];
+    next.folded[`editor:${next.cards.length}`] = false;
+    next.cards.push(type ? {id, kind:'choice', title:'New choice group', type} : {id, title:'New choice', type:parent.type, groupId:parent.id});
+    if (!type) parent.selectedId = id;
+    model.markUndo('Added session choice'); update(next);
+  };
+  const addBlank = type => {
+    const state = sessionState(model);
+    model.markUndo('Session: add');
+    state.folded[`editor:${state.cards.length}`] = false;
+    update({ ...state, cards: [...state.cards, { title: 'New option', type, note: '', cost: '1' }] });
+  };
   root.querySelectorAll('[data-session-command]').forEach(el => el.addEventListener('click', () => {
     const state = sessionState(model), key = el.dataset.kind, i = Number(el.dataset.index);
     const command = el.dataset.sessionCommand;
     if (command === 'use') { useSessionAction(model, state.cards[i]); render(); return; }
     if (command === 'spend') { useSessionAction(model, {type:key}); render(); return; }
     if (command === 'next' || command === 'end') { advanceTurn(model, command === 'next'); render(); return; }
+    if (command === 'combat-end') { endCombat(model); render(); return; }
     if (command === 'remove') { removeSessionCard(model, i); render(); return; }
     if (command === 'up' || command === 'down') {
       const card = state.cards[i], parent = choiceParent(state, card);
@@ -206,35 +262,21 @@ export function bindSessionBoard(root, model, render) {
       if (j !== undefined) moveSessionCard(model, i, {type:card.type, groupId:parent?.id || '', target:j, after:command === 'down'});
       render(); return;
     }
-    if (command === 'choice-add' || command === 'group-add') {
-      const next = editableSession(model);
-      const id = crypto.randomUUID();
-      const group = next.cards[i];
-      next.folded[`editor:${next.cards.length}`] = false;
-      next.folded[`card:${next.cards.length}`] = false;
-      next.cards.push(command === 'choice-add'
-        ? {id, kind:'choice', title:'New choice group', type:key}
-        : {id, title:'New choice', type:group.type, groupId:group.id});
-      if (command === 'group-add') group.selectedId = id;
-      model.markUndo('Added session choice'); update(next); return;
-    }
-    // Giving an action back and starting the turns over are play, one step
-    // each on the Undo button; the rest of these are edits to the board.
-    if (command === 'restore' || command === 'reset') {
+    // The side panel's two lists. Pressing the open one closes the panel where it is a bar.
+    if (command === 'side') { state.folded.side = state.folded.side === key ? '' : key; update(state); return; }
+    if (command === 'edit') { state.folded[`editor:${i}`] = state.folded[`editor:${i}`] === false; update(state); return; }
+    if (command === 'group-add') { addChoice(null, i); return; }
+    // Giving an action back is play, one step on the Undo button; the rest
+    // of these are edits to the board.
+    if (command === 'restore') {
       const name = ACTION_TYPES.find(([k]) => k === key)?.[1]?.toLowerCase() || key;
-      model.play(command === 'reset' ? 'Reset turns' : `${name} given back`, () => {
-        if (command === 'restore') state.spent[key] = Math.max(0, (Number(state.spent[key]) || 0) - 1);
-        else Object.assign(state, { spent: {}, pendingSwift: 0, turn: 1, onTurn: true, pendingFollowups:[] });
+      model.play(`${name} given back`, () => {
+        state.spent[key] = Math.max(0, (Number(state.spent[key]) || 0) - 1);
         model.set('session', state);
       });
       render(); return;
     }
     model.markUndo(`Session: ${command}`);
-    if (command === 'add') {
-      state.folded[`card:${state.cards.length}`] = false;
-      state.folded[`editor:${state.cards.length}`] = false;
-      state.cards = [...state.cards, { title: 'New option', type: key, note: '', cost: '1' }];
-    }
     if (command === 'unlink') {
       const source = sessionShortcuts(model).find(s => s.key === state.cards[i].source);
       const card = effectiveAction(model,state.cards[i]);
@@ -266,6 +308,8 @@ export function bindSessionBoard(root, model, render) {
     moveSessionCard(model, i, {type:sessionState(model).cards[i].type, groupId:el.value}); render();
   }));
   root.querySelectorAll('[data-session-shortcut]').forEach(el => el.addEventListener('change', () => {
+    if (el.value === '!blank') { addBlank(el.dataset.sessionShortcut); return; }
+    if (el.value === '!choice') { addChoice(el.dataset.sessionShortcut); return; }
     const source = sessionShortcuts(model).find(s => s.key === el.value);
     if (!source) return;
     const state = sessionState(model);
@@ -275,7 +319,7 @@ export function bindSessionBoard(root, model, render) {
   root.querySelectorAll('[data-session-fold]').forEach(el => el.addEventListener('toggle', () => {
     if (!el.isConnected) return;
     const key = el.dataset.sessionFold, state = sessionState(model);
-    const defaultClosed = key === 'settings' || key.startsWith('card:') || key.startsWith('editor:');
+    const defaultClosed = key === 'settings' || key.startsWith('card:') || key.startsWith('sec:');
     const wasOpen = defaultClosed ? state.folded[key] === false : !state.folded[key];
     if (wasOpen === el.open) return;
     state.folded[key] = !el.open;

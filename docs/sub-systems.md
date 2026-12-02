@@ -659,7 +659,7 @@ it grants appears underneath to be readied. Each discipline is a narrow column �
 useful width is a name and a tick box — and collapses on its own.
 
 The maneuvers themselves come from the Path of War disciplines extension pack
-(`data/extensions/path-of-war-disciplines.json`, see [Extensions](extensions.md)), built by
+(`path-of-war-disciplines`, see [Extensions](extensions.md)), built by
 `tools/maneuvers_ref.py` from the workbook's own **maneuversRef** tab. That tab is
 byte-identical in every workbook (30 disciplines, 1,033 maneuvers), so it is
 extracted once into a file every character shares instead of being copied into each
@@ -1034,7 +1034,7 @@ entree adds to the Strength that Apples grant, Rice counts the recipe as three l
 higher, a Sweet flavor sharpens Ginger. Duration is ⌊level ÷ 3⌋ + 1 hours.
 
 The ingredient list and every effect's formula are shared rules, not character data,
-so they live in the Iron Chef extension pack (`data/extensions/iron-chef-ingredients.json`) — each effect a template whose `{expr}` holes are
+so they live in the Iron Chef extension pack (`iron-chef-ingredients`) — each effect a template whose `{expr}` holes are
 evaluated in the app's own formula sandbox with `level` and the count of each
 ingredient in the dish (`rice`, `sweet`, `redMeat`, …), exactly the COUNTIFs the
 workbook's cells read. Any character can show **Auto-Cooking** from the ⚙ manager's

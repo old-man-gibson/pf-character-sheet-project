@@ -10,7 +10,7 @@
  */
 
 import {
-  ABILITIES, ABILITY_COLUMN_TABLES, ABILITY_LABELS, AC_BONUS_TYPES, BUFF_MOD_KEYS, abilityColumnName, abilityColumns, DERIVED, ESSENCE_SOURCES, FORWARD_BY_DERIVED, SAVE_BONUS_TYPES, bonusColumnName, diceString,
+  ABILITIES, ABILITY_COLUMN_TABLES, ABILITY_LABELS, AC_BONUS_TYPES, BUFF_MOD_KEYS, BUFF_TURN_KEYS, abilityColumnName, abilityColumns, DERIVED, ESSENCE_SOURCES, FORWARD_BY_DERIVED, SAVE_BONUS_TYPES, bonusColumnName, diceString,
   MAGIC_BONUS_BOXES, flatFootedLoss, skillLabel,
 } from '../rules.js';
 import {
@@ -718,10 +718,14 @@ export const FORMULA_FIELDS = [
       if (!b || typeof b !== 'object') return [];
       const own = String(b.name || '').trim() || `Buff ${i + 1}`;
       return [
-        ...BUFF_MOD_KEYS.filter(([key]) => stringFormula(b[key])).map(([key, label]) => ({
+        ...[...BUFF_MOD_KEYS, ...BUFF_TURN_KEYS].filter(([key]) => stringFormula(b[key])).map(([key, label]) => ({
           id: `buff-${i}-${key}`, place: `buff:${i}:${key}`, name: `${own}: ${label}`,
           formula: b[key], value: b[`${key}Num`], error: b[`${key}Error`],
         })),
+        ...(stringFormula(b.duration) && (b.lasts === 'time' || b.lasts === 'after') ? [{
+          id: `buff-${i}-duration`, place: `buff:${i}:duration`, name: `${own}: duration`,
+          formula: b.duration, value: b.durationNum, error: b.durationError,
+        }] : []),
         ...(b.bonuses || []).flatMap((row, j) => (row && stringFormula(row.value) ? [{
           id: `buff-${i}-bonus-${j}`, place: `buff:${i}:bonuses.${j}.value`, name: `${own}: ${row.target || 'bonus'}`,
           formula: row.value, value: row.valueNum, error: row.valueError,

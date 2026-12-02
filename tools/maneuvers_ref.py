@@ -1,6 +1,6 @@
 """Build the shared discipline catalogue from a workbook's maneuversRef tab.
 
-    python tools/maneuvers_ref.py <workbook.xlsx> [-o data/extensions/path-of-war-disciplines.json]
+    python tools/maneuvers_ref.py <workbook.xlsx> [-o private/extensions/path-of-war-disciplines.json]
 
 The tab is a reference table, not character data: it is byte-identical in every
 workbook (38 disciplines, 3,873 cells), so it is extracted once into a file every
@@ -96,7 +96,7 @@ def read_catalogue(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workbook", help="any workbook built on the campaign template")
-    parser.add_argument("-o", "--out", default="data/extensions/path-of-war-disciplines.json")
+    parser.add_argument("-o", "--out", default="private/extensions/path-of-war-disciplines.json")
     args = parser.parse_args()
 
     disciplines = read_catalogue(args.workbook)

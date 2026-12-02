@@ -17,6 +17,7 @@ import { esc, nameDatalist, portraitFrame } from '../html.js';
 import { runtime as extensionRuntime } from '../../extension-runtime.js';
 import { archetypesForClassRow } from '../../extensions.js';
 import { renderSessionBoard } from './session.js';
+import { sessionState } from '../../model/session.js';
 import { field } from '../fields.js';
 import { effectiveMythicTier, hitDieGain } from '../../rules.js';
 import { minus, signed } from '../format.js';
@@ -118,7 +119,7 @@ import { loadLine, weaponsPanel, wealthPanel } from './gear.js';
 import { playLogPanel } from '../play-log.js';
 import {
   ABILITIES, ABILITY_LABELS, ALT_ATTACK_OF, ATTACK_MODES, ATTACK_MODE_KEY,
-  ATTACK_MODE_LABELS, BONUS_TYPES, BUFF_MOD_KEYS, BUFF_TARGETS, CONDITIONS, CONDITION_CATS, GAME_SYSTEMS,
+  ATTACK_MODE_LABELS, BONUS_TYPES, BUFF_MOD_KEYS, BUFF_TARGETS, BUFF_TURN_KEYS, CONDITIONS, CONDITION_CATS, GAME_SYSTEMS,
   SIZE_MODIFIERS, WEAPON_GROUPS, WEAPON_FAMILIARITY, WEAPON_HANDEDNESS,
   ARMOR_PROFICIENCIES, SHIELD_PROFICIENCIES, attackModeTotal, castingNoun,
   conditionInfo, conditionTotals, fmt, prepStyle, skillConditionDelta, skillLabel, statModDelta,
@@ -126,6 +127,8 @@ import {
 import { hasTokens } from '../../inline.js';
 import { abilityCollapse, abilityHarm, blankClassRow, maneuverDcText, maneuverDetails } from '../../model.js';
 import { colorControl } from '../color-control.js';
+import { TONGUES, tonguesBox } from '../tongues-box.js';
+import { BUFF_LASTS, BUFF_UNITS, buffCounting, timeLeftText } from '../../model/trackers.js';
 import { AGE_CATEGORIES, campaignRules, isAntihero, levelProgress, specialtyInPlay, traitPlan } from '../../model/campaign.js';
 import { abilitySelect, area, check, num, autoNum, roField, roValue, select, text } from '../fields.js';
 import {
@@ -261,6 +264,10 @@ export function renderDashboardPanel(model, ctx) {
     };
     const ids = dashCardIds(model);
     const support = new Set(['quick', 'resources', 'conditions', 'buffs', 'effects', 'vancian', 'psionics', 'spheres', 'log']);
+    // The side panel shows one of two lists and stays on screen beside the
+    // cards. '' is its resting state: Status beside the board on a wide
+    // screen, a closed bar under it on a narrow one.
+    const side = ['status', 'reference'].includes(sessionState(model).folded.side) ? sessionState(model).folded.side : '';
     return `<div class="dashboard session-dashboard">
       <div class="dashtools span2">
         <button class="linkish" data-action="dash-arrange" aria-expanded="${ctx.dashArrange}">
@@ -269,13 +276,20 @@ export function renderDashboardPanel(model, ctx) {
       ${ctx.dashArrange ? dashArrangePanel(model) : ''}
       <div class="session-workspace">
         ${renderSessionBoard(model)}
-        <aside class="session-support" aria-label="Health, resources and effects">
-          ${ids.filter(id => support.has(id)).map(id => render[id]?.() || '').join('')}
+        <aside class="session-side" data-side="${side}" aria-label="Status and character reference">
+          <div class="session-side-tabs" role="group" aria-label="Side panel">
+            ${[['status', 'Status'], ['reference', 'Reference']].map(([key, label]) => `<button data-session-command="side" data-kind="${key}" aria-pressed="${side === key}">${label}</button>`).join('')}
+          </div>
+          <div class="session-side-body">
+            <div class="session-support" aria-label="Health, resources and effects">
+              ${ids.filter(id => support.has(id)).map(id => render[id]?.() || '').join('')}
+            </div>
+            <div class="session-reference" aria-label="Character reference">
+              ${ids.filter(id => !support.has(id)).map(id => render[id]?.() || '').join('')}
+            </div>
+          </div>
         </aside>
       </div>
-      <details class="session-reference" open><summary>Character reference</summary>
-        <div class="band">${ids.filter(id => !support.has(id)).map(id => render[id]?.() || '').join('')}</div>
-      </details>
     </div>`;
   }
 
@@ -475,7 +489,19 @@ function buffsPanel(model, ctx) {
     const typeOptions = Object.entries(BONUS_TYPES).filter(([k]) => k !== 'untyped').map(([k, t]) => [k, t.name]);
     const typeName = (b) => BONUS_TYPES[b.type]?.name?.toLowerCase() || String(b.type || '').trim().toLowerCase();
     const roundsLeft = (b) => Math.max(0, Math.floor(Number(b.rounds) || 0));
-    const counting = buffs.some((b) => b?.on && roundsLeft(b) > 0);
+    const counting = buffs.some(buffCounting);
+    // End combat shows while a ticked buff waits on it.
+    const inCombat = buffs.some((b) => b?.on && (b.lasts === 'combat' || b.held));
+    const timed = (b) => b.lasts === 'time' || b.lasts === 'after';
+    const lastsBadge = (b) => {
+      const left = roundsLeft(b);
+      // A buff counted in rounds reads in rounds; one in minutes or hours in those.
+      const text = timed(b) && b.unit !== 'rounds' ? timeLeftText(left) : `${left} round${left === 1 ? '' : 's'}`;
+      if (b.on && b.held) return `<span class="badge" title="The time starts when combat ends.">${esc(text)} after combat</span>`;
+      if (left) return `<span class="badge" title="Time left. The buff turns off when it runs out.">${esc(text)}</span>`;
+      if (b.on && b.lasts === 'combat') return '<span class="badge" title="End combat turns this buff off.">until combat ends</span>';
+      return '';
+    };
     // Collapsed, a buff is one line: tick, name, what it comes to. Opened, each
     // dial is a full-width formula field with its working, because the formulas
     // worth writing -- nested if(…) off hit points and essence -- need room.
@@ -492,8 +518,12 @@ function buffsPanel(model, ctx) {
             : row.target === 'sizeStacking' ? `${signed(v)} size (stacks)`
               : `${fmt(v)} ${targetLabels.get(row.target) || row.target}`);
       }
-      const out = bits.join(' · ') || 'no numbers yet';
-      return typeName(b) && bits.length ? `${out} (${typeName(b)})` : out;
+      const typed = bits.length;
+      // What it gives each turn is not a bonus, so it sits outside the type.
+      const turn = [b.turnHealNum ? `heal ${b.turnHealNum}` : '', b.turnTempHpNum ? `${b.turnTempHpNum} temporary hit points` : '']
+        .filter(Boolean).join(', ');
+      const out = bits.join(' · ') || (turn ? '' : 'no numbers yet');
+      return [typeName(b) && typed ? `${out} (${typeName(b)})` : out, turn && `${turn} each turn`].filter(Boolean).join(' · ');
     };
     const dial = (b, i, [key, label]) => `<label class="fld"><span>${label}</span>
       ${itemExpr(list, i, key, b, { width: '100%', placeholder: '0, or a formula' })}</label>`;
@@ -501,14 +531,13 @@ function buffsPanel(model, ctx) {
     // grid, tied to the open card by the shared highlight.
     const row = (b, i) => {
       const open = ctx.openBuff === i;
-      const left = roundsLeft(b);
       const stacking = cs.buffStacking?.[i] || [];
       return `<div class="buffcard${b.on ? '' : ' off'}${b.error ? ' invalid' : ''}${open ? ' open' : ''}">
         <div class="buffhead">
           ${itemCheck(list, i, 'on', b.on !== false)}
           <span class="bname">${esc(b.name || 'Unnamed buff')}</span>
           <span class="bsum hint" style="margin:0">${esc(summary(b))}</span>
-          ${left ? `<span class="badge" title="Rounds left. Next turn or Next round lowers it by one, and the buff turns off when it runs out.">${left} round${left === 1 ? '' : 's'}</span>` : ''}
+          ${lastsBadge(b)}
           ${stacking.length ? '<span class="badge">does not stack</span>' : ''}
           ${b.error ? `<span class="badge err" title="${esc(b.error)}">formula problem</span>` : ''}
           <span class="pair" style="margin-left:auto">
@@ -536,8 +565,13 @@ function buffsPanel(model, ctx) {
           <label class="fld"><span>Buff</span>${itemText(list, i, 'name', b.name, 'Citadel banner')}</label>
           <label class="fld"><span>Bonus type</span>${bonusTypeCell(list, i, 'type', b.type, typeOptions, 'Untyped',
     'title="Typed bonuses do not stack with another of the same type: only the largest counts. Untyped, dodge and circumstance stack."')}</label>
+          <label class="fld"><span>Lasts</span>${itemSelect(list, i, 'lasts', b.lasts || '', BUFF_LASTS.filter(([k]) => k), BUFF_LASTS[0][1])}</label>
+          ${timed(b) ? `<label class="fld"><span>Duration</span>${itemExpr(list, i, 'duration', b, { width: '100%', placeholder: 'e.g. level' })}</label>
+          <label class="fld"><span>Unit</span>${itemSelect(list, i, 'unit', b.unit || 'rounds', BUFF_UNITS.map(([k, label]) => [k, label]), null)}</label>` : ''}
           <label class="fld"><span>Rounds left</span>${itemNum(list, i, 'rounds', b.rounds)}</label>
           ${BUFF_MOD_KEYS.map((k) => dial(b, i, k)).join('')}
+          ${BUFF_TURN_KEYS.map((k) => dial(b, i, k)).join('')}
+          <label class="fld"><span>Each turn at</span>${itemSelect(list, i, 'turnAt', b.turnAt === 'end' ? 'end' : 'start', [['start', 'Start of turn'], ['end', 'End of turn']], null)}</label>
         </div>
         ${BUFF_MOD_KEYS.filter(([key]) => typeof b[key] === 'string' && b[key].trim() !== '')
     .map(([key, label]) => formulaMeta(model, label.toLowerCase(), b[key])).join('')}
@@ -547,9 +581,12 @@ function buffsPanel(model, ctx) {
         </div>
         <p class="hint">The bonus type applies to every number on this buff. Within a type, only the
           largest bonus counts, including the sheet's own bonuses on saves, AC and ability scores
-          (such as a cloak of resistance or worn armor). Penalties always count. Rounds left drops by
-          one on Next turn or Next round, and the buff turns off when it runs out. Leave it at 0 for a
-          buff that lasts until unticked.</p>
+          (such as a cloak of resistance or worn armor). Penalties always count.</p>
+        <p class="hint">Turning the buff on starts its duration. Rounds left drops by one on Next turn
+          or Next round, and the buff turns off when it runs out. A minute is 10 rounds and an hour
+          is 600. A card's routine can turn a buff on or off.</p>
+        <p class="hint">Each-turn healing and temporary hit points apply on Next turn or End turn.
+          The temporary hit points are also granted when the buff turns on and removed when it ends.</p>
         <p class="hint">Extra bonuses cover stats the dials do not. An ability score bonus also
           changes everything based on that modifier. <em>Size</em> has three types, which stack
           with each other; within one type only the largest counts. <em>True</em> changes the size
@@ -597,7 +634,11 @@ function buffsPanel(model, ctx) {
       <h3>Buffs ${cs.buffsOn ? `<span class="badge ok">${cs.buffsOn} on</span>` : ''}
         <span class="pair" style="margin-left:auto">
           ${counting ? `<button data-action="buff-round"
-            title="End the round. Every ticked buff with rounds left loses one.">Next round</button>` : ''}
+            title="End the round. Every ticked buff with rounds left loses one.">Next round</button>
+          ${[[10, '1 min', '1 minute passes'], [100, '10 min', '10 minutes pass'], [600, '1 hour', '1 hour passes']].map(([rounds, text, label]) => `<button data-action="buff-time" data-rounds="${rounds}" data-label="${label}"
+            title="${label}. Every ticked buff with time left loses that much.">${text}</button>`).join('')}` : ''}
+          ${inCombat ? `<button data-action="buff-combat-end"
+            title="Start the turns over and end the buffs that last until combat ends.">End combat</button>` : ''}
           <button data-action="buff-add">+ Add buff</button>
         </span>
       </h3>
@@ -615,12 +656,17 @@ function buffsPanel(model, ctx) {
   /** Every tracker as one row: name, its own meter, and the − n + controls. */
 function dashResourcesCard(model) {
     const trackers = model.trackers;
+    // Collapsed, the card is two columns of name and − n / max +, without the meters.
+    const full = isOpen(model, 'dash:resources', true);
     return `<section class="panel span2">
       <h3>Resources
-        <button data-view class="linkish" style="margin-left:auto" data-action="goto-trackers"
-          title="Open the Trackers tab to add or edit trackers.">+ New tracker</button>
+        <span class="pair" style="margin-left:auto">
+          ${foldButton(null, 'dash:resources', { open: full, cls: 'linkish', title: '', text: full ? 'Collapse' : 'Expand' })}
+          <button data-view class="linkish" data-action="goto-trackers"
+            title="Open the Trackers tab to add or edit trackers.">+ New tracker</button>
+        </span>
       </h3>
-      <div class="dashtrackers">
+      <div class="dashtrackers${full ? '' : ' compact'}">
         ${trackers.map((t) => trackerLine(t, { movable: true })).join('') || '<p class="empty">No trackers yet. Add one on the Trackers tab.</p>'}
       </div>
     </section>`;
@@ -834,7 +880,7 @@ function dashQuickCard(model, ctx) {
     hp.shift ? `Base ${hp.baseCurrent}/${hp.baseMax}. Negative levels and buffs change both current and maximum hit points.` : 'Current over maximum')}
         ${fig('Temp', hp.temp || '—', hp.tempGranted
     ? `${hp.typedTemp} of your own and ${hp.tempGrantLeft} of ${hp.tempGranted} granted by a rule. Damage uses these first.`
-    : 'Temporary hit points. Damage uses these first. They do not stack; the highest applies.')}
+    : `Temporary hit points. Damage uses these first. ${campaignRules(model.data).tempHpStack ? 'They stack with other sources.' : 'They do not stack; the highest applies.'}`)}
         ${fig('Nonlethal', hp.nonlethal || '—', 'You fall unconscious when nonlethal damage equals your current hit points.')}
         ${fig('Dead at', minus(hp.deathAt), `−(Con ${hp.conScore}${hp.deathBonus ? ` + ${hp.deathBonus}` : ''}). You fall unconscious at 0.`,
     hp.dying ? 'bad' : '')}
@@ -849,7 +895,7 @@ function dashQuickCard(model, ctx) {
         <button data-action="quick-heal"
           title="Heal up to maximum hit points. Healing also removes the same amount of nonlethal damage.">Heal</button>
         <button data-action="quick-temp"
-          title="Gain temporary hit points. They do not stack; you keep the higher amount.">+ Temp</button>
+          title="Gain temporary hit points. ${campaignRules(model.data).tempHpStack ? 'They stack with other sources.' : 'They do not stack; you keep the higher amount.'}">+ Temp</button>
         <span class="dashsep" aria-hidden="true"></span>
         ${restButtons()}
       </div>
@@ -1326,6 +1372,10 @@ function specialtyPanel(model) {
    * and the order is the player's -- a chip can be dragged past its
    * neighbours by the grip, which is what keeps the trade tongues at the front
    * and the dead ones at the back.
+   *
+   * Under either is the button for saying a line in one of them and reading
+   * one somebody else said (ui/tongues-box.js). It is there folded or open
+   * because it is used at the table, which is when the panel is folded.
    */
 function languagesPanel(model) {
     const c = model.data;
@@ -1362,6 +1412,7 @@ function languagesPanel(model) {
             placeholder="No languages yet." aria-label="Every language spoken">${esc(spoken.join(', '))}</textarea>
           <button data-view data-copy="languages" title="Copy the list.">Copy</button>
         </div>
+        ${tonguesBox(model)}
       </section>`;
     }
     return `<section class="panel">
@@ -1376,6 +1427,7 @@ function languagesPanel(model) {
           error: slots.extraError,
           title: 'A number or a formula, e.g. floor(level / 2)',
         }))}
+        ${field('Any other language', select('identity.tongues', i.tongues, TONGUES, 'Not understood'))}
       </div>
       <div class="langlist">
         ${langs.map((l, li) => `<span class="lang" data-rowdrop="identity.languages|${li}" data-rowaxis="x">
@@ -1391,7 +1443,9 @@ function languagesPanel(model) {
       </div>
       <p class="hint">Native languages are free. You get one slot per point of Int bonus and one per
         Linguistics rank. <strong>Extra</strong> takes a number or a formula for slots a race
-        or a trait adds.</p>
+        or a trait adds. <strong>Any other language</strong> is for magic that does the understanding:
+        it decides what <strong>Speak and understand</strong> will translate, and takes no slot.</p>
+      ${tonguesBox(model)}
     </section>`;
   }
 

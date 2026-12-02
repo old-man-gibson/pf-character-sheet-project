@@ -626,7 +626,7 @@ console.log('merge -- later packs win by name, tables concatenate');
     both.entries[0].text, undefined);
 }
 
-console.log('bundled -- the shipped packs load through the index and merge cleanly');
+console.log('bundled -- the repository ships no packs');
 {
   // `fileURLToPath` rather than trimming the scheme off by hand: a Windows file
   // URL is file:///C:/... and a POSIX one file:///home/..., so the same strip
@@ -642,51 +642,9 @@ console.log('bundled -- the shipped packs load through the index and merge clean
   // Pinned to the repository's own folder: a checkout may also hold a
   // `private/extensions/`, and this block is about what is shipped.
   const packs = await loadBundledExtensions(base, { fetcher, folders: ['data/extensions/'] });
-  /*
-   * Five. Deck manipulations and the Alternate Training techniques moved to
-   * `private/extensions/` on 2026-09-02: they were the only bundled packs
-   * carrying *rules prose*, and the engine ships content-free. The techniques
-   * came back on 2026-10-12: a deployment has to carry them for the Alternate
-   * Training tab to offer anything, and they are the group's own material,
-   * so that pack is the one exception. Everything else is structure: Path of
-   * War's 76 KB and the casting tables' 54 KB are names, levels and numbers,
-   * and the only prose in any of them is the pack's own one-line description.
-   */
-  const SHIPPED_PROSE = ['alt-training-techniques'];
-  ok('five bundled packs', packs.length === 5);
-  check('ids follow the index', packs.map((p) => p.id).sort(), ['alt-training-techniques', 'iron-chef-ingredients', 'path-of-war-disciplines', 'psionic-manifesting-tables', 'vancian-casting-tables']);
-  const m = mergeTables(packs);
-  check('30 disciplines, 34 casting tables, 5 curves, 5 techniques and no manipulations shipped', [m.maneuvers.disciplines.length, m.vancian.classes.length, m.psionics.curves.length, m.cardcasting.manipulations.length, m.altTraining.techniques.length], [30, 34, 5, 0, 5]);
-
-  /*
-   * The reason the rest went, stated as a number rather than a promise:
-   * nothing the app ships may carry somebody else's rules text. Counted over
-   * every prose field in every bundled pack outside the one exception, and
-   * generous about what counts as one.
-   */
-  const shippedProse = (() => {
-    let n = 0;
-    const walk = (o) => {
-      if (!o || typeof o !== 'object') return;
-      for (const [k, v] of Object.entries(o)) {
-        if (typeof v === 'string' && /^(text|note|desc|body)$/.test(k)) n += v.length;
-        else if (v && typeof v === 'object') walk(v);
-      }
-    };
-    for (const p of packs) if (!SHIPPED_PROSE.includes(p.id)) walk(p);
-    return n;
-  })();
-  ok('and no other bundled pack carries rules text', shippedProse === 0);
-  setManeuverCatalogue(m.maneuvers);
-  ok('the catalogue answers by discipline name', disciplineEntries('Broken Blade').length > 0);
-  // The bundled catalogue is names and types only: the rules text of 1,033
-  // publisher maneuvers is not ours to ship, and this is the check that says
-  // so if somebody ever pastes it in.
-  const bundled = disciplineEntries('Broken Blade');
-  ok('every bundled entry has a type', bundled.every((e) => e.type !== ''));
-  check('and no bundled entry carries rules text',
-    bundled.filter((e) => ['action', 'range', 'target', 'duration', 'save', 'dc', 'text']
-      .some((k) => (e[k] || '') !== '')).length, 0);
+  // Players import the packs they use. The index stays, with an empty list,
+  // so a deployment can still add its own.
+  check('the shipped index lists no packs', packs, []);
   const none = await loadBundledExtensions(new URL('nowhere/', base), { fetcher });
   check('a missing index is no packs', none, []);
 }

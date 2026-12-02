@@ -410,6 +410,20 @@
 .session-dashboard { display: grid; gap: 18px; }
 .session-workspace { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 22px; align-items: start; }
 .session-board, .session-support { min-width: 0; }
+/* Status and the character reference share one panel that stays on screen
+   while the cards scroll: pinned beside the board, scrolling inside itself. */
+.session-side { min-width: 0; position: sticky; top: calc(var(--cs-sticky-top) + var(--cs-rail-clear, 10px)); z-index: 6;
+  display: flex; flex-direction: column; max-height: calc(var(--cs-view-height) - var(--cs-rail-clear, 10px) - var(--cs-wrap-pad, 14px) - 2px); }
+.session-side-tabs { display: flex; gap: 6px; padding-bottom: 10px; flex: none; }
+.session-side-tabs button { flex: 1; }
+.session-side-body { overflow-y: auto; overscroll-behavior: contain; min-height: 0; scrollbar-gutter: stable; }
+.session-reference { display: grid; gap: 12px; }
+.session-reference > .span2 { grid-column: auto; }
+.session-side[data-side="reference"] .session-support, .session-side:not([data-side="reference"]) .session-reference { display: none; }
+/* Beside the board the panel is never closed, so its resting state reads as Status. */
+@media (min-width: 1051px) {
+  .session-side[data-side=""] button[data-kind="status"] { background: var(--cs-accent-soft); border-color: var(--cs-accent); color: var(--cs-accent); }
+}
 .session-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
 .session-eyebrow { color: var(--cs-accent); font-size: .75rem; letter-spacing: .12em; font-weight: 700; }
 .session-heading h2 { font-size: 1.6rem; margin: 4px 0 0; }
@@ -424,7 +438,7 @@
 .session-pool button { min-width: 30px; margin-right: 4px; }
 .session-rule { font-size: .8rem; color: var(--cs-muted); margin: 10px 0; }
 .session-settings { margin-bottom: 22px; }
-.session-settings > summary, .session-reference > summary { padding: 10px 0; cursor: pointer; color: var(--cs-muted); }
+.session-settings > summary { padding: 10px 0; cursor: pointer; color: var(--cs-muted); }
 .session-settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 .session-settings label, .session-editor label { display: grid; gap: 5px; margin: 10px 0; font-size: .85rem; }
 .session-settings input, .session-editor input, .session-editor textarea, .session-editor select { width: 100%; min-width: 0; box-sizing: border-box; }
@@ -433,7 +447,8 @@
 .session-group > summary { cursor: pointer; padding: 8px 0; font-size: 1.05rem; font-weight: 650; }
 .session-group > summary small { float: right; font-size: .8rem; font-weight: 400; color: var(--cs-muted); }
 .session-board { container-type: inline-size; }
-.session-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; }
+/* Cards in a row share its height, so their Use rows line up. */
+.session-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
 .session-options > .session-width-2 { grid-column: span 2; }
 .session-options > .session-width-3 { grid-column: span 3; }
 @container (max-width: 780px) {
@@ -444,6 +459,8 @@
   .session-options { grid-template-columns: minmax(0,1fr); }
   .session-options > .session-width-2, .session-options > .session-width-3 { grid-column: span 1; }
 }
+/* A card being edited takes the whole row, at every width. */
+.session-options > :has(.session-editor) { grid-column: 1 / -1; }
 .session-chain-pending { border: 1px solid var(--cs-accent); border-radius: 8px; padding: 16px; margin-bottom: 18px; background: var(--cs-panel); }
 .session-chain-step, .session-link-row { padding: 12px 0; border-bottom: 1px solid var(--cs-line); }
 .session-chain-step p { font-size: .85rem; color: var(--cs-muted); }
@@ -463,12 +480,19 @@
 .session-step-head select + select { flex: 1 1 9rem; min-width: 0; }
 .session-step[data-when="then"] > .session-step-head select:first-child { font-weight: 600; }
 .session-step-more { margin: 4px 0 0; }
+.session-step-more > summary { cursor: pointer; color: var(--cs-muted); font-size: .8rem; }
+/* The buff's own length, under the step that turns it on. */
+.session-step-buff { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: end; margin: 6px 0 0; }
+.session-editor .session-step-buff label, .session-step-buff label { margin: 0; flex: 1 1 9rem; }
+.session-step-head select[data-step-field="buffOff"] { flex: 0 0 auto; width: auto; }
 .session-step-add { flex: 0 0 auto; font-size: .8rem; white-space: nowrap; }
 .session-routine-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 0 14px 12px; font-size: .85rem; }
 .session-routine-line small { color: var(--cs-muted); text-transform: uppercase; font-size: .66rem; letter-spacing: .04em; }
 .class-actions > details > summary { font-weight: 650; padding: 12px 0; cursor: pointer; }
 .class-actions > details { border-top: 1px solid var(--cs-line); padding-bottom: 12px; }
-.session-option { background: var(--cs-panel); border: 1px solid var(--cs-line); border-radius: 8px; overflow: hidden; }
+.session-option { background: var(--cs-panel); border: 1px solid var(--cs-line); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+/* The handle and the tag float beside the title, so they need a block of their own. */
+.session-card-head { display: flow-root; }
 .session-drag { float: right; margin: 7px; cursor: grab; touch-action: none; user-select: none; color: var(--cs-muted); padding: 3px 8px; font-size: 1.2rem; }
 .session-drag:active { cursor: grabbing; }
 .session-choice { min-width: 0; border: 1px solid var(--cs-accent); border-radius: 8px; background: var(--cs-panel); }
@@ -486,8 +510,11 @@
 .session-drop-before { box-shadow: 0 -4px 0 var(--cs-accent); }
 .session-drop-after { box-shadow: 0 4px 0 var(--cs-accent); }
 .session-drop-inside { outline: 2px solid var(--cs-accent); outline-offset: -2px; background: var(--cs-accent-soft); }
-.session-option > details > summary { cursor: pointer; padding: 14px; font-weight: 650; overflow-wrap: anywhere; }
-.session-option summary small { display: block; color: var(--cs-muted); font-weight: 400; margin-top: 6px; }
+.session-card-head > details > summary { cursor: pointer; padding: 14px 14px 12px; font-weight: 650; overflow-wrap: anywhere; }
+.session-option summary > small { display: block; color: var(--cs-muted); font-weight: 400; margin-top: 6px; }
+/* Nothing under the title: no arrow, and the title is not a button. */
+.session-card-plain > summary { list-style: none; cursor: default; pointer-events: none; }
+.session-card-plain > summary::-webkit-details-marker { display: none; }
 /* The action type on the card itself, in that type's hue, so a folded card and
    a card inside a choice group still say what they spend -- and the counter
    tile it spends wears the same hue on its top edge. */
@@ -546,18 +573,19 @@
 .dashcols-2 .statline .value .dim { display: block; white-space: normal; font-size: .72rem; line-height: 1.3; }
 .dashabilities { grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); gap: 2px 14px; }
 .session-field-error { color: var(--cs-bad); font-size: .75rem; line-height: 1.35; }
-/* The editor in three named groups -- Rolls, Details, Cost -- with placement
-   (type, width, group) folded above them and the formula notes behind a line. */
-.session-fields { border: 0; border-top: 1px solid var(--cs-line); margin: 14px 0 0; padding: 4px 0 0; min-width: 0; }
-.session-fields > legend { font-size: .7rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--cs-muted); padding: 0 8px 0 0; }
-.session-placement { margin-top: 6px; }
-.session-placement > summary, .session-help > summary { cursor: pointer; color: var(--cs-muted); font-size: .85rem; padding: 4px 0; }
-.session-placement > summary small { color: var(--cs-muted); font-size: .8rem; margin-left: 6px; }
+/* The editor is a list of sections -- Rolls, Details, Cost, Routine, Layout --
+   each closed on a line that says what it holds. */
+.session-sec { border-top: 1px solid var(--cs-line); }
+.session-sec > summary { cursor: pointer; padding: 9px 0; font-size: .9rem; font-weight: 650; }
+.session-editor .session-sec > summary small { display: inline; margin: 0 0 0 8px; color: var(--cs-muted); font-size: .8rem; font-weight: 400; }
+.session-sec[open] { padding-bottom: 10px; }
+.session-editor-foot { display: flex; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--cs-line); padding-top: 12px; }
+.session-help > summary { cursor: pointer; color: var(--cs-muted); font-size: .85rem; padding: 4px 0; }
 .session-help { margin-top: 4px; }
 .session-help > summary { font-size: .78rem; }
 .session-help .hint { margin: 6px 0 0; }
 .session-editor label:has(.session-field-error) input { border-color: var(--cs-bad); }
-.session-option-use { display: flex; align-items: center; gap: 10px; padding: 0 14px 12px; }
+.session-option-use { display: flex; align-items: center; gap: 10px; padding: 0 14px 12px; margin-top: auto; }
 .session-roll-values { display: flex; flex-wrap: wrap; gap: 10px 20px; padding: 0 14px 12px; }
 .session-roll-values > span { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .session-roll-values strong { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -569,12 +597,14 @@
 .session-copy-all { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; padding: 3px 9px; }
 .session-roll-error { padding: 0 14px; color: var(--cs-bad); font-size: .85rem; }
 .session-option-use small { color: var(--cs-muted); font-size: .78rem; }
-.session-option-use button { border-color: var(--cs-accent); min-width: 52px; }
-.session-option.unavailable .session-option-use button { border-color: var(--cs-line); }
+.session-option-use button { min-width: 52px; }
+.session-option-use button.primary { min-width: 72px; font-weight: 650; }
+.session-option-use button.primary:disabled { background: none; border-color: var(--cs-line); color: var(--cs-muted); }
+.session-option-use small:empty { display: none; }
 .session-description { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 14px; line-height: 1.6; }
 .session-source { color: var(--cs-muted); padding: 0 14px; font-size: .8rem; }
-.session-editor { padding: 12px 14px; }
-.session-editor > summary { cursor: pointer; color: var(--cs-muted); }
+.session-editor { padding: 0 14px 12px; }
+.session-option-use .session-edit, .session-choice > header .session-edit { margin-left: auto; min-width: 0; border-color: var(--cs-line); font-size: .8rem; }
 .session-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .session-add select { max-width: 100%; min-width: 0; flex: 1; }
 .session-support { display: grid; gap: 12px; }
@@ -584,10 +614,23 @@
 .session-support .dashtracker .tname { max-width: none; white-space: normal; font-size: .9rem; }
 .session-support .dashmeter { grid-column: 1 / -1; grid-row: 2; }
 .session-support .dashtracker .tracker-controls { grid-column: 2; grid-row: 1; }
-.session-reference > summary { font-size: 1rem; border-top: 1px solid var(--cs-line); }
+/* Under the board the panel is a bar at the foot of the view. A press on
+   either button opens that list over the cards, which keep their place. */
 @media (max-width: 1050px) {
   .session-workspace { grid-template-columns: minmax(0, 1fr); }
-  .session-support { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); align-items: start; }
+  .session-support, .session-reference { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); align-items: start; }
+  .session-side { top: auto; bottom: 0; max-height: min(70svh, calc(var(--cs-view-height) - var(--cs-rail-clear, 10px) - 60px));
+    margin-inline: calc(-1 * var(--cs-wrap-pad, 14px)); padding: 8px var(--cs-wrap-pad, 14px) 0; background: var(--cs-bg); border-top: 1px solid var(--cs-line); box-shadow: 0 -8px 18px rgb(0 0 0 / .28); }
+  .session-side-tabs { order: 2; padding: 8px 0; }
+  .session-side-tabs button { padding-block: 9px; }
+  .session-side[data-side=""] { padding-top: 0; box-shadow: none; }
+  .session-side[data-side=""] .session-side-body { display: none; }
+}
+@media print {
+  .session-side { position: static; max-height: none; box-shadow: none; }
+  .session-side-tabs { display: none; }
+  .session-side-body { overflow: visible; display: block !important; }
+  .session-side .session-support, .session-side .session-reference { display: grid !important; margin-bottom: 12px; }
 }
 @media (max-width: 550px) {
   .session-budget { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -610,6 +653,14 @@
 .dashtracker.invalid .tname { color: var(--cs-bad); }
 .dashtracker .tname { font-weight: 620; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 11rem; }
 .dashtracker .dashmeter { min-width: 3rem; }
+/* Collapsed: two columns of name and − n / max +, no meters. */
+.dashtrackers.compact, .session-support .dashtrackers.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; }
+.dashtrackers.compact .dashtracker, .session-support .dashtrackers.compact .dashtracker { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 2px 0; border-bottom: 0; }
+.dashtrackers.compact .dashmeter, .dashtrackers.compact .tname .grip { display: none; }
+.dashtrackers.compact .tname, .session-support .dashtrackers.compact .tname { grid-area: 1 / 1; max-width: none; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; font-size: .85rem; }
+.dashtrackers.compact .tracker-controls { grid-area: 1 / 2; gap: 3px; }
+.dashtrackers.compact .tracker-controls input { width: 2.6rem; padding-inline: 4px; text-align: center; }
+.dashtrackers.compact .tracker-controls button { min-width: 0; padding: 2px 7px; }
 /* Buffs: one line collapsed, a roomy editor open -- long formulas need width. */
 /* Buffs pack shoulder to shoulder and never move: the editor is its own
    full-width block under the grid, tied to the open card by the highlight. */
@@ -4525,6 +4576,38 @@ input.autonum.auto::placeholder { color: var(--cs-accent); opacity: 1; font-weig
 .langcopy { display: flex; gap: 6px; align-items: flex-start; margin-top: 2px; }
 .langcopy .ro { flex: 1; min-width: 0; }
 .langcopy textarea.ro { resize: none; overflow: hidden; line-height: 1.4; }
+
+/* Under the languages, a button; behind it, a dialog for saying a line in one
+   of them and reading one somebody else said (ui/tongues-box.js). A <dialog>
+   for the reason the palette is one, and wide because the panel it is opened
+   from is not: two columns where there is room, each a box to type in and the
+   boxes that answer it. A line in a script is set large. Most of these
+   scripts are drawn small, and it is the line that gets read and copied. */
+.tonguesopen { margin-top: 10px; }
+dialog.tongues {
+  position: fixed; inset: 0; margin: 6vh auto auto; padding: 0; border: 0;
+  width: min(64rem, 96vw); max-height: 88vh;
+  background: transparent; color: var(--cs-text); font-family: var(--cs-font);
+  overflow: visible;
+}
+dialog.tongues::backdrop { background: rgba(6, 8, 13, 0.55); backdrop-filter: blur(2px); }
+.tonguesbox {
+  background: var(--cs-panel); border: 1px solid var(--cs-accent);
+  border-radius: var(--cs-radius); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  padding: 14px 18px 18px; max-height: 88vh; overflow: auto;
+}
+.tonguesbox > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.tonguesbox > header h2 { margin: 0; font-size: 1rem; color: var(--cs-accent); }
+.tonguesbox > header button { padding: 0 10px; font-size: 1.2rem; line-height: 1.6; }
+.tonguesbody { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: 16px 28px; }
+.tonguesside { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tonguesside h4 { margin: 0; }
+.tonguesside > textarea { width: 100%; min-height: 5.5rem; resize: vertical; font-size: 1rem; line-height: 1.5; }
+.tonguesside .pair { flex-wrap: wrap; }
+.tonguesout { display: flex; flex-direction: column; gap: 3px; }
+.tonguesout .langcopy { margin-top: 0; }
+.tonguesout textarea.ro { text-align: left; font-weight: normal; resize: none; overflow: hidden; font-size: 1rem; line-height: 1.5; min-height: 2.6rem; }
+.tonguesside textarea.tonguescript { font-size: 1.6rem; line-height: 1.6; }
 
 /* Proficiencies: rows of toggle chips, weapons on the left, armor and shields
    on the right, and the specific weapons as a chip list like the languages.

@@ -102,6 +102,7 @@ const PRINT_WIDTH_LANDSCAPE = 1045;
 import * as rows from './ui/rows.js';
 import { bindDrag, half, side } from './ui/drag.js';
 import { showBrackets, hideBrackets } from './ui/brackets.js';
+import { bindTonguesBox } from './ui/tongues-box.js';
 import { breakdownHtml, placeAt } from './ui/breakdown-popover.js';
 import { talentPopHtml } from './ui/talents.js';
 import { blankDraft, blankView } from './ui/view-state.js';
@@ -118,6 +119,7 @@ import { bindSessionBoard } from './ui/panels/session.js';
 import { bindClassActions } from './ui/class-actions.js';
 import { bindChains } from './ui/session-chains.js';
 import { sessionRollSpec } from './model/session-rolls.js';
+import { blankBuff } from './model/trackers.js';
 import { appendDiceText, appendListText } from './model/subsystems/cardcasting.js';
 import { castPickArg, followCastPick } from './ui/cast-pick.js';
 import * as combat from './ui/panels/combat.js';
@@ -386,7 +388,7 @@ function readControl(input) {
  * only cost time. The biggest grids run to several thousand inputs, where a
  * needless rebuild is plainly laggy.
  */
-const AFFECTS_DERIVED = /^(campaign|vmc|occupation|abilities|attack|saves|defenses|carry|hp|conditions|buffs|effects|statsBuild|abilityColumns|progressionPicks|mythic|mythicStatPicks|progression|skills|skillBudget|weapons|classes|equipment|crafting|akashic|maneuvers|vancian|psionics|cardcasting|altTraining|techniques|cooking|wealth|familiar|animalCompanion|eidolon|conjured|training|specialtySkills|backgroundSkills|traitSlots|raceTraits|formulaNotes|extras|monster|identity\.(level|ageCategory|xp|milestones|size|heroPoints|antihero|primordiaTechnique|speeds|languageExtra|languages|proficiencies))/;
+const AFFECTS_DERIVED = /^(campaign|vmc|occupation|abilities|attack|saves|defenses|carry|hp|conditions|buffs|effects|statsBuild|abilityColumns|progressionPicks|mythic|mythicStatPicks|progression|skills|skillBudget|weapons|classes|equipment|crafting|akashic|maneuvers|vancian|psionics|cardcasting|altTraining|techniques|cooking|wealth|familiar|animalCompanion|eidolon|conjured|training|specialtySkills|backgroundSkills|traitSlots|raceTraits|formulaNotes|extras|monster|identity\.(level|ageCategory|xp|milestones|size|heroPoints|antihero|primordiaTechnique|speeds|languageExtra|languages|tongues|proficiencies))/;
 
 /**
  * The input types a caret can be put back into after a re-render.
@@ -659,6 +661,11 @@ export class CharacterSheetElement extends HTMLElement {
    * ({ until: 'release' | 'picker', timer }), or null; see `#oweRender`.
    */
   #renderOwed = null;
+  /**
+   * Text being dragged out of one of the sheet's boxes
+   * ({ source, target, owed }), or null; see `#onTextDragStart`.
+   */
+  #textDrag = null;
   /** Each deck face's last measured height, by its `data-face` key, so a redraw's placeholders are exact (see `#watchFaces`). */
   #faceHeights = new Map();
   /** Each face's last observed height, drawn or placeholder, for the hand-rolled anchoring in `#watchFaces`. */
@@ -975,6 +982,10 @@ export class CharacterSheetElement extends HTMLElement {
     const rail = this.shadowRoot.querySelector('.tabrail');
     const wrap = this.shadowRoot.querySelector('.wrap');
     if (!rail || !wrap) return;
+    // What a pinned panel has to clear under the top of the view: the tab bar
+    // when it lies over the panels, next to nothing when it stands beside them.
+    const clear = `${this.#railClearance()}px`;
+    if (this.style.getPropertyValue('--cs-rail-clear') !== clear) this.style.setProperty('--cs-rail-clear', clear);
     if (getComputedStyle(wrap).display !== 'grid') { rail.style.removeProperty('height'); return; }
     // The window when the page scrolls; the box the sheet scrolls in when it
     // has one (the app page). Measured against the window there, a rail that
@@ -1005,6 +1016,9 @@ export class CharacterSheetElement extends HTMLElement {
     // On the document, so a press let go of off the sheet still ends.
     this.ownerDocument.addEventListener('pointerup', this.#onPointerUp, true);
     this.ownerDocument.addEventListener('pointercancel', this.#onPointerUp, true);
+    this.shadowRoot.addEventListener('dragstart', this.#onTextDragStart, true);
+    this.shadowRoot.addEventListener('drop', this.#onTextDrop, true);
+    this.ownerDocument.addEventListener('dragend', this.#onTextDragEnd, true);
     // Column edges can be dragged on every table; the widths are a browser
     // preference, kept beside the roll format rather than in any document.
     this.#unbindColumnResize = bindColumnResize(this.shadowRoot,
@@ -1046,6 +1060,9 @@ export class CharacterSheetElement extends HTMLElement {
     this.shadowRoot.removeEventListener('pointerdown', this.#onPointerDownAway, true);
     this.ownerDocument.removeEventListener('pointerup', this.#onPointerUp, true);
     this.ownerDocument.removeEventListener('pointercancel', this.#onPointerUp, true);
+    this.shadowRoot.removeEventListener('dragstart', this.#onTextDragStart, true);
+    this.shadowRoot.removeEventListener('drop', this.#onTextDrop, true);
+    this.ownerDocument.removeEventListener('dragend', this.#onTextDragEnd, true);
     this.#unbindColumnResize?.();
     this.#unbindColumnResize = null;
     this.ownerDocument.removeEventListener('scroll', this.#onViewportChange, true);
@@ -2525,6 +2542,7 @@ export class CharacterSheetElement extends HTMLElement {
   }
 
   #rerender(activeInput) {
+    if (this.#heldForTextDrag()) return;
     const key = controlKey(activeInput);
     const caret = activeInput?.selectionStart ?? null;
     /*
@@ -2768,6 +2786,7 @@ export class CharacterSheetElement extends HTMLElement {
 
   #render() {
     if (!this.#model) return;
+    if (this.#heldForTextDrag()) return;
     // The picker a search list hangs under is about to be replaced.
     this.#closeSearchList();
     if (this.#renderOwed) clearTimeout(this.#renderOwed.timer);
@@ -4619,8 +4638,6 @@ export class CharacterSheetElement extends HTMLElement {
       const name = { current: 'hit points', temp: 'temporary hit points', nonlethal: 'nonlethal damage' }[m[1]];
       return `${name} ${d.hp?.[m[1]] ?? 0} → ${value ?? 0}`;
     }
-    m = /^buffs\.(\d+)\.on$/.exec(path);
-    if (m) return `${d.buffs?.[Number(m[1])]?.name || 'buff'} ${value ? 'on' : 'off'}`;
     // Ability damage and drain are taken at the table like hit points.
     m = /^abilities\.(str|dex|con|int|wis|cha)\.(damage|drain)$/.exec(path);
     if (m) {
@@ -5492,6 +5509,8 @@ export class CharacterSheetElement extends HTMLElement {
     // because the player clicked somewhere else must not hand focus back to
     // the cell they were leaving.
     this.#lastPress = { target: path[0] || null, at: Date.now(), up: 0 };
+    // A new press means any text drag is over, whether or not it said so.
+    if (this.#textDrag) this.#endTextDrag(this.#textDrag);
     // A press on a text box may be on its resize grip; `#onPointerUp` looks
     // at the box's height again to tell.
     const box = path[0];
@@ -5541,6 +5560,49 @@ export class CharacterSheetElement extends HTMLElement {
     this.#tabColorFor = null;
     this.#render();
   };
+
+  /**
+   * Text dragged from one box and dropped in another. The browser moves it:
+   * the words go into the box dropped on, which says nothing until it is
+   * left, and come out of the box they were in, which reports its change at
+   * once. Drawing the sheet for that change put the box dropped on back to
+   * what was saved, so the words were in neither. While the drag lasts no
+   * render runs; when it ends the box dropped on reports its change too, and
+   * the sheet is drawn once with both.
+   */
+  #onTextDragStart = (e) => {
+    const source = e.composedPath()[0];
+    this.#textDrag = source?.matches?.('input, textarea') ? { source, target: null, owed: false } : null;
+  };
+
+  #onTextDrop = (e) => {
+    const drag = this.#textDrag;
+    const target = e.composedPath()[0];
+    if (drag && target !== drag.source && target?.matches?.('input, textarea')) drag.target = target;
+  };
+
+  // A task later, so the box the words left has reported its change.
+  #onTextDragEnd = () => {
+    const drag = this.#textDrag;
+    if (drag) setTimeout(() => this.#endTextDrag(drag), 0);
+  };
+
+  #endTextDrag(drag) {
+    if (this.#textDrag !== drag) return;
+    this.#textDrag = null;
+    if (!drag.owed) return;
+    const to = drag.target?.isConnected ? drag.target : null;
+    if (to) to.dispatchEvent(new Event('change', { bubbles: true }));
+    // That change may have drawn the sheet already; the old boxes are gone if so.
+    if (drag.source.isConnected) this.#rerender(to || this.shadowRoot.activeElement);
+  }
+
+  /** Whether a render must wait for a text drag to end; asking marks it owed. */
+  #heldForTextDrag() {
+    if (!this.#textDrag) return false;
+    this.#textDrag.owed = true;
+    return true;
+  }
 
   /**
    * The end of a press, for `#oweRender`: when it let go, and the render it
@@ -6270,7 +6332,10 @@ export class CharacterSheetElement extends HTMLElement {
         const [list, index, field] = input.dataset.item.split('|');
         const value = readControl(input);
         const play = this.#fieldPlayLabel(`${list}.${index}.${field}`, value);
-        if (play) this.#model.play(play, () => this.#model.setItem(list, Number(index), field, value));
+        // A buff's tick starts or stops its duration, so it has its own switch.
+        if (list === 'buffs' && field === 'on') this.#model.switchBuff(Number(index), !!value);
+        else if (list === 'buffs' && ['lasts', 'duration', 'unit'].includes(field)) this.#model.setBuffDuration(Number(index), field, value);
+        else if (play) this.#model.play(play, () => this.#model.setItem(list, Number(index), field, value));
         else this.#model.setItem(list, Number(index), field, value);
         const filled = this.#fillNoteFor(input);
         /*
@@ -6571,6 +6636,7 @@ export class CharacterSheetElement extends HTMLElement {
 
     this.#bindReadOnlyBoxes(root);
     this.#bindTableWraps(root);
+    bindTonguesBox(root, this.#model);
 
     // Generated Discord posts, and the folded language list: hand the text to
     // the clipboard, or select it when the browser refuses (a page served over
@@ -8711,13 +8777,19 @@ export class CharacterSheetElement extends HTMLElement {
         break;
       case 'buff-add':
         this.#view.openBuff = (this.#model.data.buffs || []).length;
-        this.#model.listAdd('buffs', {
-          name: '', on: true, type: '', rounds: '', attack: 0, damage: 0, ac: 0, saves: 0, skills: 0, initiative: 0, note: '', bonuses: [],
-        });
+        this.#model.listAdd('buffs', blankBuff());
         this.#render();
         break;
       case 'buff-round':
         this.#model.buffRound();
+        this.#render();
+        break;
+      case 'buff-time':
+        this.#model.passTime(Number(button?.dataset.rounds) || 0, button?.dataset.label || 'Time passes');
+        this.#render();
+        break;
+      case 'buff-combat-end':
+        this.#model.endCombat();
         this.#render();
         break;
       case 'buff-bonus-add': {

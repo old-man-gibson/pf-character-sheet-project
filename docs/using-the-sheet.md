@@ -373,9 +373,14 @@ straight there (*xp*, *milestones*, *trials* and *hit points* find it too).
 | **Mythic feats** | odd tiers | *Even tiers*, or *Every N tiers* (1 is every tier; 3 is tiers 3, 6 and 9). The Mythic Feats table labels each tier with what it grants. |
 | **What a tier grants** | the table's | *Core*: a path ability every tier and +2 to an ability on even ones, with no path power; a tier with no mythic feat has its slot greyed and what is written there waits. |
 | **Automatic Bonus Progression** | the table's | Off, no resistance, deflection or natural armour from the ladder and no prowess picks; the Stats tab drops those columns and the prowess panel. *Core (Unchained)* adds armour and weapon attunement, ticked on the Stats tab (two items split the bonus from 8th; none ticked, the worn armour or the clothes take it, and an attuned item counts the higher of the attunement and its own enhancement), stops prowess at 18th, and gives legendary gifts at 19th and 20th, written down there with formulas allowed. |
+| **Temporary hit points** | do not stack | On, temporary hit points from different sources stack. Each session card, each buff and the + Temp button is one source. |
 | **Alternate Training** | offered | Off, its tab goes and the technique grants nothing; what was picked is kept and held back from formulas. |
 | **Past Colossal** | not allowed | A size change past Colossal is counted: the header reads Colossal+1, +2…, and each step past adds 1d6 to a weapon's damage. Attack, AC and maneuver modifiers stay at Colossal's. |
 | **Currency** | Mana | What the Wealth wallet calls its money, and crafting's unit where a crafter has not named one. The coin purse keeps platinum, gold, silver and copper. |
+| **Related Language Intelligibility** | off | On, a character who lacks the language of a line pasted into **Speak and understand** but has one related to it reads part of the line. Each pair of related languages has its own share of words understood, and the two directions differ. Which words come through is fixed by the word and the two languages, so two characters with the same languages and the same learning read the same broken line. |
+| **Modified by** | nothing | *Linguistics ranks*, an *Ability bonus* (Intelligence, Wisdom or Charisma) or *Both*: a character then starts at half the pair's share, and each rank and each point of bonus adds 2 words in a hundred, to at most 90. More learning only adds words; it never changes which were already understood. |
+| **Gaps possible** | on | A word not understood shows as ‹?›. Off, it stays in the line as it was heard. |
+| **Misunderstandings possible** | off | About a third of the words not understood are read as the wrong word: the one in the character's own language that sounds most like it. Nothing marks them. |
 
 A switch nobody has touched is not saved, and reads as the table's rule, so every sheet
 made before the panel existed, and every new one, opens with its numbers where they were.
@@ -834,6 +839,30 @@ Each chip has a grip: drag one past its neighbours to put the list in the order 
 want it read. The caret in the heading folds the whole panel down to one line —
 every language the character speaks, native ones first, in a box with a **Copy**
 button beside it, which is the form a table or a post asks for.
+
+Under the list, folded or open, is **Speak and understand…**, which opens a dialog over
+the sheet with room for a line in runes. **Say** takes a line of plain
+English and one of the character's languages, and gives it back twice: **Written**, in the
+language's own script, to paste where everyone can see it, and **Spoken**, in ordinary
+letters, to read aloud. **Understand** takes a line somebody else pasted, in either form, and
+gives the English, but only if the character has that language; otherwise it says which
+language it is and no more. (Where the campaign rules have **Related Language
+Intelligibility** on, a character with a related language reads part of it: Infernal and
+Abyssal, Elven or Dwarven and Undercommon, Orc and Goblin, Halfling and Gnome, Sylvan and
+Aklo, Giant and Cyclops, Boggard and Grippli, Nagaji and Vishkanya.) A written line says what it is by its letters. A spoken one is
+looked for among the character's own languages, so one in a language the character lacks
+is not even named. **Full immersion** also writes names, numbers and words the dictionary
+lacks in the script, so that nothing in the line is left readable. Forty languages have a
+dictionary, and a name in the list that is none of them (Common, a regional tongue) is
+passed over. **Any other language**, among the fields above the list, is for magic that
+does the understanding: *Understands any* translates whatever is pasted, and *Speaks and
+understands any* also offers every language under **Say**. Nothing is loaded until the
+dialog is first opened. Most of the scripts want a font a device does not have, so the
+fonts come with the app (`app/vendor/noto`, the Noto families). Opening the dialog
+fetches the ones for the character's own languages, and any other is fetched when a line
+in it is pasted in, or when a character who speaks any language picks it. Pasted somewhere else, a line is
+drawn in whatever that place has, and may show as empty boxes there; it is still the
+right text, and reads back.
 
 **Base attack bonus** is worked out from the Classes table rather than typed: at each
 character level the best BAB progression among the classes present at it, summed and

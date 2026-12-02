@@ -62,7 +62,7 @@ The picker starts empty: press **+ New** for a blank sheet, or **+ Import** (or 
 file on the page) for a workbook exported from Google Sheets or a JSON this app wrote.
 A new sheet can open in the setup guide, which goes through the character one step at a
 time (see [Using the sheet](docs/using-the-sheet.md#the-setup-guide)).
-Tick **GM / inspector view** to reveal the Formula Audit tab. `app/embed-example.html`
+Tick **GM / inspector view** in the GM tools menu to reveal the Formula Audit tab. `app/embed-example.html`
 shows the same sheet embedded in a hostile-looking host page.
 
 ### Publishing it (Cloudflare, GitHub Pages or any static host)
@@ -122,9 +122,9 @@ To pre-load a roster on a deployment of your own, drop each character's JSON int
 `data/characters/` and list it in `data/characters/index.json` — `tools/convert.mjs`
 does both when it converts a workbook (below). Anything listed there is public to
 whoever can reach the site, which is why the repository's own list is empty.
-Content packs work the same way under `data/extensions/` (see [Extensions](docs/extensions.md));
-a deployment that ships that index empty ships the engine alone, with no catalogue or
-class names in it, and its visitors bring their own packs.
+Content packs work the same way under `data/extensions/` (see [Extensions](docs/extensions.md)).
+The repository's list is empty too: the app ships no packs, and players import the packs
+they use.
 
 ---
 
@@ -133,9 +133,8 @@ class names in it, and its visitors bring their own packs.
 ```
 index.html              forwards to app/ (so a host serving the repo root lands on the app)
 data/characters/        bundled character JSON + index.json -- empty in the repository
-data/extensions/        bundled extension packs + index.json (see docs/extensions.md): the campaign's
-                        shared tables -- disciplines, casting/manifesting tables, deck
-                        manipulations, cooking ingredients -- ship here as packs
+data/extensions/        bundled extension packs + index.json (see docs/extensions.md) -- empty in
+                        the repository
 tools/convert.py        xlsx -> JSON converter (Python, needs openpyxl)
 tools/convert.mjs       the same converter as a Node CLI, no dependencies
 tools/dump_tab.py       debugging aid: print a worksheet as a coordinate grid

@@ -308,7 +308,7 @@ const isPlaceholder = (v) => v === null || v === undefined
  * Knowing a discipline grants every maneuver in it, so a character records
  * which disciplines they know and which maneuvers they have readied -- not a
  * copy of the discipline's contents. The names and types come from
- * the Path of War disciplines extension pack (`data/extensions/path-of-war-disciplines.json`), built from the workbook's own maneuversRef tab by
+ * the Path of War disciplines extension pack (`path-of-war-disciplines`), built from the workbook's own maneuversRef tab by
  * tools/maneuvers_ref.py; it is identical in every workbook, so one shared
  * file replaces up to 20 KB of catalogue per character.
  *
@@ -408,7 +408,7 @@ export function closestName(name, candidates) {
  *
  * A casting block records which class's table it draws from, not a copy of the
  * table: 34 classes of slots per day and spells known, for class levels 1-20
- * across spell levels 0-9, live in the casting-tables extension pack (`data/extensions/vancian-casting-tables.json`), built from the
+ * across spell levels 0-9, live in the casting-tables extension pack (`vancian-casting-tables`), built from the
  * workbook's own vancianRef tab by tools/vancian_ref.py.
  *
  * The workbook reached those same numbers through a named range that was never

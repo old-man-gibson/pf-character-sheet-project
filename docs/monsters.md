@@ -15,7 +15,7 @@ every sub-system tab can be switched on for one.
 
 ## Reading a stat block in
 
-Tick **GM / inspector view** in the header and the picker grows a **+ Monster** button
+Tick **GM / inspector view** in the GM tools menu and the picker grows a **+ Monster** button
 (the welcome page gets one too). Paste a creature's stat block into the box — Archives of
 Nethys, d20pfsrd, a PDF, from its *Name CR n* line down through the description — and the
 line under the box says what the reader makes of it as you type: *CR 30 · 35 HD · AC 48 ·

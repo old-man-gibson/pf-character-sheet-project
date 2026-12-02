@@ -747,10 +747,31 @@ export function applyNonlethal(model, amount) {
  *
  * Returns what happened, so the toast can say "kept the 8 you had" rather
  * than reporting a grant that did nothing.
+ *
+ * A campaign may let different sources stack (`tempHpStack`). Then a grant
+ * is measured against what its own `source` last gave, as far as that many
+ * are left, and only the difference is added: a source never stacks with
+ * itself. `had` is that last amount where the caller keeps it (a buff does);
+ * otherwise it is kept here by source, in `hp.tempBy`, and only under the rule.
  */
-export function grantTempHp(model, amount) {
+export function grantTempHp(model, amount, { source = 'own', had } = {}) {
   const n = Math.max(0, Math.floor(Number(amount) || 0));
   const state = model.hpState;
+  if (campaignRules(model.data).tempHpStack) {
+    const hp = model.data.hp;
+    // Nothing left means every earlier grant is gone.
+    if (state.temp <= 0) delete hp.tempBy;
+    const last = had === undefined ? hp.tempBy?.[source] : had;
+    const own = Math.min(Math.max(0, Number(last) || 0), Math.max(0, state.temp));
+    if (had === undefined && n > 0) hp.tempBy = { ...hp.tempBy, [source]: Math.max(n, own) };
+    const added = Math.max(0, n - own);
+    if (added) {
+      hp.temp = state.typedTemp + added;
+      model.recompute();
+    }
+    emit(model, { type: 'quick-action', action: 'temp', amount: added });
+    return { granted: added, kept: added ? 0 : state.temp, now: state.temp + added };
+  }
   if (n <= state.temp) {
     emit(model, { type: 'quick-action', action: 'temp', amount: 0 });
     return { granted: 0, kept: state.temp, now: state.temp };

@@ -892,6 +892,37 @@ function cellFeatureNames(cell) {
 }
 
 /**
+ * The class features the character has reached, one per feature: every name
+ * in the ladder's cells at or below the character's level, as
+ * `{ title, className, level, note }`. A feature named again at a later
+ * level ("Trap sense +2") is the one it was at the first, and its title
+ * drops the type tag and the size. `note` is what the class's notes say of
+ * it, or ''.
+ */
+export function reachedClassFeatures(model) {
+  const level = Number(model.data.identity?.level) || 0;
+  const out = new Map();
+  for (const [className, g] of Object.entries(model.data.progression?.classFeatures || {})) {
+    const keyed = keyedNotes(model, className);
+    const levels = Object.keys(g.byLevel || {}).map(Number)
+      .filter((n) => Number.isFinite(n) && Math.floor(n) <= level).sort((a, b) => a - b);
+    for (const lvl of levels) {
+      for (const cell of Object.values(g.byLevel[lvl] || {})) {
+        for (const name of cellFeatureNames(cell)) {
+          const key = featureKeys(name).specific;
+          if (!key || out.has(key)) continue;
+          const title = name.replace(/\s*\((?:ex|su|sp)(?: or (?:ex|su|sp))?\)/gi, '')
+            .replace(/\s*[+\-–]\s*\d+[a-z0-9/+\-–—]*\s*$/i, '').trim();
+          const note = notesFor(name, keyed).map((k) => String(k.note.text || '').trim()).filter(Boolean).join('\n');
+          out.set(key, { title: title || name, className, level: Math.floor(lvl), note });
+        }
+      }
+    }
+  }
+  return [...out.values()];
+}
+
+/**
  * The notes a ladder cell is about, in the notes' own order and each with
  * its index: what a click on the cell has to show. A cell naming a feature
  * nobody has written up yet is about nothing, and offers nothing.
