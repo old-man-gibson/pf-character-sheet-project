@@ -548,6 +548,11 @@ text, and each able to carry **sub-abilities** and **tables**. That is what the 
 sheets actually contain: Bryva's Omni-Cooking has four blocks under it, two of which
 are tables of ingredient ranks and creature types.
 
+A template's **Kind** marks it a **Simple template** or a **Greater template**. A
+template named after one in a loaded pack takes the pack's text as its first ability,
+with its Rebuild Rules written out as bonuses; see
+[Traits and templates](sub-systems.md).
+
 ```
 Omni-Cooking                                    Su
   Bryva can learn how to prepare spells by cutting them with her "kitchen tools"…

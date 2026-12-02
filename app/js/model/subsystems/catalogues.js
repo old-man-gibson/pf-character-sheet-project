@@ -471,8 +471,14 @@ const TEMPLATE_KIND = 'monster template';
 /** The creature templates the packs describe, in name order; `simple` marks a simple template. */
 export function templatesAvailable() {
   return uniqueBy(referenceEntries(TEMPLATE_KIND), (e) => lower(e.name))
-    .map((e) => ({ ...e, simple: lower(fieldOf(e, 'Simple Template')) === 'yes' }));
+    .map((e) => ({ ...e, simple: isSimple(e) }));
 }
 
+/** Whether a creature template's page calls it a simple template. */
+const isSimple = (e) => lower(fieldOf(e, 'Simple Template')) === 'yes';
+
 /** One creature template by name, or null where no pack describes it. */
-export const packTemplate = (name) => referenceEntry(name, TEMPLATE_KIND);
+export function packTemplate(name) {
+  const e = referenceEntry(name, TEMPLATE_KIND);
+  return e ? { ...e, simple: isSimple(e) } : null;
+}
