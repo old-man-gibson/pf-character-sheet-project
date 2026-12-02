@@ -16,7 +16,7 @@ import { emit } from './events.js';
 import { lockedFeatList } from './feats.js';
 import { subsystems } from './subsystems/registry.js';
 import { guileInUse } from './subsystems/guile.js';
-import { powerLevelFor } from './subsystems/psionics.js';
+import { fillPsionicTemplate, powerLevelFor } from './subsystems/psionics.js';
 import { markUndo, rowLabel } from './undo.js';
 import { walletEntry } from './stats/wealth.js';
 import { getPath, setPath, skillKey } from './util.js';
@@ -223,6 +223,8 @@ export function setItem(model, path, index, field, value) {
     setPath(arr[index], field, value);
   }
   if (renamingSkill) renameSkill(model, arr[index], oldKey);
+  // A manifesting block named as a simple class template takes its rule.
+  if (path === 'psionics.classes' && field === 'name') fillPsionicTemplate(arr[index]);
   // A power named from the catalogue brings its level for this class, where
   // the row has none yet.
   const manifesting = field === 'name' && /^psionics\.classes\.\d+\.powers$/.test(path)

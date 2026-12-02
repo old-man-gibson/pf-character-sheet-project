@@ -58,6 +58,8 @@ const restingPoint = (t) => Math.max(Number(t.min) || 0, Math.min(Number(t.max) 
  */
 export function restCompanion(model, b, { pool = true } = {}) {
   b.hp = { ...(b.hp || {}), damage: 0, temp: 0 };
+  // A minion's other copies heal with the first.
+  if (Array.isArray(b.copyDamage)) b.copyDamage = [];
   const t = pool && b.id ? poolTracker(model, `sp:${b.id}`) : null;
   if (t) t.current = restingPoint(t);
 }

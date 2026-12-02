@@ -6,16 +6,20 @@
  */
 
 import {
-  COMPANION_KINDS, COMPANION_TARGETS, CONJURED_ARCHETYPES, armoredSpeeds, companionAttackKey, companionEntries, companionFormulas,
-  companionSkillKey, computeCompanion, defaultCompanion, emptyCompanionFeat, keepTypedRows, LEGACY_SPEED_TYPES,
-  legacySpeedRows, seedSkills, withTypedNumbers,
+  COMPANION_KINDS, COMPANION_TARGETS, CONJURED_ARCHETYPES, MINION_PRESETS, abilityIncreaseLevels, armoredSpeeds,
+  companionAttackKey, companionEntries, companionFormulas, companionLevel, companionSkillKey, computeCompanion,
+  defaultCompanion, emptyCompanionFeat, keepTypedRows, LEGACY_SPEED_TYPES, legacySpeedRows, minionPreset, seedSkills,
+  withTypedNumbers,
 } from '../../companions.js';
+import { emit } from '../events.js';
+import { markUndo } from '../undo.js';
 import { ABILITIES, abilityOf } from '../../rules.js';
+import { campaignRules } from '../campaign.js';
 import { sheetReader } from '../document.js';
 import { classLevelCount } from '../progression.js';
 import { forwarded } from '../scope.js';
 import { restCompanion } from '../rest.js';
-import { setPath, skillRanksNamed } from '../util.js';
+import { evaluateAmount, setPath, skillRanksNamed } from '../util.js';
 
 // A companion: the level, HD, hit points, attack, saves, AC and every skill
 // and attack total come from the tables and the master, so only what was
@@ -489,8 +493,19 @@ export function importConjuredCompanion(tab) {
 export function companionMaster(model) {
   const c = model.data;
   const ranksOf = (name, spec = '') => skillRanksNamed(c.skills, name, spec);
+  const campaign = campaignRules(c);
   return {
     level: Number(c.identity?.level) || 0,
+    // The campaign's companion rules: progressions past 20th (to its highest
+    // level), the Hit Dice limit, BAB equal to Hit Dice, full hit dice, and
+    // leadership perks.
+    levelCap: campaign.companionsPast20 ? campaign.maxLevel : 0,
+    rules: {
+      hdLimit: campaign.companionHdLimit,
+      babHD: campaign.companionBabHD,
+      fullHD: campaign.companionFullHD,
+      perks: campaign.leadershipPerks,
+    },
     // The magic training's global caster level, or the character's own level
     // for a caster with no sphere block behind it -- the same number the
     // wallet charges material casting against. Temporary caster-level boosts
@@ -565,9 +580,16 @@ export function recomputeCompanions(model, { bare = false } = {}) {
     (model.data[kind] || []).forEach((b) => {
       // The boxes written as formulas are worked out first and the sums read
       // the answers; what was typed stays on the block (see companionFormulas).
-      const { typed, speeds } = companionFormulas(b, () => model.scope());
-      const { calc, skills, attacks } = computeCompanion(kind, withTypedNumbers(b, typed), master,
-        bare ? null : companionBonuses(model, kind, b));
+      const bonuses = bare ? null : companionBonuses(model, kind, b);
+      // A minion's progression boxes read its level as its source rows now
+      // make it, so the level is worked out between the two sets of boxes.
+      const own = kind === 'minion' ? (soFar) => ({
+        id: b.id,
+        level: companionLevel(kind, withTypedNumbers(b, soFar), master, bonuses?.level).level,
+      }) : null;
+      const { typed, speeds } = companionFormulas(b, () => model.scope(), own);
+      const { calc, skills, attacks } = computeCompanion(kind, withTypedNumbers(b, typed), master, bonuses);
+      growAbilityIncreases(kind, b, calc);
       calc.typed = typed;
       calc.speeds = armoredSpeeds(b.speeds, speeds, calc.armor);
       b.calc = calc;
@@ -576,6 +598,50 @@ export function recomputeCompanions(model, { bare = false } = {}) {
       b.skills = keepTypedRows('skills', skills, b.skills);
       b.attacks = keepTypedRows('attacks', attacks, b.attacks);
     });
+  }
+  model.minionTotals = minionTotals(model);
+}
+
+/**
+ * The Hit Dice of every minion, copies counted, against the limit typed on
+ * the Minions tab (`minionHdLimit`, a number or a formula): `{ used, limit }`
+ * with `limit` as `{ value, error }`, or null where none is set.
+ */
+function minionTotals(model) {
+  const raw = model.data.minionHdLimit;
+  const used = (model.data.minion || []).reduce((n, b) => n + (Number(b?.calc?.hdTotal) || 0), 0);
+  const blank = raw === undefined || raw === null || String(raw).trim() === '';
+  return { used, limit: blank ? null : evaluateAmount(raw, () => model.scope()) };
+}
+
+/**
+ * Fill a minion's progression boxes from a preset (minionPreset), or empty
+ * them. One undo puts back what the boxes held.
+ */
+export function applyMinionPreset(model, index, preset) {
+  const b = (model.data.minion || [])[Math.max(0, Math.floor(Number(index) || 0))];
+  const set = b ? minionPreset(b.id, preset) : null;
+  if (!set) return model;
+  const label = MINION_PRESETS.find(([id]) => id === preset)?.[1] || preset;
+  markUndo(model, preset === 'typed' ? 'Cleared the progression' : `Filled the progression: ${label}`);
+  b.progression = { ...set.progression };
+  if (set.hitDie) b.hitDie = set.hitDie;
+  model.recompute();
+  emit(model, { type: 'set', path: `minion.${index}.progression`, value: b.progression });
+  return model;
+}
+
+/**
+ * A row in the +1 list for each ability score increase the companion has
+ * reached past the ones it started with, so a progression that runs past
+ * 20th has somewhere to pick each one. Rows are only ever added.
+ */
+function growAbilityIncreases(kind, b, calc) {
+  if (!Array.isArray(b.abilityIncreases)) return;
+  const reached = kind === 'conjured' ? calc.hd : calc.level;
+  const have = new Set(b.abilityIncreases.map((x) => Number(x?.level)));
+  for (const level of abilityIncreaseLevels(kind, reached)) {
+    if (!have.has(level)) b.abilityIncreases.push({ level, ability: '' });
   }
 }
 
@@ -589,9 +655,11 @@ export function recomputeCompanions(model, { bare = false } = {}) {
  * to reach it with blank rows from here.
  */
 export function companionOpenSlot(model, path, index) {
-  const m = /^conjured\.(\d+)\.feats$/.exec(String(path));
-  const b = m ? (model.data.conjured || [])[Number(m[1])] : null;
-  if (!b || !(index < (Number(b.calc?.featSlots) || 0))) return null;
+  const m = /^(\w+)\.(\d+)\.(feats|perks)$/.exec(String(path));
+  if (!m || !COMPANION_KINDS.includes(m[1])) return null;
+  const b = (model.data[m[1]] || [])[Number(m[2])];
+  const slots = Number(m[3] === 'perks' ? b?.calc?.perkSlots : b?.calc?.featSlots) || 0;
+  if (!b || !(index < slots)) return null;
   return () => emptyCompanionFeat();
 }
 

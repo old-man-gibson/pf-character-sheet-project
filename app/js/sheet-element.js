@@ -56,12 +56,12 @@
 
 import {
   Character, inspectDocument, deckManipulation, techniqueTitle, emptyDish,
-  poolAt, poolBar, poolPip, poolStep, poolTyped, remoteAllowed, remotePlayArg,
+  poolAt, poolBar, poolPip, poolStep, poolTyped, remoteAllowed, remotePlayArg, templateAt,
 } from './model.js';
 import { runtime as extensionRuntime } from './extension-runtime.js';
 import { packageBlocks, packageId, swapPackage } from './packages.js';
 import { chooseOccupation, occupationBlocks } from './occupations.js';
-import { COMPANION_KINDS, COMPANION_LABELS } from './companions.js';
+import { COMPANION_KINDS, COMPANION_TAB_LABELS } from './companions.js';
 import { applyBlock, looksLikeExtension, looksLikeLibrary, removeArchetype, typeArchetypes } from './extensions.js';
 import { describePublish, publishDocument } from './publish.js';
 import { SHEET_LINK, adoptSheetStyles } from './styles.js';
@@ -208,7 +208,7 @@ const TABS = [
   ['autoTechnique', 'AutoTechnique'],
   ['cooking', 'Auto-Cooking'],
   ['template', 'Template'],
-  ...COMPANION_KINDS.map((k) => [k, COMPANION_LABELS[k]]),
+  ...COMPANION_KINDS.map((k) => [k, COMPANION_TAB_LABELS[k]]),
   ['trackers', 'Trackers'],
   ['progression', 'Progression'],
   ['extras', 'Extras & Notes'],
@@ -216,6 +216,14 @@ const TABS = [
   ['formulas', 'Formulas'],
   ['audit', 'Formula Audit'],
 ];
+
+/**
+ * A template card's address and places, off its `data-tdrop` / `data-tnudge`:
+ * the template (its place in the character's list as a number, or a
+ * companion's path), then numbers.
+ */
+const templateAddress = (text) => String(text || '').split('|')
+  .map((v, i) => (i === 0 && !/^-?\d+$/.test(v) ? v : Number(v)));
 
 /**
  * Tabs that are not the player's to arrange: the Formula Audit, which only an
@@ -387,7 +395,7 @@ function readControl(input) {
  * only cost time. The biggest grids run to several thousand inputs, where a
  * needless rebuild is plainly laggy.
  */
-const AFFECTS_DERIVED = /^(campaign|vmc|occupation|abilities|attack|saves|defenses|carry|hp|conditions|buffs|effects|statsBuild|abilityColumns|progressionPicks|mythic|mythicStatPicks|progression|skills|skillBudget|weapons|classes|equipment|crafting|akashic|maneuvers|vancian|psionics|cardcasting|altTraining|techniques|cooking|wealth|familiar|animalCompanion|eidolon|conjured|training|specialtySkills|backgroundSkills|traitSlots|raceTraits|formulaNotes|extras|monster|identity\.(level|ageCategory|xp|milestones|size|heroPoints|antihero|primordiaTechnique|speeds|languageExtra|languages|tongues|proficiencies))/;
+const AFFECTS_DERIVED = /^(campaign|vmc|occupation|abilities|attack|saves|defenses|carry|hp|conditions|buffs|effects|statsBuild|abilityColumns|progressionPicks|mythic|mythicStatPicks|progression|skills|skillBudget|weapons|classes|equipment|crafting|akashic|maneuvers|vancian|psionics|cardcasting|altTraining|techniques|cooking|wealth|familiar|animalCompanion|eidolon|conjured|minion|training|specialtySkills|backgroundSkills|traitSlots|raceTraits|formulaNotes|extras|monster|identity\.(level|ageCategory|xp|milestones|size|heroPoints|antihero|primordiaTechnique|speeds|languageExtra|languages|tongues|proficiencies))/;
 
 /**
  * The input types a caret can be put back into after a re-render.
@@ -3902,6 +3910,7 @@ export class CharacterSheetElement extends HTMLElement {
       case 'animalCompanion': return this.#companionPanel('animalCompanion');
       case 'eidolon': return this.#companionPanel('eidolon');
       case 'conjured': return this.#companionPanel('conjured');
+      case 'minion': return this.#companionPanel('minion');
       case 'trackers': return this.#trackersPanel();
       case 'progression': return this.#progressionPanel();
       case 'lore': return this.#lorePanel();
@@ -4053,7 +4062,7 @@ export class CharacterSheetElement extends HTMLElement {
 
   #cardcastingPanel() { return subsystems.cardcastingPanel(this.#model, this.#ctx()); }
 
-  #companionPanel(kind) { return subsystems.companionPanel(this.#model, kind); }
+  #companionPanel(kind) { return subsystems.companionPanel(this.#model, kind, this.#ctx()); }
 
   /* ---------------- trackers ---------------- */
 
@@ -6619,7 +6628,7 @@ export class CharacterSheetElement extends HTMLElement {
     // either end rather than stopping there.
     root.querySelectorAll('[data-tnudge]').forEach((b) => {
       b.addEventListener('click', () => {
-        const [ti, gi, ci, delta] = b.dataset.tnudge.split('|').map(Number);
+        const [ti, gi, ci, delta] = templateAddress(b.dataset.tnudge);
         this.#model.nudgeTemplateChild(ti, gi, ci, delta);
         this.#render();
       });
@@ -8111,7 +8120,7 @@ export class CharacterSheetElement extends HTMLElement {
    * is no drop that would put it above that feature.
    */
   #bindTemplateDrag(root) {
-    const parse = (el) => (el?.dataset.tdrop || '').split('|').map(Number);
+    const parse = (el) => templateAddress(el?.dataset.tdrop);
     bindDrag({
       handles: root.querySelectorAll('[data-tgrip]'),
       item: (grip) => grip.closest('[data-tdrop]'),
@@ -8131,7 +8140,7 @@ export class CharacterSheetElement extends HTMLElement {
         if (draggingGroup) return { el: card, cls: side(after), kind: 'group', to: gi + (after ? 1 : 0) };
         if (ci >= 0) return { el: card, cls: side(after), kind: 'child', gi, to: ci + (after ? 1 : 0) };
         // Dropped on the group itself: last in its list, never above its head.
-        const kids = this.#model.data.templates?.[ti]?.features?.[gi]?.children || [];
+        const kids = templateAt(this.#model, ti)?.features?.[gi]?.children || [];
         return { el: card, cls: 'drop-into', kind: 'child', gi, to: kids.length };
       },
       drop: ([ti, gi, ci], t) => {
@@ -8637,6 +8646,11 @@ export class CharacterSheetElement extends HTMLElement {
         this.#render();
         break;
       }
+      case 'minion-preset':
+        // Fill the shown minion's progression boxes from a preset.
+        this.#model.applyMinionPreset(Number(button?.dataset.index), button?.dataset.preset);
+        this.#render();
+        break;
       case 'companion-add': {
         // Another companion of this kind; the tab switches to the newcomer.
         const kind = button?.dataset.kind;

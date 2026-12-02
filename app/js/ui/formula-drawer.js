@@ -47,7 +47,7 @@ export function formulaLookup(model, query) {
     const fit = low === first ? 0 : low.startsWith(first) ? 1
       : low.split('.').some((p) => p.startsWith(first)) ? 2 : 3;
     // A companion's numbers come after the character's own.
-    const companion = /^(?:familiar|animalCompanion|eidolon|conjured)\d*\./.test(n);
+    const companion = /^(?:familiar|animalCompanion|eidolon|conjured|minion)\d*\./.test(n);
     return fit + (companion ? 5 : 0) + (/^[A-Z]/.test(n) ? 10 : 0);
   };
   const allNames = model.scopeNames().filter((n) => matches(n, terms))

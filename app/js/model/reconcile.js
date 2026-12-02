@@ -14,7 +14,7 @@ import {
   MAGIC_BONUS_BOXES, flatFootedLoss, skillLabel,
 } from '../rules.js';
 import {
-  COMPANION_KINDS, COMPANION_LABELS, PLAIN_NUMBER, companionFormulaBoxes, companionHeading,
+  COMPANION_KINDS, COMPANION_TAB_LABELS, PLAIN_NUMBER, companionFormulaBoxes, companionHeading,
 } from '../companions.js';
 import { NameIndex, analyse, evaluateFormula, resolvePath } from '../formula.js';
 import { hasTokens, isTargetName } from '../inline.js';
@@ -176,15 +176,17 @@ export function describeSource(path, d = null) {
     case 'familiar':
     case 'animalCompanion':
     case 'eidolon':
-    case 'conjured': {
+    case 'conjured':
+    case 'minion': {
       let who = head === 'familiar' ? 'the familiar'
         : head === 'eidolon' ? 'the eidolon'
-          : head === 'conjured' ? 'the conjured companion' : 'the animal companion';
+          : head === 'minion' ? 'the minion'
+            : head === 'conjured' ? 'the conjured companion' : 'the animal companion';
       // A later companion of the kind tags its keys with its id right after
       // the kind (`eidolon:brutus:item:Neck`); the first keeps the old shape.
       const SUBHEADS = new Set(['abilities', 'specialAbility', 'specialQualities', 'baseEvolutions',
         'dr', 'resistances', 'immunities', 'notes', 'evolution', 'attack', 'feat', 'trick',
-        'talent', 'item', 'slotless', 'drawback', 'boon']);
+        'talent', 'item', 'slotless', 'drawback', 'boon', 'trait', 'perk', 'template']);
       let [sub, at] = [a, b];
       let rest = 2;
       if (a && !SUBHEADS.has(a)) {
@@ -195,6 +197,8 @@ export function describeSource(path, d = null) {
       if (sub === 'item') return `${who}, the ${parts.slice(rest).join(':')} slot`;
       if (sub === 'slotless') return `${who}, item ${nth(at)}`;
       if (sub === 'drawback' || sub === 'boon') return `${who}, tradition ${sub} ${nth(at)}`;
+      if (sub === 'trait' || sub === 'perk') return `${who}, ${sub} ${nth(at)}`;
+      if (sub === 'template') return `${who}, template ${nth(at)}`;
       return who;
     }
     // A maneuver's own entry. The name is last in both because it may hold a
@@ -668,6 +672,14 @@ export const FORMULA_FIELDS = [
     },
   },
   {
+    // The Minions tab's Hit Dice limit, across every minion.
+    key: 'minionHdLimit', source: 'player', where: 'the Minions tab',
+    collect: (model) => (stringFormula(model.data.minionHdLimit) && !PLAIN_NUMBER.test(model.data.minionHdLimit.trim()) ? [{
+      id: 'minion-hd-limit', place: 'minionHdLimit', name: 'Minion HD limit',
+      formula: model.data.minionHdLimit, value: model.minionTotals?.limit?.value, error: model.minionTotals?.limit?.error,
+    }] : []),
+  },
+  {
     key: 'deckManipulations', source: 'player',
     collect: (model) => {
       const cc = model.data.cardcasting;
@@ -754,7 +766,7 @@ export const FORMULA_FIELDS = [
         .filter(([, , raw, r]) => r && stringFormula(raw) && !PLAIN_NUMBER.test(raw.trim()))
         .map(([path, label, raw, r]) => ({
           id: `companion-${kind}-${i}-${path}`, place: `companionCell:${kind}:${i}:${path}`,
-          name: `${who}: ${label}`, where: `the ${COMPANION_LABELS[kind]} tab`,
+          name: `${who}: ${label}`, where: `the ${COMPANION_TAB_LABELS[kind]} tab`,
           formula: raw, value: r.value, error: r.error,
         }));
     })),

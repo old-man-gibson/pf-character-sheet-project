@@ -1067,7 +1067,7 @@ What the sheet computed, the tabs compute — from the tables its formulas read 
 
 | | Familiar | Animal Companion | Eidolon |
 |---|---|---|---|
-| **Level** | the master's, capped at 20 | levels in the master class named (or **Handle Animal** / **Ride** ranks for a Spheres companion) | levels in the master class named |
+| **Level** | the master's | levels in the master class named (or **Handle Animal** / **Ride** ranks for a Spheres companion) | levels in the master class named |
 | **HD / BAB / saves** | the master's; base saves never below +2 | the animal companion table, good/poor saves ticked per save | the eidolon table |
 | **Hit points** | half the master's maximum (doubled for a **Protector** from 11th, ticked or named in Archetypes) | 8 a die + Con each | 8 a die + Con each |
 | **Scores** | Int from the familiar table unless typed | Str/Dex bonus by level; +1 to a chosen score at 4/9/14/20 | Str/Dex bonus by level; +1 at 5/10/15; **Evo** column for the Ability Increase evolution, capped at 2 + 2 per six levels |
@@ -1111,6 +1111,58 @@ bonuses, CMD and CMB other, initiative bonus, attack Misc, each natural attack's
 and Dmg +, save Misc, skill Ranks and Misc, bonus feats, bonus evolution points and each
 speed's bonus. The level override, master-level penalty, base scores, temporary hit
 points, armor columns and costs take numbers only.
+
+**Level sources.** A companion's level is the sum of its sources: the **Level from** row,
+each row added with **Add level source** (a label and a number or formula, such as
+`level - 3`), and any bonus a note sends to `<id>.level`
+(`{animalCompanion.level += 4}`). A typed **Level override** replaces all of them.
+**Highest level** caps the total; blank uses the progression's own cap. The level's
+breakdown lists each source.
+
+**Levels past 20.** The familiar, animal companion and eidolon tables are closed forms on
+the level (`companionRow`), equal to the printed tables for rows 1 to 20. With the campaign
+rule **Companion levels past 20** on, a companion's level can go up to the campaign's
+Highest level, and each +1 ability increase past 20th gets its own row when it is reached.
+With the rule off, these three stop at 20 and the conjured companion at 40.
+
+**Campaign rules.** Five rules in the **Companions** group, all off by default: Companion
+levels past 20, Companion HD limit (an animal companion or familiar with more HD than its
+master's HD + 1 is flagged), Animal companion BAB (BAB equals HD), Companion hit points
+(the whole hit die per HD for eidolons and minions) and Leadership perks. Each row shows
+the **Campaign name** as a badge, or "House rule" when no name is set. Controls that
+depend on one of these rules show the same badge.
+
+**Traits and templates.** Every companion has a **Traits** table (source, name, notes) and
+a **Templates** panel. A companion template has the same editor as the character's
+Template tab: abilities, sub-abilities and tables, all of which take inline formulas. A
+template whose Kind is **Simple class template** adds +4 to the ability picked on it, and
+`<id>.template.level` is the companion's HD.
+
+**Cohorts and perks.** With **Leadership perks** on, a familiar can be a Familiar Cohort
+and an animal companion an Awakened Animal. Either gains a perk slot at 2 HD and every
+2 HD after. A Familiar Cohort also gains a feat slot at 1 HD and every 2 HD after. An
+Awakened Animal's Intelligence is at least a familiar's at the same HD. A perk's note
+applies once its HD is reached.
+
+## Minions
+
+The **Minions** tab holds creatures that are not one of the four companion kinds: raised
+undead, constructs, tamed animals. A character has none until one is added. Each minion
+reads in formulas as `minion.*`, `minion2.*` and so on.
+
+A minion's level is the sum of its level sources. Its **Progression** panel has one box
+each for Hit Dice, BAB, good save, poor save, natural armor, Str/Dex bonus, skill ranks
+and feats. A blank box uses the default shown in it (HD equal to the level, BAB at 3/4, full
+or half HD, saves by HD). A box takes a number or a formula, and a formula can read the
+minion's own level and HD as they are in the same recompute. **Fill with** writes the
+formulas of an animal companion, an eidolon or a conjured companion into the boxes, where
+they can be edited.
+
+**Hit die** and **HP per die** set hit points; blank HP per die is half the die + 1, or the
+whole die under the Companion hit points rule. **Copies** is how many of the creature there
+are; each copy after the first has its own damage box. **HD limit, all minions** takes a
+number or a formula, and the badge beside it shows the HD of every minion, copies counted,
+against the limit.
 
 **Combat maneuvers.** CMB is BAB + Str + the special size modifier — the AC one the other
 way round, exactly as CMD already carried it. The worksheet never worked it out at all, so

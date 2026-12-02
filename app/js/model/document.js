@@ -15,7 +15,7 @@ import {
   WEAPON_HANDEDNESS, conditionInfo, performCategory, skillVariantKind,
 } from '../rules.js';
 import {
-  COMPANION_KINDS, companionInUse, companionTabNumber, normalizeCompanionList, uniqueCompanionIds,
+  COMPANION_KINDS, companionInUse, companionTabNumber, normalizeCompanionList, startsEmpty, uniqueCompanionIds,
 } from '../companions.js';
 import { FEATURE_GROUP_COLORS, normalizeHex } from '../tracker-style.js';
 import { Character } from './character.js';
@@ -707,7 +707,8 @@ export function normalise(model) {
       while (list.length < i) list.push(null);
       list[i] = importer(tab);
     }
-    d[kind] = normalizeCompanionList(kind, list);
+    // A kind that starts with none (minions) is not written until one exists.
+    if (list.length || !startsEmpty(kind) || Array.isArray(d[kind])) d[kind] = normalizeCompanionList(kind, list);
     for (const { tab } of tabs) {
       const g = sheetReader(tab);
       const named = !importer && g.text(g.take('Name')) !== '';
@@ -1673,9 +1674,12 @@ export function toDocument(model) {
       ...(model.data.training.magic ? { magic: stripDerived(model.data.training.magic, MAGIC_DERIVED) } : {}),
       guile: stripDerived(model.data.training.guile, GUILE_DERIVED),
     },
-    ...Object.fromEntries(saveStrip().map(([key, derived, { list = false } = {}]) => [key, list
-      ? (model.data[key] || []).map((b) => stripDerived(b, derived))
-      : stripDerived(model.data[key], derived)])),
+    // A list a character has none of and never had (minions) is not written.
+    ...Object.fromEntries(saveStrip()
+      .filter(([key, , { list = false } = {}]) => !list || model.data[key] !== undefined)
+      .map(([key, derived, { list = false } = {}]) => [key, list
+        ? (model.data[key] || []).map((b) => stripDerived(b, derived))
+        : stripDerived(model.data[key], derived)])),
   };
 }
 

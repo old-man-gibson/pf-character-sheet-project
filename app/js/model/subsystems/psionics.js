@@ -8,7 +8,7 @@
 
 import { statKeys, statMod } from '../../rules.js';
 import { sheetReader } from '../document.js';
-import { powerEntry, powerListsFor } from './catalogues.js';
+import { powerEntry, powerListsFor, templateClass } from './catalogues.js';
 import { levelFollowingPin } from '../progression.js';
 import { forwarded } from '../scope.js';
 import { closestName, evaluateAmount, isPinned, manifesterForwardKey } from '../util.js';
@@ -40,6 +40,22 @@ export function setPsionicTables(doc) {
 
 export function psionicTables() {
   return PSIONIC_TABLES;
+}
+
+/**
+ * A manifesting block just named as a simple class template: its empty
+ * boxes take the template's rule. The manifester level is the character's
+ * level, power points are the class's at half that, and the curve is the
+ * class's own where the tables know it. A box already filled is left alone.
+ */
+export function fillPsionicTemplate(block) {
+  const of = templateClass(block?.name);
+  if (!of || !block) return;
+  const empty = (v) => v === null || v === undefined || v === 0 || String(v).trim() === '';
+  const known = PSIONIC_TABLES.classes.find((c) => c.name.toLowerCase() === of.toLowerCase());
+  if (known && empty(block.curveTotal)) block.curveTotal = known.total;
+  if (empty(block.manifesterLevelOverride)) block.manifesterLevelOverride = 'level';
+  if (empty(block.pointsLevelOverride)) block.pointsLevelOverride = 'floor(level / 2)';
 }
 
 /**

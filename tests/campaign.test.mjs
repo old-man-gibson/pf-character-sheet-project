@@ -552,7 +552,7 @@ console.log('\nmythic feats: odd tiers, even tiers, or every so many');
   const panel = campaignPanel(c, {});
   check('the rules panel lists the tiers', panel.includes('A mythic feat at tiers 3, 6 and 9.'), true);
   check('the rules panel is grouped, and a group counts its changed rows',
-    [(panel.match(/class="campgroup"/g) || []).length, /Mythic <span class="badge player">1 changed<\/span>/.test(panel)], [7, true]);
+    [(panel.match(/class="campgroup"/g) || []).length, /Mythic <span class="badge player">1 changed<\/span>/.test(panel)], [8, true]);
   c.set('campaign.mythicFeatEvery', 12);
   check('past the highest tier: none', campaignPanel(c, {}).includes('No tier grants a mythic feat.'), true);
 }

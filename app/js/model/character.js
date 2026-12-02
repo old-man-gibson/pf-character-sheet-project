@@ -117,7 +117,7 @@ import {
   tableShuffleDiscard, tableSpend, tableSquad, tableStart, tableTap, tableTrigger,
 } from './subsystems/cardcasting.js';
 import {
-  addCompanion, companionDamage, companionHeal, companionMaster, companionOpenSlot, companionRest,
+  addCompanion, applyMinionPreset, companionDamage, companionHeal, companionMaster, companionOpenSlot, companionRest,
   recomputeCompanions,
 } from './subsystems/companions.js';
 import { cookingView } from './subsystems/cooking.js';
@@ -1003,6 +1003,7 @@ export class Character {
   addCompanion(...a) { return addCompanion(this, ...a); }
   // edit.js setItem: the row a write past a list's end grows it by.
   openSlotRow(...a) { return companionOpenSlot(this, ...a); }
+  applyMinionPreset(...a) { return applyMinionPreset(this, ...a); }
   companionDamage(kind, i, n) { return this.play(`${this.#companionName(kind, i)}: ${points(n)} damage`, () => companionDamage(this, kind, i, n)); }
   companionHeal(kind, i, n) { return this.play(`${this.#companionName(kind, i)}: heal ${points(n)}`, () => companionHeal(this, kind, i, n)); }
   companionRest(kind, i) { return this.play(`${this.#companionName(kind, i)}: rest`, () => companionRest(this, kind, i)); }
