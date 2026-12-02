@@ -1575,7 +1575,7 @@ console.log('\na companion skill’s Misc is a number-or-formula box showing wha
   ok('and no skill Misc is a plain number box', !/type="number"[^>]*data-item="animalCompanion\.0\.skills\|\d+\|misc"/.test(html));
 }
 
-console.log('\na companion’s bonus boxes are number-or-formula boxes; its level, base scores and temporary HP stay numbers');
+console.log('\na companion’s bonus boxes are number-or-formula boxes; its temporary HP stays a number');
 {
   const c = new Character(blankDocument({ name: 'Companion Boxes', level: 6 }));
   c.listAdd('animalCompanion.0.attacks', { type: 'Bite', damage: '1d6', bonus: 0, dmgBonus: 0 });
@@ -1590,8 +1590,9 @@ console.log('\na companion’s bonus boxes are number-or-formula boxes; its leve
   check('these take a formula', ['hp.bonus', 'scores.*.misc', 'attackBonus', 'attacks|#|bonus', 'attacks|#|dmgBonus',
     'skills|#|ranks', 'skills|#|misc'].map((k) => ac[k]).concat(['scores.*.evo', 'bonusEvoPoints'].map((k) => eid[k])),
   Array(9).fill('text/expr'));
-  check('these stay numbers', ['masterLevelPenalty', 'hp.temp', 'scores.*.base'].map((k) => ac[k]),
-    Array(3).fill('number/number'));
+  check('so do the level penalty and base scores', ['masterLevelPenalty', 'scores.*.base'].map((k) => ac[k]),
+    ['text/expr', 'text/expr']);
+  check('temporary HP stays a number', ac['hp.temp'], 'number/number');
   ok('a formula shows what it came to', /value="1 \+ 1"[^>]*data-set="animalCompanion\.0\.attackBonus" data-kind="expr"[^]*?<span class="xf-view"[^>]*>2<\/span>/
     .test(subsystems.companionPanel(c, 'animalCompanion')));
 }

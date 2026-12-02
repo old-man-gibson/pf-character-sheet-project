@@ -1913,7 +1913,7 @@ function companionLevelControls(model, cc) {
     }));
     if (kind === 'familiar') {
       return `${highest}
-        ${field('Master level penalty', num(`${p}.masterLevelPenalty`, b.masterLevelPenalty, 'min="0"'))}
+        ${field('Master level penalty', formulaBox(cc, 'masterLevelPenalty', { example: 'floor(level / 5)' }))}
         ${namesProtector(b) ? '' : field('Protector archetype', check(`${p}.protector`, b.protector, 'doubles hit points from 11th'))}`;
     }
     const first = { animalCompanion: 'class', conjured: 'casterLevel', minion: 'none' }[kind] || 'class';
@@ -1923,13 +1923,9 @@ function companionLevelControls(model, cc) {
     const showClass = kind === 'eidolon' || picked === 'class';
     return `${source}
       ${showClass ? field('Master class', classSelectAt(model, `${p}.masterClass`, b.masterClass)) : ''}
-      ${field('Level override', autoNum(`data-set="${p}.levelOverride"`, b.levelOverride, {
-    placeholder: k.rawLevel ?? 0,
-    title: `Auto: ${k.rawLevel ?? 0}. Enter a number to override it.`,
-    extra: 'min="0"',
-  }))}
+      ${field('Level override', formulaBox(cc, 'levelOverride', { blank: true, placeholder: k.rawLevel ?? 0, example: 'level - 2' }))}
       ${highest}
-      ${field('Master level penalty', num(`${p}.masterLevelPenalty`, b.masterLevelPenalty, 'min="0"'))}`;
+      ${field('Master level penalty', formulaBox(cc, 'masterLevelPenalty', { example: 'floor(level / 5)' }))}`;
   }
 
 
@@ -2094,18 +2090,12 @@ function companionScoresPanel(model, cc) {
       </tr></thead><tbody>
         ${ABILITIES.map((a) => {
     const s = sc[a] || {};
-    const base = kind === 'familiar' && a === 'int'
-      ? autoNum(`data-set="${p}.scores.int.base"`, b.scores?.int?.base, {
-        placeholder: k.tableInt ?? '',
-        title: `Auto: ${k.tableInt ?? ''} from the familiar table. Enter a number to override it.`,
-      })
-      : kind === 'conjured'
-        ? autoNum(`data-set="${p}.scores.${a}.base"`, b.scores?.[a]?.base, {
-          placeholder: s.base ?? 10,
-          title: `Auto: ${s.base ?? 10} from ${b.baseForm ? `the ${b.baseForm} base form` : 'the default line'}${
-            b.size === 'Small' ? ', adjusted for Small' : ''}. Enter a number to override it.`,
-        })
-        : num(`${p}.scores.${a}.base`, b.scores?.[a]?.base ?? 10);
+    // A familiar's Intelligence and a conjured companion's scores come from
+    // their tables while the box is blank.
+    const auto = kind === 'familiar' && a === 'int' ? (k.tableInt ?? '') : kind === 'conjured' ? (s.base ?? 10) : null;
+    const base = formulaBox(cc, `scores.${a}.base`, {
+      width: '3rem', example: '10 + level', ...(auto === null ? {} : { blank: true, placeholder: auto }),
+    });
     return `<tr>
           <th scope="row"><span class="abmark" data-ab="${a}">${ABILITY_LABELS[a]}</span></th>
           <td>${base}</td>
@@ -2234,8 +2224,9 @@ function formulaBox(cc, path, {
     const { p, b, k, sn } = cc;
     const r = k.typed?.[path];
     // `blank`: an empty box means something of its own (the placeholder says
-    // what) and is not shown as 0.
+    // what) and is not shown as 0, and emptying it saves a blank.
     return exprField(binding || `data-set="${p}.${path}"`, getPath(b, path) ?? (blank ? '' : 0), {
+      kind: blank ? 'expr-or-null' : 'expr',
       width,
       placeholder: String(placeholder ?? ''),
       value: r && !r.error ? String(r.value) : null,

@@ -295,5 +295,32 @@ console.log('\na manifesting block named as a simple class template');
   setPsionicTables(null);
 }
 
+console.log('\nthe level override, master level penalty and base scores take formulas');
+{
+  const m = character(14);
+  const ac = () => m.data.animalCompanion[0];
+  m.listAdd('animalCompanion.0.levelSources', { label: 'Feat', formula: 5 });
+  m.set('animalCompanion.0.levelOverride', 'level - 4');
+  check('a level override formula sets the level', ac().calc.level, 10);
+  check('what was typed is kept', ac().levelOverride, 'level - 4');
+  m.set('animalCompanion.0.masterLevelPenalty', 'floor(level / 5)');
+  check('a penalty formula comes off it', [ac().calc.level, ac().calc.typed.masterLevelPenalty.value], [8, 2]);
+  m.set('animalCompanion.0.levelOverride', 'nosuchname + 1');
+  check('a failing override leaves the level to its sources', [ac().calc.level, !!ac().calc.typed.levelOverride.error], [3, true]);
+  m.set('animalCompanion.0.levelOverride', null);
+  m.set('animalCompanion.0.scores.str.base', '10 + 3');
+  check('a base score formula is the base', ac().calc.scores.str.base, 13);
+  const html = companionPanel(m, 'animalCompanion', {});
+  check('the three are formula boxes', ['levelOverride', 'masterLevelPenalty', 'scores.str.base']
+    .map((k) => new RegExp(`type="text"[^>]*data-set="animalCompanion\\.0\\.${k.replaceAll('.', '\\.')}"\\s+data-kind="expr`).test(html)), [true, true, true]);
+  check('a box whose blank means something saves a blank when emptied',
+    /data-set="animalCompanion\.0\.levelMax"\s+data-kind="expr-or-null"/.test(html), true);
+  const audited = FORMULA_FIELDS.flatMap((f) => f.collect(m)).map((x) => x.name);
+  check('and they are in the Formula Audit', ['Master level penalty', 'Str base'].map((n) => audited.some((x) => x.endsWith(n))), [true, true]);
+
+  m.set('conjured.0.scores.int.base', 'nosuchname');
+  check('a failing base score on a conjured companion uses its form', m.data.conjured[0].calc.scores.int.base, 10);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;

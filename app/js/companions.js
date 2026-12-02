@@ -2232,6 +2232,7 @@ export function companionBreakdown(kind, block, stat) {
 export const COMPANION_FORMULA_FIELDS = {
   'hp.bonus': 'Bonus max HP',
   ...Object.fromEntries(ABILITIES.flatMap((a) => [
+    [`scores.${a}.base`, `${ABILITY_LABELS[a]} base`],
     [`scores.${a}.evo`, `${ABILITY_LABELS[a]} evo`],
     [`scores.${a}.misc`, `${ABILITY_LABELS[a]} misc`],
   ])),
@@ -2247,8 +2248,16 @@ export const COMPANION_FORMULA_FIELDS = {
   attackBonus: 'Attack misc',
   bonusFeats: 'Bonus feats',
   bonusEvoPoints: 'Bonus evolution points',
+  levelOverride: 'Level override',
   levelMax: 'Highest level',
+  masterLevelPenalty: 'Master level penalty',
 };
+
+/**
+ * The boxes where a blank means "work it out". A formula that fails in one
+ * leaves it blank, so the companion keeps the level or score it would have.
+ */
+const BLANK_IS_AUTO = /^(levelOverride|scores\.\w+\.base)$/;
 
 /**
  * A minion's own formula boxes. The progression boxes may read the minion's
@@ -2396,6 +2405,7 @@ export function companionFormulas(b, scope, own = null) {
     typed[path] = PLAIN_NUMBER.test(raw.trim())
       ? { value: Math.floor(Number(raw)), error: null }
       : evaluateAmount(raw, reads());
+    if (typed[path].error && BLANK_IS_AUTO.test(path)) typed[path].value = null;
   };
   const boxes = companionFormulaBoxes(b).map(([path]) => path);
   const written = (path) => typeof getPath(b, path) === 'string' && getPath(b, path).trim() !== '';

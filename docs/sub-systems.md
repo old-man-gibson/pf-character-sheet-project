@@ -1106,11 +1106,12 @@ with its own level, name and notes, and its × deletes it. One above the compani
 is shown dimmed. Notes whose ability is no longer listed, after a rename or an archetype
 change, show at the end of the table as not on the list.
 
-These boxes take a number or a formula: bonus max HP, ability Evo and Misc, the AC
+These boxes take a number or a formula: the level override, master-level penalty and
+highest level, bonus max HP, ability Base, Evo and Misc, the AC
 bonuses, CMD and CMB other, initiative bonus, attack Misc, each natural attack's Bonus
 and Dmg +, save Misc, skill Ranks and Misc, bonus feats, bonus evolution points and each
-speed's bonus. The level override, master-level penalty, base scores, temporary hit
-points, armor columns and costs take numbers only.
+speed's bonus. Temporary hit points, armor columns and costs take numbers only. A
+level override or base score whose formula fails is treated as blank.
 
 **Level sources.** A companion's level is the sum of its sources: the **Level from** row,
 each row added with **Add level source** (a label and a number or formula, such as
