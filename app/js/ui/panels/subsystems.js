@@ -55,7 +55,7 @@ import {
   maneuverCatalogue, maneuverDc, maneuverDetails, maneuverIsWritten, maneuverOwn, altTrainingLink,
   SOURCE_COUNTS, countFromTable, initiatorPackClass, normalizeName,
   altTrainingNames, altTrainingRepeatFrom, altTrainingTechniques, psionicCurveTotals, psionicTables, TEMPLATE_CLASS_SUFFIX,
-  spellCatalogue, spellDetails, powerCatalogue, powerDetails, veilsAvailable, veilDetails, veilOwn,
+  spellCatalogue, spellDetails, powerCatalogue, powerDetails, traitsAvailable, veilsAvailable, veilDetails, veilOwn,
   slug, manifesterForwardKey, vancianForwardKey, poolTracker, essenceCellBlank,
 } from '../../model.js';
 import { ABILITY_LABELS_LIST, nameDatalist, noteCell, packText, portraitHtml } from '../html.js';
@@ -1871,9 +1871,12 @@ export function companionFace(model, kind, id) {
  * the second one comes to exist. Every chip wears the id a formula reads the
  * companion by, the way a tracker's row wears its own.
  */
-/** The button that adds a minion. */
+/** The button that adds a minion from a pasted stat block (ui/minion-paste.js). */
+const minionPasteButton = () => '<button data-action="minion-paste" title="Add a minion from a pasted stat block.">Paste stat block</button>';
+
+/** The buttons that add a minion. */
 function minionAddButtons() {
-    return '<button class="primary" data-action="companion-add" data-kind="minion">+ Add minion</button>';
+    return `<button class="primary" data-action="companion-add" data-kind="minion">+ Add minion</button> ${minionPasteButton()}`;
   }
 
 
@@ -1890,6 +1893,7 @@ function companionSwitchPanel(model, kind, list, active, label) {
         </button>`).join('') : ''}
         <button data-action="companion-add" data-kind="${kind}"
           title="Add another ${label.toLowerCase()}. Its numbers get their own name (${kind}2.*, ${kind}3.*).">+ Add ${esc(label.toLowerCase())}</button>
+        ${kind === 'minion' ? minionPasteButton() : ''}
         ${removable ? removeButton(kind, active, {
     what: `this ${label.toLowerCase()}`,
     title: `Remove the ${label.toLowerCase()} shown. You can undo this.`,
@@ -2347,7 +2351,7 @@ function eidolonEvolutionsPanel(model, cc) {
  */
 function companionListPanel(model, {
   list, rows, heading, badge, what, sourcePlaceholder, hint, slots = null, extra = '',
-  only = null, template = emptyCompanionFeat(), feats = false,
+  only = null, template = emptyCompanionFeat(), catalog = null,
 }) {
     // With `slots` (one label per place the list is owed a row), the list is
     // drawn slot by slot whether or not a row is stored for each -- writing
@@ -2360,12 +2364,15 @@ function companionListPanel(model, {
     // of talents). Each row keeps its place in the list, which is what its
     // fields and its × are bound to, and Add adds `template`.
     //
-    // With `feats`, the rows are feats: a name a pack knows carries its ✦,
-    // fills its row's empty note when typed, and the list has a Fill button.
-    const scope = `feats|${list}|notes`;
-    const fill = feats ? fillNotesButton(model, scope, 'feat') : '';
-    const nameBox = (r, i) => (feats
-      ? markedName(model, itemText(list, i, 'name', r.name, what, { attrs: noteFillAttrs(scope, i) }), { k: 'feat', p: `${list}|${i}` })
+    // With `catalog` ('feat' or 'trait'), the rows name things a pack
+    // describes: a name a pack knows carries its ✦, fills its row's empty
+    // note when typed, and the list has a Fill button. A trait's name box
+    // also suggests the packs' traits.
+    const scope = catalog ? `${catalog}s|${list}|notes` : '';
+    const fill = catalog ? fillNotesButton(model, scope, catalog) : '';
+    const names = catalog === 'trait' && traitsAvailable().length ? `traits:${list}` : '';
+    const nameBox = (r, i) => (catalog
+      ? markedName(model, itemText(list, i, 'name', r.name, what, { list: names, attrs: noteFillAttrs(scope, i) }), { k: catalog, p: `${list}|${i}` })
       : itemText(list, i, 'name', r.name, what));
     const count = slots ? Math.max(rows.length, slots.length) : rows.length;
     const shown = Array.from({ length: count }, (_, i) => [rows[i] || {}, i])
@@ -2384,7 +2391,7 @@ function companionListPanel(model, {
           <td data-label="Notes">${foldingNote(model, `data-item="${list}|${i}|notes"`, r.notes, `${list}|${i}|notes`, { name: r.name })}</td>
           ${!slots || over(i) ? rowRemove(list, i) : '<td class="tools"></td>'}
         </tr>`).join('')}
-      </tbody></table></div>` : `<p class="empty">No ${what.toLowerCase()}s yet.</p>`}
+      </tbody></table></div>${names ? nameDatalist(names, 'traits') : ''}` : `<p class="empty">No ${what.toLowerCase()}s yet.</p>`}
       ${slots && !fill ? '' : `<div style="margin-top:6px">${slots ? '' : addButton(list, `Add ${what.toLowerCase()}`, template)}
         ${fill}</div>`}
       <p class="hint">${hint}</p>
@@ -2550,12 +2557,14 @@ function companionFeatsPanel(model, cc) {
         heading: 'Feats',
         badge: `<span class="badge${taken > slots.length ? ' err' : ''}">${taken} of ${slots.length}</span> ${houseBadge(model.data)}`,
         what: 'Feat',
-        feats: true,
+        catalog: 'feat',
         slots,
         hint: 'A Familiar Cohort gains a feat at 1 HD and every 2 HD after.',
       });
     }
     if (kind === 'minion') {
+      // A blank Feats box keeps no budget, so the badge is the count alone.
+      const allowed = k.featsAllowed ?? null;
       const taken = k.featsTaken ?? 0;
       return companionListPanel(model, {
         list: `${p}.feats`,
@@ -2564,7 +2573,7 @@ function companionFeatsPanel(model, cc) {
         badge: allowed === null ? `<span class="badge">${taken}</span>`
           : `<span class="badge${taken > allowed ? ' err' : ''}">${taken} of ${allowed}</span>`,
         what: 'Feat',
-        feats: true,
+        catalog: 'feat',
         sourcePlaceholder: '1 HD',
         hint: 'Multiattack reduces the secondary attack penalty to −2.',
       });
@@ -2583,7 +2592,7 @@ function companionFeatsPanel(model, cc) {
         heading: 'Feats',
         badge: `<span class="badge${taken > slots.length ? ' err' : ''}">${taken} of ${slots.length}</span>`,
         what: 'Feat',
-        feats: true,
+        catalog: 'feat',
         slots,
         extra: `<div class="fieldgrid tight">${field('Bonus feats', formulaBox(cc, 'bonusFeats'))}</div>`,
         hint: `One feat at every odd Hit Die (${allowed} at ${k.hd ?? 0} HD), plus a slot for each bonus feat.
@@ -2598,7 +2607,7 @@ function companionFeatsPanel(model, cc) {
       heading: 'Feats',
       badge: `<span class="badge${over ? ' err' : ''}">${k.featsTaken ?? 0} of ${allowed}</span>`,
       what: 'Feat',
-      feats: true,
+      catalog: 'feat',
       // What the importer reads off the table beside each feat, and what a
       // player adding one by hand is being asked for.
       sourcePlaceholder: 'Level 5',
@@ -2661,6 +2670,7 @@ function companionTraitsPanel(model, cc) {
       what: 'Trait',
       sourcePlaceholder: 'Additional Traits…',
       hint: 'A trait’s note can add a bonus.',
+      catalog: 'trait',
     });
   }
 

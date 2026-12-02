@@ -5554,6 +5554,14 @@ dialog.rollask menu {
   display: flex; justify-content: flex-end; gap: 6px;
   margin: 12px 0 0; padding: 0; list-style: none; flex-wrap: wrap;
 }
+/* The box a minion's stat block is pasted into (ui/minion-paste.js). */
+dialog.minionpaste { width: min(40rem, 94vw); }
+dialog.minionpaste textarea {
+  display: block; width: 100%; box-sizing: border-box; min-height: 16rem; resize: vertical;
+  font-family: var(--cs-mono); font-size: 0.78rem;
+}
+dialog.minionpaste .pastepreview { min-height: 1.2em; margin: 8px 0 0; }
+dialog.minionpaste .pastepreview.err { color: var(--cs-bad, #e0635f); }
 
 /* ---------- the search list over a long picker (ui/search-list.js) ----------
    A popover, so it is in the top layer and its left/top are the window's

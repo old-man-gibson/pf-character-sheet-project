@@ -1140,6 +1140,12 @@ Template tab: abilities, sub-abilities and tables, all of which take inline form
 template whose Kind is **Simple class template** adds +4 to the ability picked on it, and
 `<id>.template.level` is the companion's HD.
 
+A trait's Name box suggests the traits in the loaded packs. A name a pack has gets a ✦
+with the pack's text, typing it fills the row's empty Notes cell, and **Fill** does the
+same for every empty note in the table. A template's name box, on a companion and on the
+character's Template tab, suggests the packs' creature templates. Naming a template that
+has no abilities adds the pack's text as its first ability.
+
 **Cohorts and perks.** With **Leadership perks** on, a familiar can be a Familiar Cohort
 and an animal companion an Awakened Animal. Either gains a perk slot at 2 HD and every
 2 HD after. A Familiar Cohort also gains a feat slot at 1 HD and every 2 HD after. An
@@ -1165,6 +1171,15 @@ whole die under the Companion hit points rule. **Copies** is how many of the cre
 are; each copy after the first has its own damage box. **HD limit, all minions** takes a
 number or a formula, and the badge beside it shows the HD of every minion, copies counted,
 against the limit.
+
+**Paste stat block** adds a minion from a creature's pasted stat block, read by the same
+reader as a monster (see `docs/monsters.md`). The Hit Dice become the minion's typed
+level, the scores its base scores, and each attack, speed, feat and skill a row. Natural
+armor goes in its Progression box, and BAB picks the full, 3/4 or half rate or is typed
+when none fits. The stated totals are kept: any difference goes into the AC bonuses, CMD
+and CMB other, the initiative bonus, each save's Misc, each attack's Bonus, HP per die
+and bonus max HP. Lines with no box go to Special qualities and Notes. Undo removes the
+minion in one step.
 
 **Combat maneuvers.** CMB is BAB + Str + the special size modifier — the AC one the other
 way round, exactly as CMD already carried it. The worksheet never worked it out at all, so
