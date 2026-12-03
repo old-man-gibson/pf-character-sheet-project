@@ -12,6 +12,7 @@
 import { esc } from '../html.js';
 import { eachLine, eachShown, prose, targetLabels, tokenScope } from '../prose.js';
 import { describeSource } from '../../model.js';
+import { analyse } from '../../formula.js';
 import { highlightFlagging, workingLine } from '../../formula-format.js';
 import { formulaPanelHtml } from '../../formula-guide.js';
 
@@ -126,5 +127,48 @@ export function renderAuditPanel(model, ctx) {
             ${r.error ? `<span style="color:var(--cs-bad)"> ${esc(r.error)}</span>` : ''}</div>
         </div>`).join('')
         : '<p class="empty">No formulas on this character.</p>'}
-    </section></div>`;
+    </section>${auditForwarded(model)}</div>`;
+  }
+
+  /**
+   * The bonuses the character sends from one place to another, for the audit:
+   * the same rows the Formulas tab lists (forwardedRows), drawn as audit rows
+   * with what each reads. Absent when nothing is forwarded.
+   */
+function auditForwarded(model) {
+    const rows = forwardedRows(model);
+    if (!rows.length) return '';
+    const bad = rows.filter((r) => r.error || r.dropped?.length).length;
+    const tags = (list, after = '') => list.map((v) => `<span class="tag">${esc(v)}${after}</span>`).join('');
+    return `<section class="panel span2">
+      <h3>Forwarded bonuses
+        <span class="badge ${bad ? 'err' : 'ok'}">${rows.length} bonus(es), ${bad} problem(s)</span>
+      </h3>
+      <p class="hint" style="margin-bottom:10px">
+        Bonuses written in one place and added to another stat, such as <code>{skill.bluff += 2}</code>
+        or a gear bonus.
+      </p>
+      ${rows.map((r) => {
+    const info = analyse(String(r.expr ?? ''));
+    const problem = r.error || (r.dropped?.length ? `${r.dropped.join(', ')} not found` : '');
+    const amount = r.shown ?? `${r.value > 0 ? '+' : ''}${r.value}`;
+    return `
+        <div class="audit-row ${problem ? 'error' : ''}">
+          <div>
+            <strong>${esc(r.to)}</strong>
+            <span class="badge ${problem ? 'err' : 'ok'}">${problem ? 'error' : 'ok'}</span>
+            ${r.type ? `<span class="badge">${esc(r.type)}</span>` : ''}
+            <span class="badge">${esc(r.where)}</span>
+          </div>
+          <div class="audit-formula">${highlightFlagging(String(r.expr ?? ''), [])}</div>
+          <div class="hint">
+            reads: ${info.variables?.length ? tags(info.variables) : '<em>nothing</em>'}
+            ${info.functions?.length ? ` &middot; functions: ${tags(info.functions, '()')}` : ''}
+          </div>
+          <div class="hint">adds: <strong>${r.error ? '—' : esc(amount)}</strong>
+            ${r.each && !r.error ? ` ${esc(r.each)}` : ''}
+            ${problem ? `<span style="color:var(--cs-bad)"> ${esc(problem)}</span>` : ''}</div>
+        </div>`;
+  }).join('')}
+    </section>`;
   }

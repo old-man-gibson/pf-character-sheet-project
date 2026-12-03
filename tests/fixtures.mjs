@@ -89,3 +89,14 @@ export function requireFixtures(ids, suite) {
   console.log(`${suite}: skipped -- ${missingNote(missing)}`);
   process.exit(0);
 }
+
+/**
+ * Open every group of the Campaign rules panel on `model`, for a test that
+ * reads the rows: the groups start folded. Returns the model.
+ */
+export function openCampaignGroups(model, campaignPanel) {
+  for (const g of campaignPanel(model, {}).matchAll(/data-collapse="(campgrp:[^"]+)"/g)) {
+    model.data.uiPrefs.collapsed[g[1].replace(/&amp;/g, '&')] = false;
+  }
+  return model;
+}

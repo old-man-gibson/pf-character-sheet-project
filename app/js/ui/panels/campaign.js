@@ -116,13 +116,15 @@ export function campaignPanel(model, ctx = {}) {
   // step marks it the same way and has its own Next in place of Continue.
   const first = d.uiPrefs?.rulesFirst === true;
   const required = (k) => (first || ctx.wizardRules === true) && k === 'minLevel';
-  // A group of rows under a heading that counts its changed rows.
+  // A group of rows under a heading that counts its changed rows. Each group
+  // folds, and starts folded so the panel is a short list of headings. The
+  // one holding a rule that must be set starts open.
   const group = (title, ...rows) => {
     const n = rows.filter((r) => r.includes('class="camprow changed')).length;
-    return `<div class="campgroup">
-      <h4 class="subhead">${esc(title)}${n ? ` <span class="badge player">${n} changed</span>` : ''}</h4>
-      ${rows.join('')}
-    </div>`;
+    const needed = rows.some((r) => / required"/.test(r.slice(0, r.indexOf('>'))));
+    return collapsibleSub(model, `campgrp:${title}`,
+      `${esc(title)}${n ? ` <span class="badge player">${n} changed</span>` : ''}`,
+      rows.join(''), 'campgroup', !needed);
   };
   const row = (k, title, control, hint, below = '', { house = false } = {}) => `<div class="camprow${differs(k) ? ' changed' : ''}${required(k) ? ' required' : ''}">
       <div class="campname">${esc(title)} ${house ? houseBadge(d) : ''} ${mark(k)}${required(k) ? ' <span class="badge need">required</span>' : ''}</div>

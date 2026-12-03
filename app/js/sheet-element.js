@@ -142,7 +142,7 @@ import * as wizardUi from './ui/panels/wizard.js';
 import { WIZARD_TAB } from './model/wizard.js';
 import { renderSkillsPanel, skillRowIndices } from './ui/panels/skills.js';
 import { readColumnWidths, writeColumnWidths, applyColumnWidths, bindColumnResize } from './ui/column-widths.js';
-import { fmt, SIZE_MODIFIERS, conditionInfo, savedBefore } from './rules.js';
+import { fmt, GAME_SYSTEMS, SIZE_MODIFIERS, conditionInfo, savedBefore } from './rules.js';
 import { analyse } from './formula.js';
 import { pretty } from './formula-format.js';
 import {
@@ -3386,7 +3386,8 @@ export class CharacterSheetElement extends HTMLElement {
     const c = this.#model.data;
     const i = c.identity;
     const classes = c.classes.map((x) => x.name).filter(Boolean).join(' / ');
-    const diff = this.#model.diffFromSource();
+    // A character started blank has no source sheet to differ from.
+    const diff = c.source?.kind === 'blank' ? [] : this.#model.diffFromSource();
     return `
       <header class="head">
         ${portraitHtml(i.image, i.imageFrame)}
@@ -3428,6 +3429,7 @@ export class CharacterSheetElement extends HTMLElement {
         <select class="jumpto" aria-label="Jump to a section on this tab" hidden>
           <option value="">Jump to…</option>
         </select>
+        ${this.#viewSwitch()}
         ${this.#playUndoHtml()}
         ${this.#searchButton()}
         ${this.isPublished ? '' : `
@@ -3452,7 +3454,6 @@ export class CharacterSheetElement extends HTMLElement {
   /** Everything the rail does not keep on its face. */
   #chromeMenuHtml() {
     return `<div class="chromemenu" role="menu" aria-label="Sheet actions">
-        ${this.#viewModeButton()}
         ${this.#formulaButton()}
         ${monster.menuButton(this.#model, this.isAdmin)}
         <button data-view data-action="campaign-rules" aria-pressed="${this.#tab === 'systabs'}"
@@ -3578,18 +3579,19 @@ export class CharacterSheetElement extends HTMLElement {
       </svg><span class="searchlabel">Search</span><kbd>Ctrl K</kbd></button>`;
   }
 
-  /** The Session/Build switch: which view of the sheet is showing. */
-  #viewModeButton() {
+  /**
+   * The Build/Session switch: which view of the sheet is showing. On the rail,
+   * not in the menu: the session view is where the sheet is played from, and a
+   * player has to be able to see that it exists.
+   */
+  #viewSwitch() {
     const session = this.#model.viewMode() === 'session';
-    // Named for where it goes, not for where you are. It reads the other way
-    // round as a toggle -- a pressed button says which state it is in -- but
-    // this is a row in a menu now, and a menu item is a thing you are about to
-    // do. The `⚙` panel's own switch has said it this way all along.
-    return `<button data-view data-action="view-mode"
-      title="${session
-    ? 'Show every tab, including the build tabs.'
-    : 'Show only the tabs used in play, with the Overview as a dashboard.'}">
-      Switch to ${session ? 'build' : 'session'} view</button>`;
+    return `<span class="seg viewseg" role="group" aria-label="View">
+        <button data-view data-action="view-build" aria-pressed="${!session}"
+          title="Every tab, for building the character.">Build</button>
+        <button data-view data-action="view-session" aria-pressed="${session}"
+          title="The tabs used in play, with the Overview as a dashboard.">Session</button>
+      </span>`;
   }
 
   /**
@@ -5414,6 +5416,7 @@ export class CharacterSheetElement extends HTMLElement {
     // rename field below is where the calling happens, and a head that
     // followed the keystrokes would be the field said twice.
     const renamable = !forCharacter && !FIXED_TABS.has(m.key);
+    const onBar = !forCharacter && this.#model.tabOrder().includes(m.key);
     return `<div class="tabmenu" style="left:${m.x}px;top:${m.y}px" role="dialog"
       aria-label="${forCharacter ? 'Character color' : 'Tab name and color'}">
       <div class="tabmenu-head">
@@ -5430,6 +5433,11 @@ export class CharacterSheetElement extends HTMLElement {
       ${colorControl(forCharacter ? 'character' : 'tab', cur, {
     label: forCharacter ? 'Character color' : 'Tab color', pair: true,
   })}
+      ${forCharacter || !onBar ? '' : `<div class="tabmenu-hide">
+        ${m.armed ? '<p class="hint">This tab has content. Hiding it keeps the content.</p>' : ''}
+        <button data-tabmenu-hide class="${m.armed ? 'danger armed' : ''}"
+          title="Take this tab off the bar. Show it again from the � tab.">${m.armed ? 'Hide anyway' : 'Hide tab'}</button>
+      </div>`}
     </div>`;
   }
 
@@ -5492,6 +5500,17 @@ export class CharacterSheetElement extends HTMLElement {
 
     const close = () => { this.#tabColorFor = null; this.#render(); };
     menu.querySelector('[data-action="tabcolor-close"]')?.addEventListener('click', close);
+    // Hide the tab from here. An empty tab goes at once; one with content
+    // asks first. Only a sub-system tab can be told to be empty (`has`).
+    menu.querySelector('[data-tabmenu-hide]')?.addEventListener('click', () => {
+      const m = this.#tabColorFor;
+      const entry = this.#tabEntries().find((e) => e.key === m.key);
+      const filled = !entry || entry.kind !== 'modelled' || entry.has;
+      if (filled && !m.armed) { m.armed = true; this.#render(); return; }
+      this.#model.hideTab(m.key);
+      if (entry && this.#tab === entry.id) this.#tab = this.#barEntries()[0]?.id || 'systabs';
+      close();
+    });
     menu.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); close(); }
     });
@@ -8722,6 +8741,13 @@ export class CharacterSheetElement extends HTMLElement {
         this.#model.resetTabOrder();
         this.#render();
         break;
+      case 'view-build':
+      case 'view-session': {
+        const mode = name === 'view-session' ? 'session' : 'build';
+        if (this.#model.viewMode() !== mode) this.#model.setViewMode(mode);
+        this.#render();
+        break;
+      }
       case 'view-mode':
         this.#model.setViewMode(this.#model.viewMode() === 'session' ? 'build' : 'session');
         this.#render();
@@ -8743,10 +8769,18 @@ export class CharacterSheetElement extends HTMLElement {
         this.#render();
         break;
       }
-      case 'class-system-toggle':
-        this.#model.toggleClassSystem(Number(button?.dataset.index), button?.dataset.system);
+      // Marking a system on a class puts its tab on the bar. Unmarking leaves
+      // the tab, which may hold data.
+      case 'class-system-toggle': {
+        const index = Number(button?.dataset.index);
+        const system = button?.dataset.system;
+        this.#model.toggleClassSystem(index, system);
+        if ((this.#model.data.classes?.[index]?.systems || []).includes(system)) {
+          for (const tab of GAME_SYSTEMS.find((g) => g.id === system)?.tabs || []) this.#model.showTab(tab);
+        }
         this.#render();
         break;
+      }
       // A caster level counting toward another, or not (model/transparency.js).
       case 'counts-toward':
         this.#model.toggleCountsToward(button?.dataset.source, button?.dataset.target);
