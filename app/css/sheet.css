@@ -1411,6 +1411,7 @@ select.jumpto[hidden] { display: none; }
 .tabmenu-head button { margin-left: auto; padding: 0 6px; }
 .tabmenu .pair { display: flex; gap: 6px; align-items: center; }
 .tabmenu input.hexin { flex: 1; width: auto; }
+.tabmenu-hide .hint { margin: 0 0 6px; }
 /* The panel is a tab stop so a keyboard can reach a section that holds nothing
    focusable -- a published sheet's prose, mostly. Inset, because an outline
    drawn round the whole body would otherwise sit half off the edge. */
@@ -5317,6 +5318,9 @@ button.fx-name-chip.fx-target .v {
   color: var(--cs-muted); font-weight: 500; font-family: var(--cs-sans, inherit);
   white-space: normal; text-align: right;
 }
+/* The name is what gets copied, so a long one breaks onto a second line
+   rather than ending in "…". */
+button.fx-name-chip.fx-target .n { overflow-wrap: anywhere; }
 button.fx-name-chip.fx-target { align-items: center; }
 button.fx-name-chip.fx-target.copied { border-color: var(--cs-accent); }
 button.fx-name-chip.fx-target.copied .v { visibility: hidden; }

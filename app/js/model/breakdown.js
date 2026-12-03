@@ -282,7 +282,7 @@ export const BREAKDOWNS = new Map([
 /** A channel's name, for a share that arrived by a wider road than the key. */
 const CHANNEL_LABELS = {
   attack: 'every attack', melee: 'melee attacks', ranged: 'ranged attacks', cmb: 'CMB',
-  ac: 'AC', cmd: 'CMD', saves: 'every save', fortitude: 'Fortitude', reflex: 'Reflex', will: 'Will',
+  ac: 'AC', acOnly: '', cmd: 'CMD', cmdOnly: '', saves: 'every save', fortitude: 'Fortitude', reflex: 'Reflex', will: 'Will',
   initiative: 'initiative', hp: 'hit points',
 };
 
@@ -365,7 +365,8 @@ function adjustmentParts(model, key, cs) {
       const v = (Number(info?.mods?.[ch]) || 0) * n;
       if (!v) continue;
       value += v;
-      if (ch !== key) via.push(CHANNEL_LABELS[ch] || ch);
+      const wider = ch === key ? '' : CHANNEL_LABELS[ch] ?? ch;
+      if (wider) via.push(wider);
     }
     // "Any penalties to a creature's AC also apply to its CMD" -- the
     // acPenalty conditionTotals keeps, source by source.

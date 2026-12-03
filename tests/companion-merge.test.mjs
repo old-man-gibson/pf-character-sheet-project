@@ -9,6 +9,9 @@ import { blankDocument } from '../app/js/convert.js';
 import { companionBreakdown, companionMerges, companionRow } from '../app/js/companions.js';
 import { companionPanel } from '../app/js/ui/panels/subsystems.js';
 import { campaignPanel } from '../app/js/ui/panels/campaign.js';
+import { openCampaignGroups } from './fixtures.mjs';
+// The panel with its groups open: they start folded.
+const openPanel = (m, ctx) => campaignPanel(openCampaignGroups(m, campaignPanel), ctx);
 
 let passed = 0;
 let failed = 0;
@@ -109,7 +112,7 @@ console.log('\nwhich pairs count');
 console.log('\nthe campaign rule');
 {
   const m = character(false);
-  const html = campaignPanel(m);
+  const html = openPanel(m);
   check('it has a row under Companions', html.includes('data-set="campaign.mergedCompanions"') || html.includes('mergedCompanions'), true);
 }
 

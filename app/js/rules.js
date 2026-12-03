@@ -3118,7 +3118,8 @@ export const CRAFT_POST_WORDS = [
   ['item', 'the project\u2019s name'], ['crafter', 'who made it'], ['value', 'base price'], ['cost', 'crafting cost'],
   ['profit', 'profit, or No Profit'], ['sale', 'sale price'], ['dc', 'the DC and what moved it'], ['check', 'the crafting check'],
   ['days', 'days, rounded up'], ['exact', 'days, exact'], ['resources', 'resources used'], ['notes', 'notes'],
-  ['currency', 'the currency'],
+  ['currency', 'the currency'], ['buyer', 'the buyer’s character'], ['player', 'the buyer’s player'],
+  ['remaining', 'gold or mana remaining'], ['speed', 'progress per day'],
 ];
 
 /**
@@ -3866,8 +3867,10 @@ export const CONDITION_CHANNELS = {
   melee: ['attack', 'melee'], altMelee: ['attack', 'melee'],
   ranged: ['attack', 'ranged'], altRanged: ['attack', 'ranged'],
   cmb: ['attack', 'cmb'], altCmb: ['attack', 'cmb'],
-  ac: ['ac'], touch: ['ac'], flatFooted: ['ac'],
-  cmd: ['cmd'], ffCmd: ['cmd'],
+  // `ac` is every armour class. A typed buff's bonus that misses one is on
+  // the channels of the ones it reaches instead (spreadTypedAc).
+  ac: ['ac', 'acOnly'], touch: ['ac', 'touch'], flatFooted: ['ac', 'flatFooted'],
+  cmd: ['cmd', 'cmdOnly'], ffCmd: ['cmd'],
   fortitude: ['saves', 'fortitude'], reflex: ['saves', 'reflex'], will: ['saves', 'will'],
   initiative: ['initiative'],
   skills: ['skills'], abilityChecks: ['abilityChecks'], damage: ['damage'], hp: ['hp'],

@@ -431,7 +431,11 @@ export function recomputeCrafting(model) {
       resources: p.resources ?? '',
       notes: p.notes ?? '',
       currency: unit,
-    }, p.kept ? ['profit', 'sale'] : []);
+      buyer: p.buyerName ?? '',
+      player: p.buyerTag ?? '',
+      remaining: p.remaining ?? '',
+      speed: speedPerDay,
+    }, p.kept ? ['profit', 'sale', 'buyer', 'player', 'remaining'] : []);
 
     p.calc.marketPost = p.kept ? '' : [
       `**Character Name:** ${crafterName}`,

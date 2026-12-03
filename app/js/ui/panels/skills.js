@@ -87,11 +87,15 @@ export function renderSkillsPanel(model, ctx) {
         : '';
     }
     const root = skillVariantRoot(s.name);
+    // The box is as wide as the name typed in it, so a long one ("Weaponsmithing")
+    // is not cut off where the table is squeezed.
+    const typed = String(s.spec ?? '').length;
+    const fit = typed > 8 ? ` style="min-width:calc(${Math.min(typed, 20)}ch + 1.5rem)"` : '';
     const control = kind === 'perform'
       ? itemSelect('skills', i, 'spec', s.spec,
         PERFORM_CATEGORIES.map(([c, examples]) => [c, c, examples]), 'pick one')
       : `<input type="text" value="${esc(s.spec ?? '')}" data-item="skills|${i}|spec" data-kind="text"
-          placeholder="which one?"
+          placeholder="which one?"${fit}
           title="${esc(`Which ${root}? Shown as "${skillLabel(s.name, s.spec || '…')}". You can also type the full name.`)}">`;
     return `<span class="variant ${s.spec ? '' : 'empty'}">${control}</span>`;
   }

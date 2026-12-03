@@ -19,6 +19,9 @@ import { runtime } from '../app/js/extension-runtime.js';
 import { renderProgressionPanel } from '../app/js/ui/panels/lore.js';
 import { campaignPanel } from '../app/js/ui/panels/campaign.js';
 import { undoLabel } from '../app/js/model/undo.js';
+import { openCampaignGroups } from './fixtures.mjs';
+// The panel with its groups open: they start folded.
+const openPanel = (m, ctx) => campaignPanel(openCampaignGroups(m, campaignPanel), ctx);
 
 let pass = 0;
 let fail = 0;
@@ -147,7 +150,7 @@ console.log('\na swap waits for the campaign rule');
   check('and the ladder is as it was', ladder(c), before);
   check('the Progression tab has no package panel', renderProgressionPanel(c, { draft: {} }).includes('pkgpanel'), false);
   c.set('campaign.archetypePackages', true);
-  check('the Campaign rules panel shows the switch on', campaignPanel(c).includes('data-set="campaign.archetypePackages" data-kind="bool"'), true);
+  check('the Campaign rules panel shows the switch on', openPanel(c).includes('data-set="campaign.archetypePackages" data-kind="bool"'), true);
 }
 
 console.log('\ngiving up one package for another class\'s');

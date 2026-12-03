@@ -25,7 +25,8 @@
  */
 
 import {
-  ABILITIES, BONUS_TYPES, abpPairReason, baseType, bonusTypeKey, isAbpPair, stacksWithItself, typedGain,
+  ABILITIES, BONUS_TYPES, abpPairReason, acReachOf, acTypeReachesCmd, baseType, bonusTypeKey, isAbpPair,
+  stacksWithItself, typedGain,
 } from '../../rules.js';
 import { typedColumns } from '../scope.js';
 
@@ -118,6 +119,44 @@ export function settleTypedBuffs(model, rows) {
           key, value: v, kept, by: r === winner ? null : winner.label, ...(isAbpPair(have) ? { pair: have } : {}),
         });
       }
+    }
+  }
+  return rows;
+}
+
+/**
+ * Send each typed row's AC bonus to the armour classes its type counts for,
+ * in place: a shield, armor or natural armor bonus is not on touch AC, a dodge
+ * bonus is not on flat-footed AC (unless the character keeps it there), and
+ * the types CMD counts reach CMD. That is the reach a forwarded bonus to `ac`
+ * has (acReachOf, acTypeReachesCmd).
+ *
+ * Runs after settleTypedBuffs, so the number spread is the one that counted.
+ * The row's `ac` channel is every armour class; a bonus that misses one moves
+ * to the channels of the ones it reaches (CONDITION_CHANNELS). A penalty stays
+ * where it is: it reaches every armour class, and CMD as an AC penalty.
+ */
+export function spreadTypedAc(model, rows) {
+  for (const r of rows) {
+    const type = bonusTypeKey(r.type);
+    const v = Number(r.mods.ac) || 0;
+    if (!type || v <= 0) continue;
+    const reach = acReachOf(type);
+    const touch = reach.touch !== false;
+    const flatFooted = reach.flatFooted !== false || !!model.data.defenses?.uncannyDodge;
+    const cmd = acTypeReachesCmd(type);
+    if (touch && flatFooted && !cmd) continue;
+    delete r.mods.ac;
+    r.mods.acOnly = v;
+    if (touch) r.mods.touch = v;
+    if (flatFooted) r.mods.flatFooted = v;
+    if (cmd) {
+      // The row's own CMD bonus is of the same type: the larger counts, unless the type stacks.
+      const own = Number(r.mods.cmd) || 0;
+      const best = own > 0 && !stacksWithItself(type) ? Math.max(own, v) : own + v;
+      // A bonus lost flat-footed is lost from flat-footed CMD too.
+      if (flatFooted) r.mods.cmd = best;
+      else r.mods.cmdOnly = (Number(r.mods.cmdOnly) || 0) + best - own;
     }
   }
   return rows;

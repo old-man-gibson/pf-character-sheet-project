@@ -29,7 +29,7 @@ import { abpAttuneOf, campaignRules } from '../campaign.js';
 import { trackerFacts } from '../trackers.js';
 import { resolveSaveBonuses } from './saves.js';
 import { resolveBonusBlock, resolveNumberField } from '../util.js';
-import { settleTypedBuffs, stackingSummary } from './buff-stacking.js';
+import { settleTypedBuffs, spreadTypedAc, stackingSummary } from './buff-stacking.js';
 
 /**
  * Resolve the typed save and AC bonuses before anything reads them.
@@ -349,13 +349,16 @@ export function conditionState(model) {
   settleTypedBuffs(model, buffRows);
   const buffStacking = {};
   for (const r of buffRows) {
+    const lines = stackingSummary(r, r.type);
+    if (lines.length) buffStacking[r.index] = lines;
+  }
+  spreadTypedAc(model, buffRows);
+  for (const r of buffRows) {
     buffsOn.push({
       name: r.label,
       info: { key: `buff:${r.label}`, label: r.label, mods: r.mods, ability: r.ability, buffIndex: r.index },
       count: 1,
     });
-    const lines = stackingSummary(r, r.type);
-    if (lines.length) buffStacking[r.index] = lines;
   }
   // Flowing Power (mythic tradition): the chosen increase on every ability
   // score, riding the totals as a buff that is on while the increase is set.
