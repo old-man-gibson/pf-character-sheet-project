@@ -276,6 +276,14 @@ export function stepDice(die, steps = 0) {
   return STEP_DIE[Math.max(1, Math.min(20, at + (Number(steps) || 0)))];
 }
 
+/** Maximum iterative attacks granted by base attack bonus, even past +20. */
+export const MAX_ITERATIVE_ATTACKS = 4;
+
+/** Number of iterative attacks for a BAB: one, plus one each at +6, +11 and +16. */
+export function iterativeCount(bab) {
+  return Math.min(MAX_ITERATIVE_ATTACKS, Math.max(1, Math.ceil(Math.floor(toNumber(bab)) / 5)));
+}
+
 export const FUNCTIONS = {
   // Rounding -- floor() is the workhorse of Pathfinder maths.
   floor: { arity: [1, 2], fn: (n, step = 1) => Math.floor(toNumber(n) / toNumber(step, 1)) * toNumber(step) },
@@ -299,7 +307,7 @@ export const FUNCTIONS = {
 
   // Pathfinder helpers
   mod: { arity: [1, 1], fn: (score) => Math.floor((toNumber(score) - 10) / 2) },
-  iterations: { arity: [1, 1], fn: (bab) => Math.max(1, Math.ceil(toNumber(bab) / 5)) },
+  iterations: { arity: [1, 1], fn: (bab) => iterativeCount(bab) },
   /** dice(4, 6) -> "4d6"; dice(4, 6, 3) -> "4d6+3". Produces dice text a
    *  weapon's Dice field or a [[…]] token can consume. */
   dice: {

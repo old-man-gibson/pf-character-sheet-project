@@ -5337,7 +5337,9 @@ console.log('live recalculation moves the right numbers by the right amount');
   // BAB comes off the class table now, so the field that moves it is the override.
   c.set('attack.babOverride', bab0 + 1);
   check('BAB +1 raises melee attack by 1', c.data.attack.totalMelee, melee0 + 1);
-  check('iteratives regenerate', c.data.attack.iterative, '+21/+16/+11/+6/+1');
+  check('iteratives cap at four attacks past BAB 20', c.data.attack.iterative, '+21/+16/+11/+6');
+  c.set('attack.babOverride', bab0 + 6);
+  check('iteratives still cap at four attacks at BAB 26', c.data.attack.iterative, '+26/+21/+16/+11');
   c.set('attack.babOverride', null);
   check('iteratives restore', c.data.attack.iterative, '+20/+15/+10/+5');
   check('and the base is back to the classes\' own', c.data.attack.bab, bab0);

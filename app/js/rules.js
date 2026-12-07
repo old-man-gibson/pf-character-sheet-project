@@ -4,8 +4,12 @@
  * Everything here is data or pure functions, so it is trivially inspectable.
  */
 
-import { analyse, evaluateFormula, DIE_STEP, STEP_DIE, stepDice } from './formula.js';
-export { DIE_STEP, STEP_DIE, stepDice };
+import {
+  analyse, evaluateFormula, DIE_STEP, STEP_DIE, stepDice, MAX_ITERATIVE_ATTACKS, iterativeCount,
+} from './formula.js';
+export {
+  DIE_STEP, STEP_DIE, stepDice, MAX_ITERATIVE_ATTACKS, iterativeCount,
+};
 
 export const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 
@@ -2643,13 +2647,18 @@ export function carryState(c) {
   return { ability, score, ...tiers, carried, load: loadOf(carried, tiers), weights };
 }
 
-/** "+20/+15/+10/+5" from a BAB total. */
+/** Attack bonuses in an iterative sequence, stepping down by 5 up to four attacks. */
+export function iterativeBonuses(bab, total = bab) {
+  const count = iterativeCount(bab);
+  const top = Number(total) || 0;
+  return Array.from({ length: count }, (_, i) => top - 5 * i);
+}
+
+/** "+20/+15/+10/+5" from a BAB total, capped at four attacks past +20. */
 export function iterativeAttacks(bab, bonus = 0) {
   const b = Math.floor(Number(bab) || 0);
   if (b <= 0) return `${fmt(bonus)}`;
-  const out = [];
-  for (let at = b; at > 0; at -= 5) out.push(at + Number(bonus || 0));
-  return out.map(fmt).join('/');
+  return iterativeBonuses(b, b + Number(bonus || 0)).map(fmt).join('/');
 }
 
 /** Always show an explicit sign -- sheets are read at a glance. */
