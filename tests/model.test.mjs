@@ -3584,6 +3584,33 @@ console.log('clearing the undo list -- the play actions go, nothing else does');
   check('and play is kept again after it', c.playActions.map((a) => a.label), ['3 damage']);
 }
 
+console.log('a timed buff with no duration written keeps its rounds when switched on');
+{
+  const c = new Character(blankDocument({ name: 'Timed', level: 6 }));
+  c.data.buffs = [{ name: 'Arcane Pool', on: false, type: '', lasts: 'time', duration: '', unit: 'rounds', rounds: 10, bonuses: [] }];
+  c.recompute();
+  c.switchBuff(0, true);
+  check('the rounds typed on it stand', c.data.buffs[0].rounds, 10);
+  c.setBuffDuration(0, 'duration', '4');
+  check('a duration written starts it over', c.data.buffs[0].rounds, 4);
+  c.setBuffDuration(0, 'duration', '');
+  check('and clearing the duration leaves the rounds left', c.data.buffs[0].rounds, 4);
+}
+
+console.log('the Formula Audit lists forwarded bonuses');
+{
+  const admin = await import('../app/js/ui/panels/admin.js');
+  const c = new Character(blankDocument({ name: 'Audited', level: 6 }));
+  check('none forwarded, no section', admin.renderAuditPanel(c, {}).includes('Forwarded bonuses'), false);
+  c.data.formulaNotes = '{skill.bluff += floor(level / 2)} {nowhere.at.all += 1}';
+  c.recompute();
+  const html = admin.renderAuditPanel(c, {}).split('Forwarded bonuses')[1] || '';
+  check('each bonus is a row, and the one that lands nowhere is the problem',
+    [(html.match(/class="audit-row/g) || []).length, html.includes('2 bonus(es), 1 problem(s)'),
+      html.includes('<strong>Bluff</strong>'), html.includes('<span class="tag">level</span>')],
+    [2, true, true, true]);
+}
+
 console.log('typed buffs -- the largest of a type counts, penalties stack, rounds run out');
 {
   const c = new Character(blankDocument({ name: 'Buffed', level: 6 }));
@@ -3627,6 +3654,26 @@ console.log('typed buffs -- the largest of a type counts, penalties stack, round
   c.data.buffs[0].type = '';
   c.recompute();
   check('untyped, it adds everywhere', c.conditionState.delta.fortitude, 3);
+
+  // A typed AC bonus reaches the armour classes its type counts for, as a
+  // forwarded bonus to `ac` does: shield, armor and natural armor miss touch
+  // AC, dodge misses flat-footed, and the types CMD counts reach CMD.
+  const acOf = (o) => {
+    c.data.buffs = [buff({ name: 'Ward', ...o })];
+    c.recompute();
+    const d = c.conditionState.delta;
+    return [d.ac, d.touch, d.flatFooted, d.cmd, d.ffCmd];
+  };
+  check('a shield bonus is not on touch AC', acOf({ type: 'shield', ac: 4 }), [4, 0, 4, 0, 0]);
+  check('nor an armor bonus', acOf({ type: 'armor', ac: 4 }), [4, 0, 4, 0, 0]);
+  check('nor natural armor, by its name', acOf({ type: 'Natural Armor', ac: 2 }), [2, 0, 2, 0, 0]);
+  check('a deflection bonus is on every one, and CMD', acOf({ type: 'deflection', ac: 2 }), [2, 2, 2, 2, 2]);
+  check('a dodge bonus is lost flat-footed', acOf({ type: 'dodge', ac: 1 }), [1, 1, 0, 1, 0]);
+  check('an untyped bonus is on all three armour classes', acOf({ ac: 3 }), [3, 3, 3, 0, 0]);
+  check('a typed penalty reaches everything, CMD too', acOf({ type: 'shield', ac: -2 }), [-2, -2, -2, -2, -2]);
+  check('the breakdown gives touch AC nothing from the shield',
+    [acOf({ type: 'shield', ac: 4 }) && (c.breakdown('touch').adjustments || []).length,
+      c.breakdown('ac').adjustments.map((p) => [p.label, p.value])], [0, [['Ward', 4]]]);
 
   // Rounds: one off per round, off at none, one undo step.
   c.data.buffs = [buff({ name: 'Haste', attack: 1, rounds: 2 }), buff({ name: 'Bless', attack: 1 })];

@@ -549,10 +549,19 @@ console.log('\nmythic feats: odd tiers, even tiers, or every so many');
   check('a rate of 0 reads as 1', mythicFeatTiers(c.data).length, 10);
   c.set('campaign.mythicFeatEvery', 3);
   check('the feats table says when', renderFeaturesPanel(c, { draft: {} }).includes('A mythic feat comes on every 3rd tier.'), true);
+  const folded = campaignPanel(c, {});
+  check('each group starts folded to its heading',
+    [(folded.match(/class="campgroup foldsub collapsed"/g) || []).length, folded.includes('data-set="campaign.mythicFeatEvery"')], [8, false]);
+  for (const g of folded.matchAll(/data-collapse="(campgrp:[^"]+)"/g)) c.data.uiPrefs.collapsed[g[1].replace(/&amp;/g, '&')] = false;
+  const fresh = new Character(blankDocument({ name: 'New', level: 3 }));
+  fresh.data.uiPrefs.rulesFirst = true;
+  const first = campaignPanel(fresh, {});
+  check('on a new character the group with the required rule starts open',
+    [(first.match(/class="campgroup foldsub"/g) || []).length, first.includes('data-set="campaign.minLevel"')], [1, true]);
   const panel = campaignPanel(c, {});
   check('the rules panel lists the tiers', panel.includes('A mythic feat at tiers 3, 6 and 9.'), true);
   check('the rules panel is grouped, and a group counts its changed rows',
-    [(panel.match(/class="campgroup"/g) || []).length, /Mythic <span class="badge player">1 changed<\/span>/.test(panel)], [8, true]);
+    [(panel.match(/class="campgroup foldsub"/g) || []).length,/Mythic <span class="badge player">1 changed<\/span>/.test(panel)], [8, true]);
   c.set('campaign.mythicFeatEvery', 12);
   check('past the highest tier: none', campaignPanel(c, {}).includes('No tier grants a mythic feat.'), true);
 }

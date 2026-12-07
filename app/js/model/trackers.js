@@ -619,7 +619,8 @@ function takeBuffTempHp(model, b) {
 
 /**
  * Switch a buff on or off. On, a timed buff starts its duration over; one
- * that lasts a set time after combat holds it until the combat ends. This is
+ * that lasts a set time after combat holds it until the combat ends. A timed
+ * buff with no duration written keeps the rounds typed on it. This is
  * the one switch: the tick box and a card's step both come through here.
  */
 export function switchBuff(model, b, on) {
@@ -629,8 +630,9 @@ export function switchBuff(model, b, on) {
   if (!b.on) takeBuffTempHp(model, b);
   if (b.on && b.lasts) {
     const length = buffLength(model, b);
-    b.rounds = length || '';
-    if (b.lasts === 'after' && length) b.held = true;
+    const unset = timed(b) && String(b.duration ?? '').trim() === '';
+    if (!unset) b.rounds = length || '';
+    if (b.lasts === 'after' && roundsOf(b)) b.held = true;
   }
   model.recompute();
   // Turning it on grants its temporary hit points at once; the turns renew them.

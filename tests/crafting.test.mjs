@@ -105,6 +105,15 @@ console.log('\nan item made to keep, and a post in the crafter\u2019s own words'
   check('kept, its sale line goes too', lines().length, 1);
   c.set('crafting.currency', '');
   check('no currency takes its space along', lines()[0].includes(`for ${calc().cost}. for me`), true);
+  c.setItem('crafting.projects', 0, 'kept', false);
+  c.setItem('crafting.projects', 0, 'buyerName', 'Vesna');
+  c.setItem('crafting.projects', 0, 'buyerTag', 'Mori#0001');
+  c.setItem('crafting.projects', 0, 'remaining', '120');
+  c.set('crafting.postTemplate', 'For [buyer] ([player]), [remaining] left\n[speed] a day');
+  check('the buyer, their player, what is left and the daily progress can be named',
+    lines(), ['For Vesna (Mori#0001), 120 left', `${c.data.crafting.calc.speedPerDay} a day`]);
+  c.setItem('crafting.projects', 0, 'kept', true);
+  check('kept, the buyer line goes', lines(), [`${c.data.crafting.calc.speedPerDay} a day`]);
   c.set('crafting.postTemplate', '   ');
   check('blank is the usual post again', lines()[0], '**Crafting**: Cloak');
   check('the panel shows the usual text to start from', draw().includes('placeholder="**Crafting**: [item]'), true);

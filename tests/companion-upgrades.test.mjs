@@ -17,6 +17,9 @@ import { FORMULA_FIELDS } from '../app/js/model/reconcile.js';
 import { companionPanel, psionicsPanel } from '../app/js/ui/panels/subsystems.js';
 import { campaignPanel } from '../app/js/ui/panels/campaign.js';
 import { formulaPlace } from '../app/js/ui/formula-places.js';
+import { openCampaignGroups } from './fixtures.mjs';
+// The panel with its groups open: they start folded.
+const openPanel = (m, ctx) => campaignPanel(openCampaignGroups(m, campaignPanel), ctx);
 
 let passed = 0;
 let failed = 0;
@@ -83,7 +86,7 @@ check('conjured keeps 40', companionLevelCap('conjured', { levelCap: 0 }), 40);
 console.log('\nthe rule can be turned on in a campaign that stops at 20th');
 {
   const m = character(20, { maxLevel: 20 });
-  const box = () => /<input type="checkbox"[^>]*data-set="campaign\.companionsPast20"[^>]*>/.exec(campaignPanel(m, {}))?.[0] || '';
+  const box = () => /<input type="checkbox"[^>]*data-set="campaign\.companionsPast20"[^>]*>/.exec(openPanel(m, {}))?.[0] || '';
   check('the checkbox is there and not disabled', [box() !== '', / disabled/.test(box())], [true, false]);
   m.set('animalCompanion.0.name', 'Nebulus');
   m.listAdd('animalCompanion.0.levelSources', { label: 'Feat', formula: 24 });
@@ -149,7 +152,7 @@ console.log('\nthe campaign rules: BAB, hit points and the HD limit');
   check('a formula on the master\'s level: 13 HD', [b().hd, b().hdLimit], [13, 13]);
   m.set('campaign.companionHdLimitIs', 8);
   check('a number: 8 HD', b().hd, 8);
-  const row = campaignPanel(m, {});
+  const row = openPanel(m, {});
   check('the value box is on the rule\'s row', /data-set="campaign\.companionHdLimitIs" data-kind="expr-or-null"/.test(row), true);
   m.set('campaign.companionHdLimitIs', 'nosuchname + 1');
   check('a failing formula limits nothing', [b().hd, b().hdLimit], [16, null]);
@@ -177,9 +180,9 @@ console.log('\nhouse rules are marked with the campaign\'s name');
 {
   const m = character(5);
   const count = (html, text) => html.split(`class="badge house" title="A house rule of this campaign">${text}<`).length - 1;
-  check('six rows marked House rule', count(campaignPanel(m), 'House rule'), 6);
+  check('six rows marked House rule', count(openPanel(m), 'House rule'), 6);
   m.set('campaign.name', 'Stonewake');
-  check('named after the campaign', [campaignName(m.data), count(campaignPanel(m), 'Stonewake')], ['Stonewake', 6]);
+  check('named after the campaign', [campaignName(m.data), count(openPanel(m), 'Stonewake')], ['Stonewake', 6]);
   check('the name is not a changed rule', campaignChanges(m.data).includes('name'), false);
   check('the name travels in a rules file', campaignPreset(m.data).campaign.name, 'Stonewake');
 }

@@ -10,6 +10,9 @@ import {
 } from '../app/js/model/campaign.js';
 import { foldValue } from '../app/js/ui/folds.js';
 import { campaignPanel } from '../app/js/ui/panels/campaign.js';
+import { openCampaignGroups } from './fixtures.mjs';
+// The panel with its groups open: they start folded.
+const openPanel = (m, ctx) => campaignPanel(openCampaignGroups(m, campaignPanel), ctx);
 
 let pass = 0;
 let fail = 0;
@@ -94,7 +97,7 @@ console.log('\nthe core rules\' trials per tier are the default');
     [mythicTierReached(c.data, 1).value, mythicTierReached(c.data, 1).title, mythicTierReached(c.data, 3).value],
     ['', 'Tier 1 at ascension, with no trials', 3]);
   c.data.uiPrefs.collapsed = { ...c.data.uiPrefs.collapsed, 'campaign-trial-steps': foldValue('campaign-trial-steps', true) };
-  const panel = campaignPanel(c);
+  const panel = openPanel(c);
   check('the rules panel names the core table', panel.includes('tier 1 at ascension, then half the tier, rounded up'), true);
   check('the trial rate box is blank, and may be left blank',
     /data-set="campaign\.mythicTrialRate"\s+data-kind="number-or-null"[^>]*placeholder="Core"/.test(panel), true);
@@ -102,7 +105,7 @@ console.log('\nthe core rules\' trials per tier are the default');
     [/placeholder="([^"]*)"\s+data-set="campaign\.mythicTrialSteps\.1"/.exec(panel)?.[1],
       /placeholder="([^"]*)"\s+data-set="campaign\.mythicTrialSteps\.3"/.exec(panel)?.[1]], ['', '2']);
   c.set('campaign.mythicTrialRate', 2);
-  check('a rate fills every box', /placeholder="([^"]*)"\s+data-set="campaign\.mythicTrialSteps\.1"/.exec(campaignPanel(c))?.[1], '2');
+  check('a rate fills every box', /placeholder="([^"]*)"\s+data-set="campaign\.mythicTrialSteps\.1"/.exec(openPanel(c))?.[1], '2');
 }
 
 console.log(`${pass} passed, ${fail} failed`);

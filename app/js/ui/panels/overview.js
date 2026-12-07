@@ -1950,12 +1950,12 @@ function classesPanel(model, ctx) {
     const aligns = model.alignedSteps().filter((s) => s.class);
     // The sub-system picker: a row of toggles under the class it belongs to.
     // Marking a system badges its tabs in the ⚙ manager and puts them on the
-    // session view's bar before anything is typed into them.
+    // tab bar before anything is typed into them.
     const sysButton = (x, i) => {
       const n = (x.systems || []).length;
       const open = ctx.openClassSystems === i;
       return `<button data-action="class-systems" data-index="${i}" aria-expanded="${open}"
-        title="Choose the sub-systems this class uses. Their tabs are marked on the ⚙ tab and shown in session view.">
+        title="Choose the sub-systems this class uses. Their tabs are added to the tab bar.">
         ${open ? '▾' : '▸'} ${n || '—'}</button>`;
     };
     const sysPicker = (x, i) => {
@@ -1965,8 +1965,7 @@ function classesPanel(model, ctx) {
       const extra = [...on].filter((id) => !known.has(id));
       return `<tr class="syspicker"><td colspan="11">
         <p class="hint" style="margin:2px 0 6px">
-          The sub-systems ${esc(x.name || 'this class')} uses. Their tabs are marked on the ⚙ tab
-          and shown on the session view's bar.
+          The sub-systems ${esc(x.name || 'this class')} uses. Their tabs are added to the tab bar.
         </p>
         <div class="pair" style="flex-wrap:wrap">
           ${GAME_SYSTEMS.map((s) => `<button data-action="class-system-toggle" data-index="${i}"
