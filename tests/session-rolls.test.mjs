@@ -86,6 +86,11 @@ assert.ok(sessionRolls(m, { ...linked, extraDamage: '2 * 1d6' }).errors.length, 
 assert.equal(sessionRolls(m, { attackFormula: '10', extraAttacks: '{floor(level / 5)}', attackModifier: '-1' }).attack, '+9 / +9 / +9', 'custom attacks take extras and modifiers');
 assert.equal(sessionRolls(m, { attackFormula: '10', extraAttacks: '2 @ -5, 1' }).attackSummary, '4 attacks · +10 ×2 · +5 ×2', 'the summary sorts bonuses highest first with counts');
 assert.equal(sessionRolls(m, { attackFormula: '10' }).attackSummary, '+10', 'a single attack is just its bonus');
+const savedBab = m.data.attack.babOverride;
+m.set('attack.babOverride', 26);
+const epicFull = sessionRolls(m, { ...linked, type: 'full' });
+assert.equal(epicFull.attackCount, 4, 'a full-round card caps iterative attacks at four past BAB +20');
+m.set('attack.babOverride', savedBab);
 const html = renderSessionBoard(m);
 assert.ok(html.includes('session-roll-values'));
 assert.ok(html.includes('5d6'));

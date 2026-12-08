@@ -43,7 +43,7 @@
  */
 import {
   ABILITIES, ABILITY_LABELS, fmt, diceString, addDice, skillConditionDelta, skillLabel, statModDelta,
-  ATTACK_TYPE_MODE, attackModeTotal, parseDiceExpr, readCrit, threatText, weaponMoves,
+  ATTACK_TYPE_MODE, attackModeTotal, iterativeBonuses, parseDiceExpr, readCrit, threatText, weaponMoves,
 } from './rules.js';
 import { COMPANION_LABELS } from './companions.js';
 import { evaluateFormula } from './formula.js';
@@ -495,18 +495,16 @@ export function saveRollSpec(c, key, cs = null) {
 }
 
 /**
- * The attacks a base attack bonus buys, at the usual five-point steps.
+ * The attacks a base attack bonus buys, at the usual five-point steps,
+ * capped at four attacks even past BAB +20.
  *
  * `total` is the first attack in full; the rest step down from it, so a
  * character whose ability and gear put them at +18 off a BAB of 11 gets
- * +18/+13, not +11/+6. A weapon's own dice and crit range ride on every one
- * of them, which is what `opts` carries.
+ * +18/+13/+8, not +11/+6/+1. A weapon's own dice and crit range ride on
+ * every one of them, which is what `opts` carries.
  */
 function iterativeRolls(bab, total, label, opts = {}) {
-  const b = Math.floor(Number(bab) || 0);
-  const values = [];
-  for (let at = b; at > 0; at -= 5) values.push(total - (b - at));
-  if (!values.length) values.push(total);
+  const values = iterativeBonuses(bab, total);
   return values.map((v, i) => ({
     label: values.length > 1 ? `${label} ${i + 1}` : label,
     formula: d20(v, opts),

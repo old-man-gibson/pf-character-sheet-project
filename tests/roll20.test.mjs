@@ -179,6 +179,11 @@ console.log('a spec reads the totals the sheet shows');
   check('no BAB is still one attack',
     attackRollSpec(low, 'melee').rolls, [{ label: 'Attack', formula: '1d20+3' }]);
 
+  const epic = { ...c, attack: { bab: 26, totalMelee: 34, totalRanged: 30, totalCmb: 32 } };
+  check('BAB past 20 caps at four iterative attacks',
+    attackRollSpec(epic, 'melee').rolls.map((r) => r.formula),
+    ['1d20+34', '1d20+29', '1d20+24', '1d20+19']);
+
   const nameless = { ...c, identity: {} };
   check('an unnamed character just says what it rolled',
     saveRollSpec(nameless, 'reflex').name, 'Reflex save');
@@ -297,7 +302,7 @@ console.log('the dispatcher covers every button on the sheet');
  * ------------------------------------------------------------------ */
 
 /** A blank sheet with the bits a roll needs filled in, computed by the model. */
-function built({ level = 11, weapons = [], conditions = {} } = {}) {
+function built({ level = 11, bab = 11, weapons = [], conditions = {} } = {}) {
   const doc = blankDocument({ name: 'Test Subject', level });
   // Scores are built from point buy on a blank sheet; without the build they
   // are typed in, which is what this fixture wants.
@@ -305,7 +310,7 @@ function built({ level = 11, weapons = [], conditions = {} } = {}) {
   doc.abilities.str = { ...doc.abilities.str, score: 18, tempScore: 18 };
   doc.abilities.dex = { ...doc.abilities.dex, score: 14, tempScore: 14 };
   doc.abilities.wis = { ...doc.abilities.wis, score: 16, tempScore: 16 };
-  doc.attack.bab = 11;
+  doc.attack.bab = bab;
   // A blank sheet's skills all read 0, so the model would hold each one there
   // with a reconciliation offset. Clearing it lets the rows say what they add
   // up to, which is what the buttons on them are for.
@@ -334,6 +339,11 @@ console.log('a weapon the model has costed');
   check('the attack carries the threat range', by('Attack 1'), '1d20cs>19+16');
   check('iteratives keep the threat range', spec.rolls.filter((r) => r.label.startsWith('Attack'))
     .map((r) => r.formula), ['1d20cs>19+16', '1d20cs>19+11', '1d20cs>19+6']);
+  const epicWeapon = built({ bab: 25, weapons: [{ ...GREATSWORD }] });
+  const epicSpec = weaponRollSpec(epicWeapon.data, 0, epicWeapon.conditionState);
+  check('weapon full attack caps at four iteratives past BAB 20',
+    epicSpec.rolls.filter((r) => r.label.startsWith('Attack')).map((r) => r.formula),
+    ['1d20cs>19+30', '1d20cs>19+25', '1d20cs>19+20', '1d20cs>19+15']);
   check('damage', by('Damage'), '2d6+7');
   check('the confirmation is the attack again', by('Crit confirm'), '1d20cs>19+16');
   check('a x2 crit rolls it all twice', by('Crit damage'), '4d6+14');

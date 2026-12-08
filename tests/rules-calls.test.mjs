@@ -5,6 +5,7 @@
  *  Run: node tests/rules-calls.test.mjs */
 import { blankDocument } from '../app/js/convert.js';
 import { Character } from '../app/js/model.js';
+import { iterativeAttacks, iterativeBonuses, iterativeCount } from '../app/js/rules.js';
 import {
   campaignChanges, campaignRules, mythicTierReached, mythicTrialSteps, tierUp, trialProgress,
 } from '../app/js/model/campaign.js';
@@ -106,6 +107,31 @@ console.log('\nthe core rules\' trials per tier are the default');
       /placeholder="([^"]*)"\s+data-set="campaign\.mythicTrialSteps\.3"/.exec(panel)?.[1]], ['', '2']);
   c.set('campaign.mythicTrialRate', 2);
   check('a rate fills every box', /placeholder="([^"]*)"\s+data-set="campaign\.mythicTrialSteps\.1"/.exec(openPanel(c))?.[1], '2');
+}
+
+console.log('\niterative attacks cap at four past BAB +20');
+{
+  check('iterativeCount caps at 4',
+    [0, 1, 5, 6, 10, 11, 15, 16, 20, 21, 25, 26, 30].map(iterativeCount),
+    [1, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4, 4]);
+  check('iterativeBonuses steps down by 5 for at most four attacks',
+    [iterativeBonuses(20, 20), iterativeBonuses(21, 21), iterativeBonuses(26, 35)],
+    [[20, 15, 10, 5], [21, 16, 11, 6], [35, 30, 25, 20]]);
+  check('iterativeAttacks strings cap at four attacks',
+    [iterativeAttacks(0), iterativeAttacks(16), iterativeAttacks(20), iterativeAttacks(21), iterativeAttacks(26)],
+    ['+0', '+16/+11/+6/+1', '+20/+15/+10/+5', '+21/+16/+11/+6', '+26/+21/+16/+11']);
+
+  const c = new Character(blankDocument({ id: 'zz-iter-cap', name: 'Epic Fighter', level: 20 }));
+  c.set('campaign.maxLevel', 30);
+  c.set('classes', [{ name: 'Fighter', hd: 10, bab: 1, goodFort: true, goodRef: false, goodWill: false, skillRanks: 2 }]);
+  c.set('identity.level', 25);
+  c.set('progression.levels', Array.from({ length: 25 }, (_, i) => ({ level: i + 1, classes: ['Fighter'] })));
+  check('level 25 full BAB scales to +25 with four iteratives',
+    [c.data.attack.bab, c.data.attack.iterative], [25, '+25/+20/+15/+10']);
+  c.set('attack.babOverride', 21);
+  check('BAB +21 gives four iteratives, not five', c.data.attack.iterative, '+21/+16/+11/+6');
+  c.set('attack.babOverride', 30);
+  check('BAB +30 still gives four iteratives', c.data.attack.iterative, '+30/+25/+20/+15');
 }
 
 console.log(`${pass} passed, ${fail} failed`);

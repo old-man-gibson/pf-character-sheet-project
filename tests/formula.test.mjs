@@ -64,6 +64,10 @@ check('clamp', ev('clamp(99, 0, 20)'), 20);
 check('sum', ev('sum(1, 2, 3, 4)'), 10);
 check('abs', ev('abs(0 - 7)'), 7);
 check('iterations', ev('iterations(11)'), 3);
+check('iterations caps at 4 past BAB 20', [
+  ev('iterations(0)'), ev('iterations(5)'), ev('iterations(6)'),
+  ev('iterations(16)'), ev('iterations(20)'), ev('iterations(21)'), ev('iterations(30)'),
+], [1, 1, 2, 4, 4, 4, 4]);
 check('step walks the die chain', ev('step("1d2", 2)'), '1d4');
 check('step starts from a flat 1: Mana Siphon drains 1, then 1d2, 1d3', [ev('step("1", 0)'), ev('step("1", 1)'), ev('step("1", 2)')], ['1', '1d2', '1d3']);
 check('step takes a formula for the steps', ev('step("1d2", floor(level/5))'), '1d6');
