@@ -23,7 +23,7 @@
  */
 
 import { normalizeName } from '../util.js';
-import { classLevels } from '../../text.js';
+import { classLevels, normalizeFieldPairs } from '../../text.js';
 
 const str = (v) => (v === null || v === undefined ? '' : String(v));
 const arr = (v) => (Array.isArray(v) ? v : []);
@@ -385,9 +385,7 @@ export function setReferenceCatalogue(doc) {
       kind: lower(g?.kind),
       entries: arr(g?.entries).map((e) => ({
         name: str(e?.name).trim(),
-        fields: arr(e?.fields)
-          .map((f) => (Array.isArray(f) ? [str(f[0]).trim(), str(f[1]).trim()] : null))
-          .filter((f) => f && f[0] && f[1]),
+        fields: normalizeFieldPairs(e?.fields).filter((f) => f[0] && f[1]),
         text: str(e?.text),
         source: str(e?.source).trim(),
       })).filter((e) => e.name),

@@ -178,26 +178,37 @@ export function forgeToPack(entries, header = {}) {
         });
         break;
       }
-      case 'class':
+      case 'class': {
+        const features = tree(e.id, 'classFeature').map(({ e: c, name, level }) => ({ level: level || 1, name, text: plainText(c.body) }));
+        const prof = plainText(x.prof);
+        if (prof && !features.some((ft) => /proficienc/i.test(ft.name))) {
+          features.unshift({ level: 1, name: 'Weapon and Armor Proficiency', text: prof });
+        }
         blocks.push({
           kind: 'class', name: e.name, text: plainText(e.body), source: '', group: '',
           hd: numIn(x.hd) || 8, bab: babOf(x.bab),
           goodFort: x.fort === 'Good', goodRef: x.ref === 'Good', goodWill: x.will === 'Good',
           skillRanks: numIn(x.ranks) ?? 2, classSkills: list(x.classSkills), systems: [],
-          archetypes: kids(e.id, 'archetype').map((a) => a.name).join(', '),
-          features: tree(e.id, 'classFeature').map(({ e: c, name, level }) => ({ level: level || 1, name, text: plainText(c.body) })),
+          archetypes: '',
+          features,
         });
         break;
-      case 'archetype':
+      }
+      case 'archetype': {
+        const features = tree(e.id, 'classFeature').map(({ e: c, name, level }) => ({
+          level, name, type: f(c).kind && f(c).kind !== '—' ? f(c).kind : null,
+          text: plainText(c.body), replaces: list(f(c).replaces), alters: list(f(c).alters),
+        }));
+        if (!features.length && list(x.replaces).length) {
+          features.push({ level: 1, name: e.name, type: null, text: plainText(e.body), replaces: list(x.replaces), alters: [] });
+        }
         blocks.push({
           kind: 'archetype', name: e.name, text: plainText(e.body), source: '', group: '',
           class: nameOf(e.parent) || str(x.baseClass),
-          features: tree(e.id, 'classFeature').map(({ e: c, name, level }) => ({
-            level, name, type: f(c).kind && f(c).kind !== '—' ? f(c).kind : null,
-            text: plainText(c.body), replaces: list(f(c).replaces), alters: list(f(c).alters),
-          })),
+          features,
         });
         break;
+      }
       case 'classFeature':
         // Loose only when nothing above it is a class or archetype: a feature
         // under a feature under an archetype went out with the archetype.
@@ -228,11 +239,14 @@ export function forgeToPack(entries, header = {}) {
   if (spells.length) provides.spells = { spells };
   if (powers.length) provides.powers = { powers };
   if (catalogues.size) provides.catalogues = { catalogues: [...catalogues].map(([kind, list]) => ({ kind, entries: list })) };
+  const slug = (s) => str(s).toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  const name = str(header.name).trim() || 'Homebrew Workbench';
+  const id = slug(header.id) || slug(header.name) || 'homebrew-workbench';
   return {
     format: 'character-sheet-extension', formatVersion: 1,
-    id: header.id || 'homebrew-workbench', name: header.name || 'Homebrew Workbench',
-    author: header.author || '', description: header.description || `${all.length} entries from Homebrew Workbench`,
-    source: header.source || '', license: header.license || '',
+    id, name,
+    author: str(header.author).trim(), description: str(header.description).trim() || `${all.length} entries from ${name}`,
+    source: str(header.source).trim(), license: str(header.license).trim(),
     revision: Math.max(1, Number(header.revision) || 1),
     createdAt: header.createdAt || now, updatedAt: now,
     provides, blocks,

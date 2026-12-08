@@ -31,7 +31,7 @@ import {
   BLOCK_KINDS, TABLE_KINDS, inspectExtension, normalizeExtension, normalizeBlock, blankExtension,
   describeSummary, summarize, slugId, looksLikeExtension, looksLikeLibrary, buildLibrary, planLibrary,
   LIBRARY_FORMAT, olderRevision, blocksFromCharacter, mergeSphere, catalogueEntryKey,
-  splitAbilityType,
+  splitAbilityType, normalizeFieldPairs, parseSwaps, parseOptionReplaces,
 } from './extensions.js';
 import { parsePaste, readStructured, splitChunk } from './paste-import.js';
 import { SECTION_KINDS, guessTags, readSections } from './pdf-import.js';
@@ -236,21 +236,29 @@ const CSS = `
 .extmgr .ent > .top { display: flex; gap: 6px; align-items: center; }
 .extmgr .ent > .top input[type=number] { width: 3.4rem; }
 .extmgr .ent > .top select { width: 6.5rem; }
+.extmgr .ent > .top select.ty { width: 4.2rem; }
 .extmgr .ent > .top input.nm { flex: 1; min-width: 0; }
 .extmgr .ent > .top button { padding: 1px 8px; }
 .extmgr .ent .cells { margin: 6px 0 8px 10px; padding-left: 10px; border-left: 2px solid var(--accent, #d4a24a); }
+.extmgr .sublist { grid-column: 1 / -1; margin-top: 2px; }
+.extmgr .sublist > .subhead { font-size: 0.76rem; opacity: 0.9; margin-bottom: 4px; }
 `;
 
 export function mountExtensionManager(dialog, { say = () => {}, currentCharacter = () => null } = {}) {
   let view = 'list';         // 'list' | 'edit'
   let draft = null;          // the pack being edited (normalized document)
   let draftIsNew = false;
+  let idTouched = false;     // true once the user edits the id box directly
+  let draftSnapshot = '';    // serialized draft at startEdit, for unsaved-change checks
+  let confirmCancel = false; // two-step confirm before discarding unsaved edits
+  let confirmDelete = null;  // two-step confirm before removing a non-empty block/discipline/sphere
   let asJson = false;
   let jsonText = '';
   let error = null;
   let notice = null;
   let showPaste = false;
   let confirmRemove = null;
+  let pdfRun = 0;            // invalidates in-flight async PDF reads on cancel/close
   // Selecting packs to remove: whether the list is in that mode, which local
   // packs are ticked, and whether Remove is waiting on its Really remove.
   let picking = false;
@@ -264,6 +272,7 @@ export function mountExtensionManager(dialog, { say = () => {}, currentCharacter
   let packShow = 'all';
   const openGroups = new Set();
   const openBlocks = new Set();
+  const openBlockItems = new Set();    // "<block>|<item>", whose details are showing
   const openDisciplines = new Set();   // discipline index
   const openEntries = new Set();       // "<discipline>|<entry>", whose cells are showing
   /**
@@ -273,10 +282,36 @@ export function mountExtensionManager(dialog, { say = () => {}, currentCharacter
    */
   let paste = null;   // { stage: 'text'|'review', text, result, keep: bool[], tags: [{choice, name}] }
 
+  const isDraftDirty = () => {
+    if (!draft) return false;
+    if (asJson) return jsonText !== draftSnapshot;
+    try { return JSON.stringify(draft) !== draftSnapshot; } catch { return true; }
+  };
+
   dialog.classList.add('extmgr');
+  // Prevent Escape from silently dropping unsaved edits in the pack editor.
+  dialog.addEventListener('cancel', (ev) => {
+    if (view !== 'edit') return;
+    if (paste?.stage === 'pdf-reading') {
+      ev.preventDefault();
+      pdfRun++;
+      paste = { ...paste, stage: 'text' };
+      error = 'PDF reading canceled.';
+      render();
+      return;
+    }
+    if (isDraftDirty() && !confirmCancel) {
+      ev.preventDefault();
+      confirmCancel = true;
+      render();
+      dialog.querySelector('[data-action="cancel-discard"]')?.focus();
+    }
+  });
   // The shared campaign rules can change from a character's panel or another
   // window while this is open; the section says what they are now.
   sharedRules.addEventListener('change', () => { if (dialog.open && view === 'list') render(); });
+  // Cross-tab pack updates (e.g. publishing from Homebrew Workbench) refresh the list view.
+  runtime.addEventListener('change', () => { if (dialog.open && view === 'list') render(); });
 
   /* ---------------- rendering ---------------- */
 
@@ -536,19 +571,25 @@ export function mountExtensionManager(dialog, { say = () => {}, currentCharacter
       const rows = draft.provides[key]?.[key];
       if (!Array.isArray(rows)) continue;
       if (key === 'catalogues') {
-        rows.forEach((cat, ci) => lists.push({
-          label: cat.kind || 'reference', path: [key, ci],
-          entries: Array.isArray(cat.entries) ? cat.entries : [],
-        }));
-      } else lists.push({ label: key, path: [key], entries: rows });
+        rows.forEach((cat, ci) => {
+          if (!cat || typeof cat !== 'object') return;
+          lists.push({
+            label: String(cat.kind || 'reference'), path: [key, ci],
+            entries: Array.isArray(cat.entries) ? cat.entries.filter((e) => e && typeof e === 'object') : [],
+          });
+        });
+      } else {
+        lists.push({ label: key, path: [key], entries: rows.filter((e) => e && typeof e === 'object') });
+      }
     }
     return lists.filter((l) => l.entries.length);
   }
 
   function contentsHtml(tables) {
     const sub = (e) => {
-      const fields = Array.isArray(e?.fields) ? e.fields.map(([k, v]) => `${k}: ${v}`) : [];
-      const facts = [e?.type, e?.level != null && e.level !== '' ? `level ${e.level}` : '', ...fields, e?.source ?? (e?.sources || []).join(', ')];
+      const fields = normalizeFieldPairs(e?.fields).map(([k, v]) => `${k}: ${v}`);
+      const sources = Array.isArray(e?.sources) ? e.sources.join(', ') : (e?.sources ? String(e.sources) : '');
+      const facts = [e?.type, e?.level != null && e.level !== '' ? `level ${e.level}` : '', ...fields, e?.source ?? sources];
       return facts.map((x) => String(x ?? '').trim()).filter(Boolean).join(' · ');
     };
     return contentLists(tables).map((l) => `<details class="contents">
@@ -564,7 +605,12 @@ export function mountExtensionManager(dialog, { say = () => {}, currentCharacter
   function entryAt(path) {
     const [key, ...rest] = path;
     const rows = draft.provides[key]?.[key];
-    return rest.length === 2 ? rows?.[rest[0]]?.entries?.[rest[1]] : rows?.[rest[0]];
+    if (!Array.isArray(rows)) return null;
+    if (rest.length === 2) {
+      const entries = Array.isArray(rows[rest[0]]?.entries) ? rows[rest[0]].entries.filter((e) => e && typeof e === 'object') : [];
+      return entries[rest[1]] ?? null;
+    }
+    return rows.filter((e) => e && typeof e === 'object')[rest[0]] ?? null;
   }
 
   function editorHtml() {
@@ -621,7 +667,9 @@ export function mountExtensionManager(dialog, { say = () => {}, currentCharacter
       `}
       ${paste ? '' : `<div class="actions">
         <button class="primary" data-action="save">Save</button>
-        <button data-action="cancel">Cancel</button>
+        ${confirmCancel
+    ? '<button class="danger" data-action="cancel-discard">Discard changes</button><button data-action="cancel-keep">Keep editing</button>'
+    : '<button data-action="cancel">Cancel</button>'}
       </div>`}`;
   }
 
@@ -647,7 +695,8 @@ Hit Die: d12.
         </div>`;
     }
     if (paste.stage === 'pdf-reading') {
-      return `<p class="hint">Reading ${esc(paste.pdfName || 'the PDF')}… ${esc(paste.progress || '')}</p>`;
+      return `<p class="hint">Reading ${esc(paste.pdfName || 'the PDF')}… ${esc(paste.progress || '')}</p>
+        <div class="actions"><button data-action="pdf-abort">Cancel</button></div>`;
     }
     if (paste.stage === 'pdf') return pdfHtml();
     const { result, keep, mkeep, mdisc, skeep, ssec, tags } = paste;
@@ -778,14 +827,19 @@ Hit Die: d12.
    * why that cannot be worked out -- so the next screen is the question.
    */
   async function pdfRead(file) {
+    const run = ++pdfRun;
     paste = { ...paste, stage: 'pdf-reading', pdfName: file.name, progress: '' };
     error = null;
     render();
     try {
       const { readPdf, outlineOf } = await import('./pdf-import.js');
       const pages = await readPdf(new Uint8Array(await file.arrayBuffer()), {
-        onProgress: (n, of) => { if (n % 5 === 0 || n === of) { paste.progress = `page ${n} of ${of}`; render(); } },
+        onProgress: (n, of) => {
+          if (run !== pdfRun || !paste) return;
+          if (n % 5 === 0 || n === of) { paste.progress = `page ${n} of ${of}`; render(); }
+        },
       });
+      if (run !== pdfRun || !paste) return;
       const title = file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
       const outline = outlineOf(pages, { title });
       if (!outline.sections.some((s) => s.entries.length || s.lead.length > 200)) {
@@ -794,10 +848,11 @@ Hit Die: d12.
       // Guesses, from the headings: each one is a dropdown on the next screen.
       paste = { ...paste, stage: 'pdf', pdf: { title, outline, tags: guessTags(outline) } };
     } catch (err) {
+      if (run !== pdfRun || !paste) return;
       paste = { ...paste, stage: 'text' };
       error = `Could not read ${file.name}: ${err.message}`;
     }
-    render();
+    if (run === pdfRun) render();
   }
 
   function pdfHtml() {
@@ -991,12 +1046,12 @@ Hit Die: d12.
     };
     for (const [key] of CATALOGUE_TABLES) {
       if (!result[key]?.length) continue;
-      if (!draft.provides[key] || typeof draft.provides[key] !== 'object') draft.provides[key] = {};
+      if (!draft.provides[key] || typeof draft.provides[key] !== 'object' || Array.isArray(draft.provides[key])) draft.provides[key] = {};
       if (!Array.isArray(draft.provides[key][key])) draft.provides[key][key] = [];
       for (const item of result[key]) upsert(draft.provides[key][key], item);
     }
     if (result.catalogue?.length) {
-      if (!draft.provides.catalogues || typeof draft.provides.catalogues !== 'object') draft.provides.catalogues = {};
+      if (!draft.provides.catalogues || typeof draft.provides.catalogues !== 'object' || Array.isArray(draft.provides.catalogues)) draft.provides.catalogues = {};
       if (!Array.isArray(draft.provides.catalogues.catalogues)) draft.provides.catalogues.catalogues = [];
       const groups = draft.provides.catalogues.catalogues;
       for (const { kind, ...entry } of result.catalogue) {
@@ -1069,13 +1124,14 @@ Hit Die: d12.
    * pack of your own homebrew has nothing to hold back.
    */
   function disciplinesHtml() {
-    const list = draft.provides.maneuvers?.disciplines || [];
+    const raw = draft.provides.maneuvers?.disciplines;
+    const list = Array.isArray(raw) ? raw : [];
     return `
       <h3>Disciplines</h3>
       <p class="hint">Each discipline appears on the Maneuvers tab under <em>Train a discipline…</em>.
         Cells you fill in here show for every character. Blank cells are filled in by each player,
         and a player's edits apply only to their character.</p>
-      ${list.map((x, i) => disciplineHtml(x, i)).join('')
+      ${list.map((x, i) => (x && typeof x === 'object' ? disciplineHtml(x, i) : '')).join('')
         || '<p class="hint">None yet.</p>'}
       <div class="actions" style="margin-top:6px">
         <button data-action="add-discipline">+ Add discipline</button>
@@ -1084,12 +1140,14 @@ Hit Die: d12.
 
   function disciplineHtml(disc, i) {
     const open = openDisciplines.has(i);
-    const entries = disc.entries || [];
-    const stances = entries.filter((e) => e.kind === 'stance').length;
+    const entries = Array.isArray(disc.entries) ? disc.entries : [];
+    const valid = entries.filter((e) => e && typeof e === 'object');
+    const stances = valid.filter((e) => e.kind === 'stance').length;
     const count = [
-      `${entries.length - stances} maneuver${entries.length - stances === 1 ? '' : 's'}`,
+      `${valid.length - stances} maneuver${valid.length - stances === 1 ? '' : 's'}`,
       stances ? `${stances} stance${stances === 1 ? '' : 's'}` : '',
     ].filter(Boolean).join(' · ');
+    const delKey = `disc:${i}`;
 
     return `<div class="block disc" data-disc="${i}">
       <div class="head">
@@ -1097,7 +1155,9 @@ Hit Die: d12.
           placeholder="Discipline name" maxlength="80" aria-label="Discipline name">
         <span class="meta">${esc(count)}</span>
         <button data-dopen="${i}" aria-expanded="${open}">${open ? 'Done' : 'Edit'}</button>
-        <button class="danger" data-dremove="${i}" title="Remove this discipline">×</button>
+        ${confirmDelete === delKey
+    ? `<button class="danger" data-dremove-confirm="${i}">Really remove</button><button data-del-cancel>Keep</button>`
+    : `<button class="danger" data-dremove="${i}" title="Remove this discipline" aria-label="Remove discipline">×</button>`}
       </div>
       ${open ? `<div class="body">${entriesHtml(entries, i)}</div>` : ''}
     </div>`;
@@ -1105,8 +1165,8 @@ Hit Die: d12.
 
   /** Its maneuvers, grouped by level the way the sheet groups them. */
   function entriesHtml(entries, di) {
-    const rows = entries.map((e, ei) => [e, ei]);
-    const levels = [...new Set(entries.map((e) => Number(e.level) || 0))].sort((a, b) => a - b);
+    const rows = entries.map((e, ei) => [e, ei]).filter(([e]) => e && typeof e === 'object');
+    const levels = [...new Set(rows.map(([e]) => Number(e.level) || 0))].sort((a, b) => a - b);
     return `<div class="ents">
       ${rows.length ? levels.map((lvl) => `
         <div class="lvl">${lvl ? `Level ${lvl}` : 'Other'}</div>
@@ -1219,15 +1279,17 @@ Hit Die: d12.
    * book citations, and thirty of them buried the tags a reader came for.
    */
   function sphereLine(sp, sections = null) {
+    if (!sp || typeof sp !== 'object') return '';
+    const allTalents = Array.isArray(sp.talents) ? sp.talents.filter((t) => t && typeof t === 'object') : [];
     const talents = sections
-      ? (sp.talents || []).filter((t) => sections.get(t.group) === 'talents')
-      : (sp.talents || []);
-    const base = sections
-      ? (sp.talents || []).filter((t) => sections.get(t.group) === 'base').length
-      : (sp.abilities || []).length;
+      ? allTalents.filter((t) => sections.get(t.group) === 'talents')
+      : allTalents;
+    const base = (Array.isArray(sp.abilities) ? sp.abilities.filter((a) => a && typeof a === 'object').length : 0)
+      + (sections ? allTalents.filter((t) => sections.get(t.group) === 'base').length : 0);
+    const wordsOf = (v) => (Array.isArray(v) ? v : (v ? [v] : [])).map((x) => String(x ?? '').trim()).filter(Boolean);
     const groups = [...new Set(talents.map((t) => t.group).filter(Boolean))];
-    const tags = [...new Set(talents.flatMap((t) => t.tags || []))];
-    const sourced = talents.filter((t) => (t.sources || []).length).length;
+    const tags = [...new Set(talents.flatMap((t) => wordsOf(t.tags)))];
+    const sourced = talents.filter((t) => wordsOf(t.sources).length).length;
     return [
       base ? `${base} base abilit${base === 1 ? 'y' : 'ies'}` : '',
       `${talents.length} talent${talents.length === 1 ? '' : 's'}`,
@@ -1238,35 +1300,46 @@ Hit Die: d12.
   }
 
   function spheresHtml() {
-    const list = draft.provides.spheres?.spheres || [];
-    if (!list.length) {
+    const raw = draft.provides.spheres?.spheres;
+    const list = Array.isArray(raw) ? raw : [];
+    const valid = list.filter((sp) => sp && typeof sp === 'object');
+    if (!valid.length) {
       return `<h3>Spheres</h3>
         <p class="hint">No spheres yet. Use <strong>Paste text…</strong> to read a sphere from its
           rules page.</p>`;
     }
     return `<h3>Spheres</h3>
-      <p class="hint">Paste a sphere's page again to replace it.</p>
-      ${list.map((sp, i) => `<div class="block" data-sphere="${i}">
+      <p class="hint">Paste a sphere's page again to merge or update it.</p>
+      ${list.map((sp, i) => {
+    if (!sp || typeof sp !== 'object') return '';
+    const delKey = `sphere:${i}`;
+    return `<div class="block" data-sphere="${i}">
         <div class="head">
           <span class="kind">${esc(sp.kind || 'sphere')}</span>
           <span class="title">${esc(sp.name || '(unnamed)')}</span>
-          <button class="danger" data-sremove="${i}" title="Remove this sphere">×</button>
+          ${confirmDelete === delKey
+      ? `<button class="danger" data-sremove-confirm="${i}">Really remove</button><button data-del-cancel>Keep</button>`
+      : `<button class="danger" data-sremove="${i}" title="Remove this sphere" aria-label="Remove sphere">×</button>`}
         </div>
         <div class="land">${esc(sphereLine(sp))}</div>
-      </div>`).join('')}`;
+      </div>`;
+  }).join('')}`;
   }
 
   function blockHtml(b, i) {
     const open = openBlocks.has(i);
     const kind = BLOCK_KINDS[b.kind];
+    const delKey = `block:${i}`;
     return `<div class="block" data-block="${i}">
       <div class="head">
         <span class="kind">${esc(kind.label)}</span>
         <span class="title">${esc(b.name || '(unnamed)')}</span>
-        <button data-bmove="${i}" data-dir="-1" ${i === 0 ? 'disabled' : ''} title="Move up">↑</button>
-        <button data-bmove="${i}" data-dir="1" ${i === draft.blocks.length - 1 ? 'disabled' : ''} title="Move down">↓</button>
+        <button data-bmove="${i}" data-dir="-1" ${i === 0 ? 'disabled' : ''} title="Move up" aria-label="Move up">↑</button>
+        <button data-bmove="${i}" data-dir="1" ${i === draft.blocks.length - 1 ? 'disabled' : ''} title="Move down" aria-label="Move down">↓</button>
         <button data-bopen="${i}" aria-expanded="${open}">${open ? 'Done' : 'Edit'}</button>
-        <button class="danger" data-bremove="${i}" title="Remove this block">×</button>
+        ${confirmDelete === delKey
+    ? `<button class="danger" data-bremove-confirm="${i}">Really remove</button><button data-del-cancel>Keep</button>`
+    : `<button class="danger" data-bremove="${i}" title="Remove this block" aria-label="Remove block">×</button>`}
       </div>
       ${open ? `<div class="body">${blockFormHtml(b, i)}<div class="land">Adds to: ${esc(kind.lands)}.</div></div>` : ''}
     </div>`;
@@ -1280,6 +1353,69 @@ Hit Die: d12.
       <textarea class="${prose ? 'prose' : ''}" rows="${rows}" data-b="${i}" data-k="${key}" placeholder="${esc(ph)}">${esc(value ?? '')}</textarea></label>`;
   const C = (i, key, label, on) => `
     <label class="check"><input type="checkbox" data-b="${i}" data-k="${key}" ${on ? 'checked' : ''}> ${esc(label)}</label>`;
+
+  const typeSelect = (key, current) => `<select class="ty" data-bi="${esc(key)}" data-ik="type" aria-label="Ability type">
+    <option value="" ${!current ? 'selected' : ''}>—</option>
+    ${['Ex', 'Su', 'Sp'].map((t) => `<option value="${t}" ${current === t ? 'selected' : ''}>${t}</option>`).join('')}
+  </select>`;
+
+  function archSwapSummary(b) {
+    const rep = [...new Set((b.features || []).flatMap((f) => f.replaces || []))].map((k) => `replaces ${k}`);
+    const alt = [...new Set((b.features || []).flatMap((f) => f.alters || []))].map((k) => `alters ${k}`);
+    return `Read from features: ${rep.concat(alt).join(' · ') || 'none'}.`;
+  }
+
+  /** Structured row list for multiline block items (features, traits, options). */
+  function blockItemsHtml(b, bi, { label, items, kind, addLabel }) {
+    const rows = (Array.isArray(items) ? items : []).map((it, ii) => {
+      const key = `${bi}|${ii}`;
+      const open = openBlockItems.has(key);
+      const hasText = String(it?.text ?? '').trim() !== '';
+      const hasExtras = kind === 'archetype'
+        ? hasText || (it.replaces?.length > 0) || (it.alters?.length > 0) || (it.options?.length > 0)
+        : kind === 'options'
+          ? hasText || !!it.category || !!it.source || (it.replaces?.length > 0)
+          : hasText;
+      const detailLabel = kind === 'archetype' || kind === 'options'
+        ? (open ? 'Done' : (hasExtras ? 'Details *' : 'Details'))
+        : (open ? 'Done' : (hasText ? 'Text *' : 'Text'));
+      return `<div class="ent" data-bi-row="${esc(key)}">
+        <div class="top">
+          ${kind === 'class' || kind === 'archetype' || kind === 'package'
+    ? `<input type="number" data-bi="${esc(key)}" data-ik="level" value="${esc(it.level ?? 1)}" min="1" max="20" step="1" aria-label="Level" title="Level">` : ''}
+          ${kind === 'archetype' || kind === 'template' || kind === 'package' || kind === 'options'
+    ? typeSelect(key, it.type || '') : ''}
+          <input type="text" class="nm" data-bi="${esc(key)}" data-ik="name" value="${esc(it.name || '')}" placeholder="Name" aria-label="Name">
+          ${kind === 'options'
+    ? `<input type="number" data-bi="${esc(key)}" data-ik="minLevel" value="${esc(it.minLevel ?? '')}" min="1" max="20" step="1" placeholder="Lvl" aria-label="Minimum level" title="Minimum level">` : ''}
+          <button data-bi-open="${esc(key)}" aria-expanded="${open}">${detailLabel}</button>
+          <button class="danger" data-bi-remove="${esc(key)}" title="Remove" aria-label="Remove">×</button>
+        </div>
+        ${open ? `<div class="cells"><div class="fields">
+          ${kind === 'options' ? `
+            <label>Category <input type="text" data-bi="${esc(key)}" data-ik="category" value="${esc(it.category || '')}" placeholder="optional"></label>
+            <label>Source <input type="text" data-bi="${esc(key)}" data-ik="source" value="${esc(it.source || '')}" placeholder="book and page"></label>
+            <label class="wide">Replaces <input type="text" data-bi="${esc(key)}" data-ik="replaces" value="${esc((it.replaces || []).join(', '))}" placeholder="option names removed (read from text if blank)"></label>
+          ` : ''}
+          <label class="wide">Text <textarea class="prose" rows="4" data-bi="${esc(key)}" data-ik="text" placeholder="Rules text (multiline supported)">${esc(it.text || '')}</textarea></label>
+          ${kind === 'archetype' ? `
+            <label>Replaces <input type="text" data-bi="${esc(key)}" data-ik="replaces" value="${esc((it.replaces || []).join(', '))}" placeholder="read from text if blank"></label>
+            <label>Alters <input type="text" data-bi="${esc(key)}" data-ik="alters" value="${esc((it.alters || []).join(', '))}" placeholder="read from text if blank"></label>
+            ${it.options?.length ? `<p class="hint" style="grid-column:1/-1;margin:0">Includes ${it.options.length} option menu ${it.options.length === 1 ? 'entry' : 'entries'} (preserved when editing).</p>` : ''}
+          ` : ''}
+        </div></div>` : ''}
+      </div>`;
+    }).join('');
+    return `<div class="sublist">
+      <div class="subhead">${esc(label)} <span class="d">${(items || []).length}</span></div>
+      <div class="ents">
+        ${rows || '<p class="hint">None yet.</p>'}
+        <div class="actions" style="margin-top:6px">
+          <button data-bi-add="${bi}">${esc(addLabel)}</button>
+        </div>
+      </div>
+    </div>`;
+  }
 
   function blockFormHtml(b, i) {
     switch (b.kind) {
@@ -1299,8 +1435,8 @@ Hit Die: d12.
           ${C(i, 'goodWill', 'Good Will', b.goodWill)}
           ${F(i, 'archetypes', 'Archetypes', b.archetypes, { wide: true, ph: 'optional' })}
           ${F(i, 'classSkills', 'Class skills', b.classSkills.join(', '), { wide: true, ph: 'Acrobatics, Climb, Craft, … (comma-separated; ticked on the Skills tab when added)' })}
-          ${A(i, 'features', 'Features by level', b.features.map((f) => `${f.level}: ${f.name}${f.text ? ` — ${f.text}` : ''}`).join('\n'), 6,
-    'one per line, "level: name — text", e.g.\n1: Fast movement, Rage\n2: Rage power, Uncanny dodge\n3: Trap sense +1', false)}
+          ${F(i, 'systems', 'Systems', (b.systems || []).join(', '), { wide: true, ph: 'optional, e.g. path-of-war, spheres-of-power, psionics, akashic' })}
+          ${blockItemsHtml(b, i, { label: 'Features by level', items: b.features, kind: 'class', addLabel: '+ Add feature' })}
           ${A(i, 'text', 'Description', b.text, 3, 'flavor, role, alignment (free text)')}
           ${F(i, 'source', 'Source', b.source, { wide: true, ph: 'book and page, or a URL' })}
         </div>`;
@@ -1311,8 +1447,7 @@ Hit Die: d12.
           ${F(i, 'speed', 'Base speed', b.speed ?? '', { type: 'number', extra: 'min="0" step="5"' })}
           <label class="wide">Ability modifiers
             <span class="abil">${ABILITIES.map((ab) => `<label>${ab}<input type="number" data-b="${i}" data-k="abilityMods.${ab}" value="${esc(b.abilityMods[ab] || 0)}" step="1"></label>`).join('')}</span></label>
-          ${A(i, 'traits', 'Racial traits', b.traits.map((t) => `${t.name}: ${t.text}`).join('\n'), 6,
-    'one per line, "Name: text", e.g.\nDarkvision: Dwarves can see perfectly in the dark up to 60 feet.\nHardy: +2 racial bonus on saving throws against poison, spells, and spell-like abilities.', false)}
+          ${blockItemsHtml(b, i, { label: 'Racial traits', items: b.traits, kind: 'race', addLabel: '+ Add trait' })}
           ${F(i, 'languages', 'Languages', b.languages.join(', '), { wide: true, ph: 'Common, Dwarven' })}
           ${A(i, 'text', 'Description', b.text, 3)}
           ${F(i, 'source', 'Source', b.source, { wide: true })}
@@ -1339,8 +1474,7 @@ Hit Die: d12.
       case 'template':
         return `<div class="fields">
           ${F(i, 'name', 'Group name', b.name)}
-          ${A(i, 'features', 'Features', b.features.map((f) => `${f.name}${f.type ? ` (${f.type})` : ''}: ${f.text}`).join('\n'), 8,
-    'one per line, "Name (Ex): text"', false)}
+          ${blockItemsHtml(b, i, { label: 'Features', items: b.features, kind: 'template', addLabel: '+ Add feature' })}
           ${A(i, 'text', 'Description', b.text, 2)}
           ${F(i, 'source', 'Source', b.source, { wide: true })}
         </div>`;
@@ -1366,26 +1500,19 @@ Hit Die: d12.
           ${F(i, 'name', 'Archetype name', b.name)}
           ${F(i, 'class', 'Class it applies to', b.class, { ph: 'Legendary Samurai' })}
           ${F(i, 'stacksWith', 'Can be combined with', b.stacksWith.join(', '), { wide: true, ph: 'names of archetypes it may overlap with (read from the text if blank)' })}
-          ${A(i, 'features', 'Features', b.features.map((f) => `${f.name}${f.type ? ` (${f.type})` : ''}: ${f.text.replace(/\n+/g, ' ')}`).join('\n'), 10,
-    'one per line, "Name (Ex): text". End the text with what it does, e.g. "This ability replaces challenge and kiai arts." or "This ability alters resolve."', false)}
+          ${blockItemsHtml(b, i, { label: 'Features', items: b.features, kind: 'archetype', addLabel: '+ Add feature' })}
           ${A(i, 'text', 'Description', b.text, 2)}
           ${F(i, 'source', 'Source', b.source, { wide: true })}
-          <p class="hint" style="grid-column:1/-1;margin:0">Read from the features: ${esc([...new Set(b.features.flatMap((f) => f.replaces))].map((k) => `replaces ${k}`).concat([...new Set(b.features.flatMap((f) => f.alters))].map((k) => `alters ${k}`)).join(' · ') || 'nothing yet')}.</p>
+          <p class="hint" data-arch-swaps="${i}" style="grid-column:1/-1;margin:0">${esc(archSwapSummary(b))}</p>
         </div>`;
       case 'options':
         return `<div class="fields">
           ${F(i, 'name', 'Menu name', b.name, { ph: 'Legendary Samurai Iaijutsu Technique' })}
           ${F(i, 'class', 'Class it is for', b.class, { ph: 'Legendary Samurai' })}
           ${F(i, 'feature', 'Feature that picks from it', b.feature, { ph: 'Iaijutsu Technique: a column of this name picks from the menu' })}
-          ${A(i, 'options', 'Entries', menuOptionLines(b.options), 10,
-    'one per line, "Category / Name (Ex) 5+: text". The category, the "(Ex)" and the level are optional, e.g.\nSlashes / Bloody Slash (Ex) 5+: The target takes bleed damage.\nCuts / Ranged Cut (Ex): Strike at a range of 30 feet.\nDurable: Items the blacksmith maintains resist sundering.', false)}
+          ${blockItemsHtml(b, i, { label: 'Entries', items: b.options, kind: 'options', addLabel: '+ Add option' })}
           ${A(i, 'text', 'About these options', b.text, 2, 'what the menu is, a condition its entries use')}
           ${F(i, 'source', 'Source', b.source, { wide: true })}
-          <p class="hint" style="grid-column:1/-1;margin:0">${b.options.length
-    ? `${b.options.length} entr${b.options.length === 1 ? 'y' : 'ies'}${
-      [...new Set(b.options.map((o) => o.category).filter(Boolean))].length
-        ? ` in ${[...new Set(b.options.map((o) => o.category).filter(Boolean))].join(', ')}` : ''}. An entry that says what it replaces (e.g. “this replaces the Ranged Cut technique”) removes those entries from the menu it adds to.`
-    : 'No entries yet.'}</p>
         </div>`;
       case 'note':
         return `<div class="fields">
@@ -1410,8 +1537,7 @@ Hit Die: d12.
           ${A(i, 'text', 'Text', b.text, 3, 'What it includes and grants is read from this when the boxes below are blank.')}
           ${F(i, 'includes', 'Includes', b.includes.join(', '), { wide: true, ph: 'bravery, weapon training, bonus feats@6 (@ marks one level\'s grant)' })}
           ${F(i, 'grants', 'Grants', b.grants.join(', '), { wide: true, ph: 'spellcasting, manifesting, spherecasting, initiating, combat training' })}
-          ${A(i, 'features', 'Own features (a package of no class)', b.features.map((f) => `${f.level}: ${f.name}${f.text ? ` — ${f.text}` : ''}`).join('\n'), 4,
-    'one per line, "5: Practice — text"', false)}
+          ${blockItemsHtml(b, i, { label: 'Own features (a package of no class)', items: b.features, kind: 'package', addLabel: '+ Add feature' })}
           ${F(i, 'source', 'Source', b.source, { wide: true })}
         </div>`;
       default:
@@ -1443,7 +1569,10 @@ Hit Die: d12.
         runtime.refresh();
         render();
       }));
-      qa('[data-edit]').forEach((el) => el.addEventListener('click', () => startEdit(runtime.store.read(el.dataset.edit), false)));
+      qa('[data-edit]').forEach((el) => el.addEventListener('click', () => {
+        const doc = runtime.store?.read(el.dataset.edit);
+        if (doc) startEdit(doc, false);
+      }));
       qa('[data-copy]').forEach((el) => el.addEventListener('click', () => {
         const src = runtime.bundled.find((e) => e.id === el.dataset.copy);
         if (!src) return;
@@ -1459,7 +1588,7 @@ Hit Die: d12.
       }));
       qa('[data-export]').forEach((el) => el.addEventListener('click', () => {
         const id = el.dataset.export;
-        const doc = el.dataset.bundled === 'true' ? runtime.bundled.find((e) => e.id === id) : runtime.store.read(id);
+        const doc = el.dataset.bundled === 'true' ? runtime.bundled.find((e) => e.id === id) : runtime.store?.read(id);
         if (doc) download(doc);
       }));
       qa('[data-remove]').forEach((el) => el.addEventListener('click', () => { confirmRemove = el.dataset.remove; render(); }));
@@ -1485,6 +1614,7 @@ Hit Die: d12.
       q('[data-pick-confirm]')?.addEventListener('click', async () => {
         const ids = [...picked];
         try {
+          if (!runtime.store) throw new Error('Browser storage is unavailable.');
           await runtime.store.remove(ids);
           notice = `Removed ${ids.length} pack${ids.length === 1 ? '' : 's'} from this browser.`; error = null;
         } catch (err) {
@@ -1509,8 +1639,9 @@ Hit Die: d12.
       q('[data-remove-cancel]')?.addEventListener('click', () => { confirmRemove = null; render(); });
       qa('[data-remove-confirm]').forEach((el) => el.addEventListener('click', async () => {
         const id = el.dataset.removeConfirm;
-        const row = runtime.store.list().find((e) => e.id === id);
+        const row = runtime.store?.list().find((e) => e.id === id);
         try {
+          if (!runtime.store) throw new Error('Browser storage is unavailable.');
           await runtime.store.remove(id);
           notice = `Removed ${row?.name || 'the pack'} from this browser.`; error = null;
         } catch (err) {
@@ -1640,6 +1771,12 @@ Hit Die: d12.
       dialog.querySelector('[data-paste-text]')?.focus();
     });
     q('[data-paste-text]')?.addEventListener('input', (e) => { paste.text = e.target.value; });
+    q('[data-action="pdf-abort"]')?.addEventListener('click', () => {
+      pdfRun++;
+      paste = { ...paste, stage: 'text' };
+      error = 'PDF reading canceled.';
+      render();
+    });
     q('[data-action="pdf-pick"]')?.addEventListener('click', () => q('[data-pdf-file]')?.click());
     q('[data-pdf-file]')?.addEventListener('change', (e) => {
       const file = e.target.files?.[0];
@@ -1681,28 +1818,80 @@ Hit Die: d12.
     qa('[data-h]').forEach((el) => el.addEventListener('input', () => {
       const key = el.dataset.h;
       draft[key] = key === 'revision' ? Math.max(1, Math.floor(Number(el.value) || 1)) : el.value;
-      if (key === 'name' && draftIsNew) {
+      if (key === 'name' && draftIsNew && !idTouched) {
         const idField = q('[data-h="id"]');
-        if (idField && !idField.dataset.touched) { draft.id = slugId(el.value); idField.value = draft.id; }
+        draft.id = slugId(el.value);
+        if (idField) idField.value = draft.id;
       }
-      if (key === 'id') { el.dataset.touched = '1'; }
+      if (key === 'id') { idTouched = true; }
     }));
     qa('[data-b]').forEach((el) => el.addEventListener(el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input', () => {
-      setBlockField(Number(el.dataset.b), el.dataset.k, el.type === 'checkbox' ? el.checked : el.value);
+      const bi = Number(el.dataset.b);
+      setBlockField(bi, el.dataset.k, el.type === 'checkbox' ? el.checked : el.value);
       // The block title follows the name field without a full redraw.
       if (el.dataset.k === 'name') {
         const t = dialog.querySelector(`.block[data-block="${el.dataset.b}"] .title`);
         if (t) t.textContent = el.value || '(unnamed)';
       }
+      if (el.dataset.k === 'class' && draft.blocks[bi]?.kind === 'archetype') {
+        const hint = dialog.querySelector(`[data-arch-swaps="${bi}"]`);
+        if (hint) hint.textContent = archSwapSummary(draft.blocks[bi]);
+      }
+    }));
+    qa('[data-bi]').forEach((el) => el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
+      const [bi, ii] = el.dataset.bi.split('|').map(Number);
+      setBlockItemField(bi, ii, el.dataset.ik, el.value);
+      if (draft.blocks[bi]?.kind === 'archetype') {
+        const hint = dialog.querySelector(`[data-arch-swaps="${bi}"]`);
+        if (hint) hint.textContent = archSwapSummary(draft.blocks[bi]);
+      }
+    }));
+    qa('[data-bi-open]').forEach((el) => el.addEventListener('click', () => {
+      const key = el.dataset.biOpen;
+      if (openBlockItems.has(key)) openBlockItems.delete(key); else openBlockItems.add(key);
+      render();
+    }));
+    qa('[data-bi-remove]').forEach((el) => el.addEventListener('click', () => {
+      const [bi, ii] = el.dataset.biRemove.split('|').map(Number);
+      const list = blockItemList(draft.blocks[bi]);
+      if (!list) return;
+      list.splice(ii, 1);
+      for (const k of [...openBlockItems]) if (k.startsWith(`${bi}|`)) openBlockItems.delete(k);
+      render();
+    }));
+    qa('[data-bi-add]').forEach((el) => el.addEventListener('click', () => {
+      const bi = Number(el.dataset.biAdd);
+      const b = draft.blocks[bi];
+      const list = blockItemList(b);
+      if (!b || !list) return;
+      const last = list[list.length - 1];
+      if (b.kind === 'class') list.push({ level: Number(last?.level) || 1, name: '', text: '' });
+      else if (b.kind === 'race') list.push({ name: '', text: '' });
+      else if (b.kind === 'template') list.push({ name: '', type: null, text: '' });
+      else if (b.kind === 'archetype') list.push({ name: '', type: null, level: Number(last?.level) || 1, text: '', replaces: [], alters: [], options: [], optionsInfo: '' });
+      else if (b.kind === 'options') list.push({ name: '', type: null, category: last?.category || '', text: '', source: '', minLevel: null, replaces: [] });
+      else if (b.kind === 'package') list.push({ name: '', type: null, level: Number(last?.level) || 1, text: '' });
+      const idx = list.length - 1;
+      openBlockItems.add(`${bi}|${idx}`);
+      render();
+      dialog.querySelector(`[data-bi-row="${bi}|${idx}"] input.nm`)?.focus();
     }));
     qa('[data-bopen]').forEach((el) => el.addEventListener('click', () => {
       const i = Number(el.dataset.bopen);
       if (openBlocks.has(i)) openBlocks.delete(i); else openBlocks.add(i);
       render();
     }));
+    const blockHasContent = (b) => !!(b && (b.name || b.text || b.features?.length || b.traits?.length || b.options?.length));
     qa('[data-bremove]').forEach((el) => el.addEventListener('click', () => {
-      draft.blocks.splice(Number(el.dataset.bremove), 1);
-      openBlocks.clear();
+      const i = Number(el.dataset.bremove);
+      if (blockHasContent(draft.blocks[i])) { confirmDelete = `block:${i}`; render(); return; }
+      draft.blocks.splice(i, 1);
+      openBlocks.clear(); openBlockItems.clear(); confirmDelete = null;
+      render();
+    }));
+    qa('[data-bremove-confirm]').forEach((el) => el.addEventListener('click', () => {
+      draft.blocks.splice(Number(el.dataset.bremoveConfirm), 1);
+      openBlocks.clear(); openBlockItems.clear(); confirmDelete = null;
       render();
     }));
     qa('[data-bmove]').forEach((el) => el.addEventListener('click', () => {
@@ -1711,7 +1900,7 @@ Hit Die: d12.
       if (to < 0 || to >= draft.blocks.length) return;
       const [b] = draft.blocks.splice(i, 1);
       draft.blocks.splice(to, 0, b);
-      openBlocks.clear();
+      openBlocks.clear(); openBlockItems.clear(); confirmDelete = null;
       render();
     }));
     /* ---- disciplines ---- */
@@ -1734,9 +1923,16 @@ Hit Die: d12.
       render();
     }));
     qa('[data-dremove]').forEach((el) => el.addEventListener('click', () => {
-      disciplines().splice(Number(el.dataset.dremove), 1);
-      openDisciplines.clear();
-      openEntries.clear();
+      const i = Number(el.dataset.dremove);
+      const disc = disciplines()[i];
+      if (disc && (disc.name || (Array.isArray(disc.entries) && disc.entries.length))) { confirmDelete = `disc:${i}`; render(); return; }
+      disciplines().splice(i, 1);
+      openDisciplines.clear(); openEntries.clear(); confirmDelete = null;
+      render();
+    }));
+    qa('[data-dremove-confirm]').forEach((el) => el.addEventListener('click', () => {
+      disciplines().splice(Number(el.dataset.dremoveConfirm), 1);
+      openDisciplines.clear(); openEntries.clear(); confirmDelete = null;
       render();
     }));
     qa('[data-eopen]').forEach((el) => el.addEventListener('click', () => {
@@ -1751,9 +1947,19 @@ Hit Die: d12.
       render();
     }));
     qa('[data-sremove]').forEach((el) => el.addEventListener('click', () => {
-      spheres().splice(Number(el.dataset.sremove), 1);
+      const i = Number(el.dataset.sremove);
+      const sp = spheres()[i];
+      if (sp && (sp.name || sp.talents?.length || sp.abilities?.length)) { confirmDelete = `sphere:${i}`; render(); return; }
+      spheres().splice(i, 1);
+      confirmDelete = null;
       render();
     }));
+    qa('[data-sremove-confirm]').forEach((el) => el.addEventListener('click', () => {
+      spheres().splice(Number(el.dataset.sremoveConfirm), 1);
+      confirmDelete = null;
+      render();
+    }));
+    qa('[data-del-cancel]').forEach((el) => el.addEventListener('click', () => { confirmDelete = null; render(); }));
     q('[data-action="add-discipline"]')?.addEventListener('click', () => {
       const list = disciplines();
       list.push({ name: '', entries: [] });
@@ -1787,7 +1993,14 @@ Hit Die: d12.
       dialog.querySelector(`.block[data-block="${draft.blocks.length - 1}"] input`)?.focus();
     });
     q('[data-action="save"]')?.addEventListener('click', save);
-    q('[data-action="cancel"]')?.addEventListener('click', () => { view = 'list'; draft = null; error = null; render(); });
+    q('[data-action="cancel"]')?.addEventListener('click', () => {
+      if (isDraftDirty()) { confirmCancel = true; render(); return; }
+      view = 'list'; draft = null; error = null; notice = null; confirmCancel = false; confirmDelete = null; render();
+    });
+    q('[data-action="cancel-keep"]')?.addEventListener('click', () => { confirmCancel = false; render(); });
+    q('[data-action="cancel-discard"]')?.addEventListener('click', () => {
+      view = 'list'; draft = null; error = null; notice = null; confirmCancel = false; confirmDelete = null; render();
+    });
   }
 
   /**
@@ -1797,7 +2010,7 @@ Hit Die: d12.
    * so an empty table is never written into a pack that has no use for one.
    */
   function disciplines() {
-    if (!draft.provides.maneuvers || typeof draft.provides.maneuvers !== 'object') {
+    if (!draft.provides.maneuvers || typeof draft.provides.maneuvers !== 'object' || Array.isArray(draft.provides.maneuvers)) {
       draft.provides.maneuvers = { disciplines: [] };
     }
     if (!Array.isArray(draft.provides.maneuvers.disciplines)) {
@@ -1808,21 +2021,67 @@ Hit Die: d12.
 
   /** The draft's sphere list, made if it is not there yet. */
   function spheres() {
-    if (!draft.provides.spheres || typeof draft.provides.spheres !== 'object') {
+    if (!draft.provides.spheres || typeof draft.provides.spheres !== 'object' || Array.isArray(draft.provides.spheres)) {
       draft.provides.spheres = { spheres: [] };
     }
     if (!Array.isArray(draft.provides.spheres.spheres)) draft.provides.spheres.spheres = [];
     return draft.provides.spheres.spheres;
   }
 
+  /** The child item array edited by structured rows for a block, or null. */
+  function blockItemList(b) {
+    if (!b) return null;
+    if (b.kind === 'race') return (b.traits = Array.isArray(b.traits) ? b.traits : []);
+    if (b.kind === 'options') return (b.options = Array.isArray(b.options) ? b.options : []);
+    if (['class', 'template', 'archetype', 'package'].includes(b.kind)) return (b.features = Array.isArray(b.features) ? b.features : []);
+    return null;
+  }
+
+  /** Update one field of a structured block sub-item without losing sibling fields or newlines. */
+  function setBlockItemField(bi, ii, key, value) {
+    const b = draft.blocks[bi];
+    const item = blockItemList(b)?.[ii];
+    if (!b || !item) return;
+    const splitList = (v) => String(v).split(',').map((s) => s.trim()).filter(Boolean);
+    if (key === 'level') { item.level = Math.max(1, Math.min(20, Number(value) || 1)); return; }
+    if (key === 'minLevel') { item.minLevel = value === '' ? null : Math.max(1, Math.min(20, Number(value) || 1)); return; }
+    if (key === 'type') { item.type = value || null; return; }
+    if (key === 'replaces' || key === 'alters') {
+      item[key] = splitList(value);
+      return;
+    }
+    if (key === 'text' && b.kind === 'archetype') {
+      const oldSwaps = parseSwaps(item.text, b.class);
+      item.text = value;
+      const newSwaps = parseSwaps(value, b.class);
+      // Update swaps from prose only when they were not customized away from the prior text.
+      if (!item.replaces?.length || JSON.stringify(item.replaces) === JSON.stringify(oldSwaps.replaces)) item.replaces = newSwaps.replaces;
+      if (!item.alters?.length || JSON.stringify(item.alters) === JSON.stringify(oldSwaps.alters)) item.alters = newSwaps.alters;
+      return;
+    }
+    if (key === 'text' && b.kind === 'options') {
+      const featureName = b.feature || b.name;
+      const oldRep = parseOptionReplaces(item.text, featureName);
+      item.text = value;
+      if (!item.replaces?.length || JSON.stringify(item.replaces) === JSON.stringify(oldRep)) {
+        item.replaces = parseOptionReplaces(value, featureName);
+      }
+      return;
+    }
+    item[key] = value;
+  }
+
   /**
-   * Write one form field into the draft block. The multi-line fields --
-   * features by level, racial traits, a group's features -- are parsed line
-   * by line, so the textarea is the source and the structure follows it.
+   * Write one form field into the draft block. Editing a class stat clears it
+   * from `unstated` so the change applies over an existing class row.
    */
   function setBlockField(i, key, value) {
     const b = draft.blocks[i];
     if (!b) return;
+    if (b.kind === 'class' && Array.isArray(b.unstated) && b.unstated.includes(key)) {
+      b.unstated = b.unstated.filter((k) => k !== key);
+      if (!b.unstated.length) delete b.unstated;
+    }
     if (key.startsWith('abilityMods.')) {
       const ab = key.slice('abilityMods.'.length);
       const n = Number(value) || 0;
@@ -1836,12 +2095,12 @@ Hit Die: d12.
       case 'goodFort': case 'goodRef': case 'goodWill': b[key] = !!value; return;
       case 'type': b.type = value || null; return;
       case 'minFormula': b.minFormula = value === '' ? null : value; return;
+      case 'systems': b.systems = String(value).split(',').map((s) => lower(s)).filter(Boolean); return;
       case 'classSkills': case 'languages': case 'skills': case 'feats': case 'replaces': case 'stacksWith': case 'includes': b[key] = String(value).split(',').map((s) => s.trim()).filter(Boolean); return;
       case 'grants': b.grants = normalizeBlock({ ...b, grants: String(value).split(',') }).grants; return;
       case 'features':
         if (b.kind === 'package') { b.features = parseClassFeatures(value); return; }
         if (b.kind === 'archetype') {
-          // re-normalise so each feature's replaces/alters/level are read off its new text
           const fresh = normalizeBlock({ ...b, features: parseGroupFeatures(value) });
           b.features = fresh.features;
           return;
@@ -1850,7 +2109,6 @@ Hit Die: d12.
         return;
       case 'traits': b.traits = parseNamedLines(value); return;
       case 'options': {
-        // re-normalise so each entry's "this replaces…" is read off its new text
         const fresh = normalizeBlock({ ...b, options: parseMenuOptions(value) });
         b.options = fresh.options;
         return;
@@ -1859,23 +2117,37 @@ Hit Die: d12.
     }
   }
 
+  /** Parse and validate JSON from the JSON view before normalizing into draft. */
+  function parseJsonDraft(raw) {
+    let doc;
+    try { doc = JSON.parse(raw); } catch (err) { return { ok: false, error: `The JSON is not valid: ${err.message}.` }; }
+    const verdict = inspectExtension(doc);
+    if (!verdict.ok) return { ok: false, error: verdict.error };
+    return { ok: true, doc: normalizeExtension(doc), warnings: verdict.warnings || [] };
+  }
+
   function switchMode(json) {
     if (json === asJson) return;
     if (json) {
       jsonText = JSON.stringify(draft, null, 2);
-      asJson = true; error = null;
+      asJson = true; error = null; confirmCancel = false;
     } else {
-      try {
-        const doc = JSON.parse(jsonText);
-        draft = normalizeExtension(doc);
-        // Every fold is keyed by index, and the JSON may have moved them.
-        openBlocks.clear();
-        openDisciplines.clear();
-        openEntries.clear();
-        asJson = false; error = null;
-      } catch (err) {
-        error = `The JSON is not valid: ${err.message}. Fix it, or press Cancel to discard the edit.`;
+      const checked = parseJsonDraft(jsonText);
+      if (!checked.ok) {
+        error = `${checked.error} Fix it, or press Cancel to discard the edit.`;
+        render();
+        return;
       }
+      draft = checked.doc;
+      notice = checked.warnings.length ? `Note: ${checked.warnings.join('; ')}.` : null;
+      // Every fold is keyed by index, and the JSON may have moved them.
+      openBlocks.clear();
+      openBlockItems.clear();
+      openDisciplines.clear();
+      openEntries.clear();
+      confirmDelete = null;
+      confirmCancel = false;
+      asJson = false; error = null;
     }
     render();
   }
@@ -1883,8 +2155,13 @@ Hit Die: d12.
   function startEdit(doc, isNew, note = null) {
     draft = normalizeExtension(doc);
     draftIsNew = isNew;
+    idTouched = !isNew;
+    draftSnapshot = JSON.stringify(draft);
+    confirmCancel = false;
+    confirmDelete = null;
     asJson = false; jsonText = ''; error = null; notice = note; paste = null;
     openBlocks.clear();
+    openBlockItems.clear();
     openDisciplines.clear();
     openEntries.clear();
     view = 'edit';
@@ -1893,12 +2170,17 @@ Hit Die: d12.
   }
 
   async function save() {
+    let warnings = [];
     if (asJson) {
-      try { draft = normalizeExtension(JSON.parse(jsonText)); } catch (err) { error = `The JSON is not valid: ${err.message}.`; render(); return; }
+      const checked = parseJsonDraft(jsonText);
+      if (!checked.ok) { error = checked.error; render(); return; }
+      draft = checked.doc;
+      warnings = checked.warnings;
     }
     if (!draft.name.trim()) { error = 'Enter a pack name.'; render(); return; }
     draft.id = slugId(draft.id) || slugId(draft.name);
     if (!draft.id) { error = 'The name has no letters or digits to make an id from.'; render(); return; }
+    if (!runtime.store) { error = 'Browser storage is unavailable. Export the pack as JSON instead.'; render(); return; }
     if (draftIsNew && runtime.store.list().some((e) => e.id === draft.id)) {
       error = `A pack with the id “${draft.id}” already exists. Change the id, or edit that pack instead.`;
       render(); return;
@@ -1910,8 +2192,9 @@ Hit Die: d12.
     try {
       const row = await runtime.store.save(draft, { origin: 'local' });
       runtime.refresh();
-      notice = `${row.replaced ? 'Updated' : 'Saved'} ${row.name} (${describeSummary(row)}).`;
-      error = null; view = 'list'; draft = null;
+      notice = `${row.replaced ? 'Updated' : 'Saved'} ${row.name} (${describeSummary(row)}).`
+        + (warnings.length ? ` Note: ${warnings.join('; ')}.` : '');
+      error = null; view = 'list'; draft = null; confirmCancel = false; confirmDelete = null;
       render();
     } catch (err) {
       notice = null;
@@ -1928,7 +2211,9 @@ Hit Die: d12.
   function planHere(lib) {
     const store = runtime.store;
     return planLibrary(lib, {
-      bundledIds: runtime.bundled.map((e) => e.id), local: store.list(), read: (id) => store.read(id),
+      bundledIds: runtime.bundled.map((e) => e.id),
+      local: store ? store.list() : [],
+      read: (id) => (store ? store.read(id) : null),
     });
   }
 
@@ -1945,6 +2230,10 @@ Hit Die: d12.
     const rows = [];
     const failed = plan.skipped.map((s) => `${s.id}: ${s.why}`);
     if (!replace) failed.push(...plan.older.map((o) => `${o.id}: ${o.why}`));
+    if (!store) {
+      failed.push('browser storage is unavailable');
+      return { rows, failed, removed: 0, unchanged: 0, added: 0, updated: 0, switches: false, rules: false };
+    }
     let removed = 0;
     if (replace && plan.missing.length) {
       try {
@@ -2038,7 +2327,7 @@ Hit Die: d12.
       return { why: `has the same id as the bundled pack “${summary.name}”`,
         fix: 'Change the "id" in the file, or copy the bundled pack and edit the copy.' };
     }
-    const have = runtime.store.list().find((e) => e.id === summary.id);
+    const have = runtime.store?.list().find((e) => e.id === summary.id);
     if (olderRevision(summary, have)) {
       return { why: `is rev ${summary.revision} of “${summary.name}”, older than rev ${have.revision} in this browser`,
         fix: 'Remove the pack first to import an older revision.' };
@@ -2061,6 +2350,7 @@ Hit Die: d12.
       error = `${label} ${refused.why}. ${refused.fix}`;
       notice = null; render(); return { ok: false, error };
     }
+    if (!runtime.store) { error = 'Browser storage is unavailable in this browser.'; notice = null; render(); return { ok: false, error }; }
     try {
       const row = await runtime.store.save(doc, { origin: 'import' });
       runtime.refresh();
@@ -2154,8 +2444,11 @@ Hit Die: d12.
 
   return {
     open() {
-      view = 'list'; error = null; notice = null; confirmRemove = null;
+      pdfRun++;
+      view = 'list'; draft = null; paste = null; error = null; notice = null;
+      confirmRemove = null; confirmCancel = false; confirmDelete = null;
       picking = false; picked.clear(); confirmPick = false; pendingImport = null;
+      openBlockItems.clear();
       render();
       if (!dialog.open) dialog.showModal();
     },
@@ -2181,7 +2474,7 @@ export function parseClassFeatures(text) {
     const level = Number(m[1]);
     const [names, ...rest] = m[2].split(/\s+[—–]\s+|\s+--\s+/);
     const desc = rest.join(' — ').trim();
-    const list = names.split(/,\s*/).map((s) => s.trim()).filter(Boolean);
+    const list = names.split(/,\s*(?![^()]*\))/).map((s) => s.trim()).filter(Boolean);
     list.forEach((name, i) => out.push({ level, name, text: i === list.length - 1 ? desc : '' }));
   }
   return out;

@@ -49,3 +49,32 @@ export function classLevels(raw) {
     return { name: m[1].trim(), level: Number(m[2]), ...(only ? { only } : {}) };
   });
 }
+
+/**
+ * A catalog entry's `fields` in canonical `[label, value]` pair form, however
+ * a pack wrote them: `[[label, value]]`, `[{label|key|name, value|text}]`, or a
+ * plain `{label: value}` object. Malformed items and nulls are ignored rather
+ * than throwing during merge or registration.
+ */
+export function normalizeFieldPairs(raw) {
+  if (!raw || typeof raw !== 'object') return [];
+  const text = (v) => (v === null || v === undefined ? '' : String(v).trim());
+  const out = [];
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (Array.isArray(item)) {
+        const k = text(item[0]);
+        if (k) out.push([k, text(item[1])]);
+      } else if (item && typeof item === 'object') {
+        const k = text(item.label ?? item.key ?? item.name);
+        if (k) out.push([k, text(item.value ?? item.text)]);
+      }
+    }
+    return out;
+  }
+  for (const [k, v] of Object.entries(raw)) {
+    const key = text(k);
+    if (key) out.push([key, text(v)]);
+  }
+  return out;
+}

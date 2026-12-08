@@ -39,26 +39,29 @@ export async function readPdf(data, { onProgress = null } = {}) {
   pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
   const doc = await pdfjs.getDocument({ data, isEvalSupported: false }).promise;
   const pages = [];
-  for (let n = 1; n <= doc.numPages; n++) {
-    const page = await doc.getPage(n);
-    const view = page.getViewport({ scale: 1 });
-    const content = await page.getTextContent();
-    pages.push({
-      width: view.width,
-      height: view.height,
-      items: content.items.filter((it) => it.str && it.str.trim()).map((it) => ({
-        str: it.str,
-        x: it.transform[4],
-        y: view.height - it.transform[5],
-        w: it.width,
-        size: Math.hypot(it.transform[2], it.transform[3]) || it.height || 0,
-        font: it.fontName || '',
-      })),
-    });
-    onProgress?.(n, doc.numPages);
-    page.cleanup();
+  try {
+    for (let n = 1; n <= doc.numPages; n++) {
+      const page = await doc.getPage(n);
+      const view = page.getViewport({ scale: 1 });
+      const content = await page.getTextContent();
+      pages.push({
+        width: view.width,
+        height: view.height,
+        items: content.items.filter((it) => it.str && it.str.trim()).map((it) => ({
+          str: it.str,
+          x: it.transform[4],
+          y: view.height - it.transform[5],
+          w: it.width,
+          size: Math.hypot(it.transform[2], it.transform[3]) || it.height || 0,
+          font: it.fontName || '',
+        })),
+      });
+      onProgress?.(n, doc.numPages);
+      page.cleanup();
+    }
+  } finally {
+    await doc.destroy();
   }
-  await doc.destroy();
   return pages;
 }
 

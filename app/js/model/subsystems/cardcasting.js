@@ -81,7 +81,7 @@ let DECK_MANIPULATIONS = [];
 
 /** Register the shared deck manipulation list. Call before constructing a Character. */
 export function setCardcastingTables(doc) {
-  DECK_MANIPULATIONS = (Array.isArray(doc?.manipulations) ? doc.manipulations : []).map((m) => ({
+  DECK_MANIPULATIONS = (Array.isArray(doc?.manipulations) ? doc.manipulations.filter((m) => m && typeof m === 'object') : []).map((m) => ({
     name: String(m.name || ''),
     group: String(m.group || 'General'),
     requires: Array.isArray(m.requires) ? m.requires.map(String) : [],

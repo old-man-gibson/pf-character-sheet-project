@@ -24,14 +24,14 @@ let PSIONIC_TABLES = { powerLevels: [...POWER_LEVELS], curves: [], classes: [] }
 
 /** Register the shared power-point table. Call before constructing a Character. */
 export function setPsionicTables(doc) {
-  const curves = Array.isArray(doc?.curves) ? doc.curves : [];
+  const curves = Array.isArray(doc?.curves) ? doc.curves.filter((c) => c && typeof c === 'object') : [];
   PSIONIC_TABLES = {
     powerLevels: (Array.isArray(doc?.powerLevels) && doc.powerLevels.length ? doc.powerLevels : POWER_LEVELS).map((s) => String(s)),
     curves: curves.map((c) => ({
       total: Number(c.total) || 0,
       points: (Array.isArray(c.points) ? c.points : []).map((p) => (p === null ? null : Number(p))),
     })),
-    classes: (Array.isArray(doc?.classes) ? doc.classes : []).map((c) => ({
+    classes: (Array.isArray(doc?.classes) ? doc.classes.filter((c) => c && typeof c === 'object') : []).map((c) => ({
       name: String(c.name || ''),
       total: Number(c.total) || 0,
     })),

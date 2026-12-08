@@ -60,8 +60,18 @@
   <div class="acts"><button class="btn" id="askNo">Cancel</button><button class="btn danger" id="askOk">Yes, go ahead</button></div>
 </div></div>
 <div class="modal" id="settings"><div class="box wide">
+  <h3>Extension pack</h3>
+  <p class="hint">Set the name and ID used when publishing to the sheet or downloading an extension pack. A unique ID prevents overwriting another player's Workbench pack.</p>
+  <div id="packSettings" class="catrow" style="margin-bottom:14px">
+    <div class="field"><label>Pack name</label><input id="packName" placeholder="Homebrew Workbench" maxlength="80"></div>
+    <div class="field"><label>Pack ID</label><input id="packId" placeholder="from the name" maxlength="60"></div>
+    <div class="field"><label>Author</label><input id="packAuthor" placeholder="optional" maxlength="80"></div>
+    <div class="field"><label>License</label><input id="packLicense" placeholder="OGL 1.0a, CC-BY, homebrew"></div>
+    <div class="field wide"><label>Source</label><input id="packSource" placeholder="URL or book name"></div>
+    <div class="field wide"><label>Description</label><input id="packDesc" placeholder="optional summary"></div>
+  </div>
   <h3>Categories</h3>
-  <p class="hint">A category of your own is a kind of entry beside the built-in ones. Put it under another kind and it is a subcategory, listed and folded under that kind's entries the way maneuvers sit under a discipline. Categories are kept in this browser and travel in a project export (Import / Export → Download project), so another workbench reads them in with the entries. Save before choosing a new category as another's parent. Removing a category keeps its entries, shown as articles.</p>
+  <p class="hint">Add custom entry categories and subcategories. Categories are saved in this browser and included in project exports and extension packs. Save before choosing a new category as another's parent. Removing a category keeps its entries as articles.</p>
   <div id="catList" class="catlist"></div>
   <div class="acts"><button class="btn" id="catAdd">+ Add category</button><span class="spacer"></span><button class="btn" id="catCancel">Cancel</button><button class="btn primary" id="catSave">Save</button></div>
 </div></div>

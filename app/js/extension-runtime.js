@@ -18,7 +18,7 @@
 import * as model from './model.js';
 import { setClassEssenceTables, setInitiatorClasses, setOptionCatalogues } from './model.js';
 import {
-  TABLES, extensionStore, loadBundledExtensions, activeExtensions, activeBlocks, mergeTables, registerTables,
+  TABLES, PACK_CHANNEL, extensionStore, loadBundledExtensions, activeExtensions, activeBlocks, mergeTables, registerTables,
   optionCataloguesFrom, optionCataloguesFromTables, classFeatureTextFromTables, namedTextFrom, companionArchetypesFrom,
   castingTablesFromTables, essenceTablesFromTables, initiatorClassesFromTables,
   isPackKey, packsWorthMoving,
@@ -39,8 +39,29 @@ const REGISTRARS = Object.fromEntries(TABLES.map((t) => [t.setter, model[t.sette
  * that could not be read, each left empty.
  */
 export function registerPacks(packs) {
-  const tables = mergeTables(packs);
+  const list = Array.isArray(packs) ? packs : [];
   const failed = [];
+  let tables;
+  try {
+    tables = mergeTables(list);
+  } catch (err) {
+    // Isolate a malformed pack so the rest of the library still loads.
+    const usable = [];
+    for (const pack of list) {
+      try {
+        mergeTables([pack]);
+        usable.push(pack);
+      } catch (packErr) {
+        failed.push({ name: pack?.name || pack?.id || 'mergeTables', error: packErr?.message || String(packErr) });
+      }
+    }
+    try {
+      tables = mergeTables(usable);
+    } catch (fallbackErr) {
+      failed.push({ name: 'mergeTables', error: fallbackErr?.message || err?.message || String(fallbackErr) });
+      tables = mergeTables([]);
+    }
+  }
   // Casting tables read off catalogue class pages, for classes no pack
   // writes a casting table for: a written table is the one meant.
   try {
@@ -61,7 +82,17 @@ export function registerPacks(packs) {
   }
   // The option menus a pack carries as blocks, so a feature column pointing
   // at one by name finds it as soon as its pack is switched on.
-  const blocks = activeBlocks(packs);
+  let blocks = [];
+  try {
+    blocks = activeBlocks(list);
+  } catch (err) {
+    failed.push({ name: 'activeBlocks', error: err?.message || String(err) });
+    for (const pack of list) {
+      try { blocks.push(...activeBlocks([pack])); } catch (packErr) {
+        failed.push({ name: pack?.name || pack?.id || 'activeBlocks', error: packErr?.message || String(packErr) });
+      }
+    }
+  }
   // A catalogue pack's class options and wild talents are menus too, though
   // nothing in it says so. A block of the same name is the one meant. Both of
   // these read every block, so they are held to the same terms as the
@@ -115,8 +146,15 @@ class ExtensionRuntime extends EventTarget {
     if (this.#store === null) {
       try {
         this.#store = (globalThis.localStorage || globalThis.indexedDB)
-          ? extensionStore(() => packMedium({ holds: isPackKey, keep: packsWorthMoving }))
+          ? extensionStore(() => packMedium({ holds: isPackKey, keep: packsWorthMoving }), { channel: PACK_CHANNEL })
           : false;
+        if (this.#store) {
+          this.#store.onRemoteChange(async (keys) => {
+            try {
+              if (await this.#store.sync(keys)) this.refresh();
+            } catch (err) { console.warn('Could not sync packs from another tab', err); }
+          });
+        }
       } catch { this.#store = false; }
     }
     return this.#store || null;

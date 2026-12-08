@@ -42,7 +42,9 @@ export function setAltTrainingTables(doc) {
       ? [...new Set(d.levels.map(Number).filter(Number.isFinite))].sort((a, b) => a - b) : DEFAULT_LEVELS,
     repeatFrom: Number.isFinite(Number(d.repeatFrom)) && d.repeatFrom !== null
       ? Number(d.repeatFrom) : DEFAULT_REPEAT_FROM,
-    techniques: Array.isArray(d.techniques) ? d.techniques.filter((t) => t && t.name) : [],
+    techniques: Array.isArray(d.techniques)
+      ? d.techniques.filter((t) => t && typeof t === 'object' && String(t.name ?? '').trim()).map((t) => ({ ...t, name: String(t.name) }))
+      : [],
     links: d.links && typeof d.links === 'object' ? d.links : {},
   };
 }
@@ -59,7 +61,7 @@ export const altTrainingLink = (cite) => TABLES.links[cite] || null;
 export function altTrainingTechnique(name) {
   const want = String(name ?? '').trim().toLowerCase();
   if (!want) return null;
-  return TABLES.techniques.find((t) => t.name.toLowerCase() === want) || null;
+  return TABLES.techniques.find((t) => String(t.name ?? '').toLowerCase() === want) || null;
 }
 
 /**

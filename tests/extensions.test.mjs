@@ -7,7 +7,7 @@ import {
   EXTENSION_FORMAT, inspectExtension, normalizeExtension, normalizeBlock, blankExtension, slugId, babFromText,
   extensionStore, extensionKey, EXTENSIONS_KEY, mergeTables, registerTables, activeExtensions, activeBlocks, applyBlock,
   blocksFromCharacter, describeSummary, summarize, TABLE_KINDS, looksLikeExtension, loadBundledExtensions, parseReplaces,
-  isPackKey, packsWorthMoving, mergeSphere, catalogueEntryKey, splitAbilityType, minLevelIn,
+  isPackKey, packsWorthMoving, mergeSphere, catalogueEntryKey, splitAbilityType, minLevelIn, normalizeFieldPairs,
   swapKey, parseSwaps, parseStacksWith, archetypeStatus, removeArchetype,
   ruleForLevels, repeatColumns, optionCataloguesFrom, optionCataloguesFromTables, classFeatureTextFromTables, parseOptionReplaces, applyArchetype, swapsMeet,
   castingTableFromText, classTableRows, choiceLevels,
@@ -395,6 +395,11 @@ function fakeIndexedDb({ limit = Infinity } = {}) {
       const tx = { oncomplete: null, onerror: null, onabort: null, error: null };
       let failed = null;
       tx.objectStore = () => ({
+        get(key) {
+          const req = { result: null, onsuccess: null, onerror: null };
+          later(() => { req.result = staged.get(key); req.onsuccess?.(); });
+          return req;
+        },
         getAll() {
           const req = { result: null, onsuccess: null, onerror: null };
           later(() => { req.result = [...staged.values()]; req.onsuccess?.(); });
@@ -2700,6 +2705,97 @@ console.log('archetypes cell -- a class row suggests its pack archetypes, and a 
   [true, true, 'Homebrew Knight, Dragoon, Shield Wall', ['Dragoon']]);
   check('the pack\'s spelling replaces the typed one', [typeArchetypes(t, ti, 'Homebrew Knight, Dragoon, Shield Wall, twin blade', blocks).startsWith('Added Twin Blade'),
     row(t).archetypes, notes(t).includes('Paired Strikes B')], [true, 'Homebrew Knight, Dragoon, Shield Wall, Twin Blade', true]);
+}
+
+console.log('resilience -- heterogeneous fields, array provides, null rows, and pack isolation');
+{
+  const { registerPacks } = await import('../app/js/extension-runtime.js');
+  const { referenceEntry, altTrainingTechnique } = await import('../app/js/model.js');
+
+  check('normalizeFieldPairs handles pairs, objects, maps, and junk',
+    [
+      normalizeFieldPairs([['Class', 'Rogue'], null, 'bad', { label: 'Option', value: 'Talent' }, { key: 'Cost', text: '500 gp' }]),
+      normalizeFieldPairs({ Class: 'Wizard', School: 'Evocation' }),
+      normalizeFieldPairs(null),
+    ],
+    [
+      [['Class', 'Rogue'], ['Option', 'Talent'], ['Cost', '500 gp']],
+      [['Class', 'Wizard'], ['School', 'Evocation']],
+      [],
+    ]);
+
+  const arrProvides = normalizeExtension({ name: 'Arr', provides: { maneuvers: [], spheres: [], valid: { x: 1 } } });
+  check('normalizeExtension drops array provides values', Object.keys(arrProvides.provides), ['valid']);
+
+  const messy = normalizeExtension({
+    name: 'Messy Pack',
+    provides: {
+      catalogues: {
+        catalogues: [{
+          kind: 'class option',
+          entries: [
+            null,
+            { name: 'Opt Object Fields', fields: [{ label: 'Class', value: 'Rogue' }, { key: 'Option', value: 'Talent' }], text: 'Works.' },
+            { name: 'Opt Plain Map', fields: { Class: 'Rogue', Option: 'Talent' }, text: 'Also works.' },
+          ],
+        }],
+      },
+      veils: { veils: [null, { name: 'Good Veil', slot: 'Hands', text: 'Shaped.' }] },
+      vancian: { classes: [null, { name: 'Custom Mage', perDay: [[3, 1]] }] },
+      psionics: { curves: [null, { total: 100, points: [2, 6] }], classes: [null, { name: 'Mindblade', total: 100 }] },
+      cardcasting: { manipulations: [null, { name: 'Quick Draw', group: 'General', text: 'Draw one.' }] },
+      altTraining: { techniques: [null, { name: 42, grants: [] }] },
+    },
+  });
+  const good = normalizeExtension({
+    name: 'Clean Pack',
+    provides: {
+      catalogues: { catalogues: [{ kind: 'deity', entries: [{ name: 'Solis', fields: [['Domain', 'Sun']], text: 'Light.' }] }] },
+    },
+  });
+  const failed = registerPacks([messy, good]);
+  check('registerPacks succeeds with heterogeneous fields and null rows', failed, []);
+  check('object-shaped fields still populate option catalogues',
+    optionCatalogue('Rogue Talent')?.options.map((o) => o.name), ['Opt Object Fields', 'Opt Plain Map']);
+  check('clean pack registers alongside messy pack', referenceEntry('Solis', 'deity')?.fields, [['Domain', 'Sun']]);
+  check('altTrainingTechnique coerces numeric technique names safely', altTrainingTechnique('42')?.name, '42');
+
+  check('parseClassFeatures keeps commas inside parentheses',
+    parseClassFeatures('1: Bonus Feat (Dodge, Mobility) — Pick one.\n2: Evasion').map((f) => [f.level, f.name, f.text]),
+    [[1, 'Bonus Feat (Dodge, Mobility)', 'Pick one.'], [2, 'Evasion', '']]);
+}
+
+console.log('store -- concurrent tabs do not overwrite each other\'s index');
+{
+  for (const [label, make] of [
+    ['IndexedDB', () => { const f = fakeIndexedDb(); return [() => indexedDbMedium({ factory: f }), () => indexedDbMedium({ factory: f })]; }],
+    ['localStorage', () => { const s = fakeStorage(); return [() => storageMedium(s, { holds: isPackKey }), () => storageMedium(s, { holds: isPackKey })]; }],
+    ['minimal medium', () => {
+      const m = new Map();
+      const mk = () => ({
+        name: 'mem',
+        async all() { return new Map(m); },
+        async commit(w) { for (const [k, v] of w) { if (v === null) m.delete(k); else m.set(k, v); } },
+      });
+      return [mk, mk];
+    }],
+  ]) {
+    const [m1, m2] = make();
+    const tabA = extensionStore(m1());
+    const tabB = extensionStore(m2());
+    await tabA.open();
+    await tabB.open();
+    await tabB.save({ format: EXTENSION_FORMAT, id: 'from-b', name: 'From B' });
+    await tabA.save({ format: EXTENSION_FORMAT, id: 'from-a', name: 'From A' });
+    const verify = extensionStore(m1());
+    await verify.open();
+    check(`${label}: both tabs' packs remain in the index`, verify.list().map((r) => r.id).sort(), ['from-a', 'from-b']);
+    await tabB.setEnabled('from-a', false);
+    const verify2 = extensionStore(m1());
+    await verify2.open();
+    check(`${label}: setEnabled on tab B sees tab A's pack`,
+      verify2.list().find((r) => r.id === 'from-a')?.enabled, false);
+  }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

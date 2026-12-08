@@ -795,7 +795,7 @@ const uniqueBy = (list, key = (s) => s.toLowerCase()) => {
  * the string is what a card shows and the parts are what a picker filters on.
  */
 export function setVeilCatalogue(doc) {
-  const list = Array.isArray(doc?.veils) ? doc.veils : [];
+  const list = Array.isArray(doc?.veils) ? doc.veils.filter((v) => v && typeof v === 'object') : [];
   VEIL_CATALOGUE = {
     veils: list.map((v) => {
       const slot = String(v.slot ?? v.chakra ?? '').trim();
