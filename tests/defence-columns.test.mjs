@@ -32,15 +32,15 @@ const headersOf = (html) => {
 console.log('standard bonus types offered');
 {
   const keys = (list) => list.map(([k]) => k);
-  check('saves offers all standard save bonus types minus core resistance',
+  check('saves offers remaining standard save bonus types minus core columns',
     keys(defenceColumnChoices('saves')),
-    ['alchemical', 'circumstance', 'competence', 'enhancement', 'insight', 'luck', 'morale', 'profane', 'racial', 'sacred', 'trait', 'untyped']);
-  check('ac offers all standard AC bonus types minus core deflection/natural/dodge',
+    ['alchemical', 'circumstance', 'competence', 'enhancement', 'morale', 'profane', 'sacred', 'untyped']);
+  check('ac offers remaining standard AC bonus types minus core columns',
     keys(defenceColumnChoices('ac')),
-    ['circumstance', 'enhancement', 'insight', 'luck', 'morale', 'profane', 'sacred', 'size', 'untyped']);
+    ['circumstance', 'morale', 'profane', 'sacred', 'size', 'untyped']);
   check('already-shown types are omitted from choices',
-    keys(defenceColumnChoices('saves', ['luck', 'Sacred'])),
-    ['alchemical', 'circumstance', 'competence', 'enhancement', 'insight', 'morale', 'profane', 'racial', 'trait', 'untyped']);
+    keys(defenceColumnChoices('saves', ['morale', 'Sacred'])),
+    ['alchemical', 'circumstance', 'competence', 'enhancement', 'profane', 'untyped']);
   check('defenceColumnKey identifies built-in keys and returns empty for custom names',
     [defenceColumnKey('saves', 'Luck'), defenceColumnKey('ac', 'Natural Armor'), defenceColumnKey('saves', 'Primordial')],
     ['luck', 'natural', '']);
@@ -50,55 +50,55 @@ console.log('default columns on a blank character');
 {
   const m = fresh(5);
   check('blank sheet saves no defenceColumns key', 'defenceColumns' in m.toJSON(), false);
-  check('saves shows only Total, ABP, and Res with ABP on',
-    headersOf(tableHtml(m, 'Save bonuses')), ['Total', 'ABP', 'Res']);
-  check('AC shows only Total, ABP, Defl, ABP, ENat, Nat, and Ddg with ABP on',
-    headersOf(tableHtml(m, 'AC bonuses')), ['Total', 'ABP', 'Defl', 'ABP', 'ENat', 'Nat', 'Ddg']);
+  check('saves shows default columns with ABP on',
+    headersOf(tableHtml(m, 'Save bonuses')), ['Total', 'ABP', 'Res', 'Ins', 'Luck', 'Trt', 'Rac']);
+  check('AC shows default columns with ABP on',
+    headersOf(tableHtml(m, 'AC bonuses')), ['Total', 'ABP', 'Defl', 'ABP', 'ENat', 'Nat', 'Enh', 'Ddg', 'Ins', 'Luck']);
   check('read-only ABP inputs set size="1" so they do not expand to 20-character intrinsic width',
     tableHtml(m, 'Save bonuses').includes('<input type="text" size="1" class="ro"'), true);
   m.set('campaign.abp', false);
-  check('saves shows only Total and Res with ABP off',
-    headersOf(tableHtml(m, 'Save bonuses')), ['Total', 'Res']);
-  check('AC shows only Total, Defl, ENat, Nat, and Ddg with ABP off',
-    headersOf(tableHtml(m, 'AC bonuses')), ['Total', 'Defl', 'ENat', 'Nat', 'Ddg']);
+  check('saves shows default columns with ABP off',
+    headersOf(tableHtml(m, 'Save bonuses')), ['Total', 'Res', 'Ins', 'Luck', 'Trt', 'Rac']);
+  check('AC shows default columns with ABP off',
+    headersOf(tableHtml(m, 'AC bonuses')), ['Total', 'Defl', 'ENat', 'Nat', 'Enh', 'Ddg', 'Ins', 'Luck']);
 }
 
 console.log('adding, editing, removing, and undoing standard bonus columns');
 {
   const m = fresh(5);
-  m.addDefenceColumn('saves', 'Luck');
-  check('added Luck column appears in Save bonuses with a remove button', [
-    headersOf(tableHtml(m, 'Save bonuses')).includes('Luck'),
+  m.addDefenceColumn('saves', 'Morale');
+  check('added Morale column appears in Save bonuses with a remove button', [
+    headersOf(tableHtml(m, 'Save bonuses')).includes('Mor'),
     tableHtml(m, 'Save bonuses').includes('data-action="remove-defence-column"'),
   ], [true, true]);
-  m.set('saves.will.bonuses.luck', 2);
-  check('editing the added Luck cell moves Will', m.data.saves.will.total, 1 + 2);
+  m.set('saves.will.bonuses.morale', 2);
+  check('editing the added Morale cell moves Will', m.data.saves.will.total, 1 + 2);
   const reloaded = reopen(m);
   check('added column and value survive save and reload', [
-    headersOf(tableHtml(reloaded, 'Save bonuses')).includes('Luck'),
+    headersOf(tableHtml(reloaded, 'Save bonuses')).includes('Mor'),
     reloaded.data.saves.will.total,
   ], [true, 3]);
 
-  m.removeDefenceColumn('saves', { key: 'luck' });
-  check('removing Luck hides the column and clears its value', [
-    headersOf(tableHtml(m, 'Save bonuses')).includes('Luck'),
-    m.data.saves.will.bonuses.luck,
+  m.removeDefenceColumn('saves', { key: 'morale' });
+  check('removing Morale hides the column and clears its value', [
+    headersOf(tableHtml(m, 'Save bonuses')).includes('Mor'),
+    m.data.saves.will.bonuses.morale,
     m.data.saves.will.total,
   ], [false, 0, 1]);
 
   m.undoLast();
   check('undo restores the removed column and its value', [
-    headersOf(tableHtml(m, 'Save bonuses')).includes('Luck'),
-    m.data.saves.will.bonuses.luck,
+    headersOf(tableHtml(m, 'Save bonuses')).includes('Mor'),
+    m.data.saves.will.bonuses.morale,
     m.data.saves.will.total,
   ], [true, 2, 3]);
 
   // Existing non-zero non-core columns stay visible automatically.
   const m2 = fresh(5);
-  m2.set('saves.fortitude.bonuses.trait', 1);
+  m2.set('saves.fortitude.bonuses.sacred', 1);
   m2.set('defenses.acBonuses.circumstance', 2);
   check('existing non-zero non-core columns show automatically', [
-    headersOf(tableHtml(m2, 'Save bonuses')).includes('Trt'),
+    headersOf(tableHtml(m2, 'Save bonuses')).includes('Sacr'),
     headersOf(tableHtml(m2, 'AC bonuses')).includes('Circ'),
   ], [true, true]);
 }

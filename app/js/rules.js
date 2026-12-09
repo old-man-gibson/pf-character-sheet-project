@@ -1645,8 +1645,10 @@ export const AC_BONUS_TYPES = bonusRow([
 export const DEFENCE_COLUMN_TABLES = ['saves', 'ac'];
 
 /** Always-shown columns on the Save and AC bonus tables (ABP columns hide when ABP is off). */
-export const SAVE_CORE_COLUMNS = ['abpResistance', 'resistance'];
-export const AC_CORE_COLUMNS = ['abpDeflection', 'deflection', 'abpNatural', 'enhancedNatural', 'natural', 'dodge'];
+export const SAVE_CORE_COLUMNS = ['abpResistance', 'resistance', 'insight', 'luck', 'trait', 'racial'];
+export const AC_CORE_COLUMNS = [
+  'abpDeflection', 'deflection', 'abpNatural', 'enhancedNatural', 'natural', 'enhancement', 'dodge', 'insight', 'luck',
+];
 
 const SAVE_KNOWN_KEYS = new Set(SAVE_BONUS_TYPES.map(([k]) => k));
 const AC_KNOWN_KEYS = new Set(AC_BONUS_TYPES.map(([k]) => k));
