@@ -3045,7 +3045,8 @@ td > label.chk.tick > input { width: 100%; }
 td.mid { text-align: center; }
 td.tools { white-space: nowrap; text-align: right; }
 td.tools button { padding: 2px 6px; font-size: 0.72rem; margin-left: 2px; }
-table input[type="text"] { min-width: 5rem; }
+/* Read-only derived fields (input.ro) keep their own column or explicit width instead of expanding to 5rem. */
+table input[type="text"]:not(.ro) { min-width: 5rem; }
 h3 input.grouptitle {
   font: inherit; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.09em;
   color: var(--cs-accent); background: transparent; border: 1px dashed transparent;
