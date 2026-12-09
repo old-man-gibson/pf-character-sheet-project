@@ -1678,6 +1678,21 @@ export function defenceColumnKey(table, colOrType) {
 export const isCoreDefenceColumn = (table, key) => (table === 'ac' ? AC_CORE_SET : SAVE_CORE_SET).has(key);
 
 /**
+ * Whether a save or AC bonus cell holds something: a number other than 0, or
+ * any formula text (even one that currently resolves to 0). Blank and 0 are
+ * what an empty or cleared cell holds.
+ */
+export function holdsBonusValue(v) {
+  if (typeof v === 'string') {
+    const s = v.trim();
+    return s !== '' && Number(s) !== 0;
+  }
+  if (v === null || v === undefined) return false;
+  const n = Number(v);
+  return !Number.isNaN(n) && n !== 0;
+}
+
+/**
  * The bonus types offered by "+ Bonus type" on the Save or AC table: every
  * built-in bonus type on that table, minus core columns and any already shown.
  * As `[key, name, short]`, in BONUS_TYPES' order.

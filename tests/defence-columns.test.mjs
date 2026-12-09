@@ -93,14 +93,44 @@ console.log('adding, editing, removing, and undoing standard bonus columns');
     m.data.saves.will.total,
   ], [true, 2, 3]);
 
-  // Existing non-zero non-core columns stay visible automatically.
-  const m2 = fresh(5);
-  m2.set('saves.fortitude.bonuses.sacred', 1);
-  m2.set('defenses.acBonuses.circumstance', 2);
-  check('existing non-zero non-core columns show automatically', [
-    headersOf(tableHtml(m2, 'Save bonuses')).includes('Sacr'),
-    headersOf(tableHtml(m2, 'AC bonuses')).includes('Circ'),
+  // Existing sheets: any non-core save or AC column with a non-zero value or a
+  // formula (even one that evaluates to 0 or errors) stays visible automatically,
+  // without needing defenceColumns or re-adding, and survives reload and edits.
+  const doc = JSON.parse(JSON.stringify(fresh(5).toJSON()));
+  doc.saves.fortitude.bonuses.sacred = 2;
+  doc.saves.reflex.bonuses.alchemical = -1;
+  doc.saves.will.bonuses.morale = 'floor(level / 10)';     // resolves to 0 at level 5
+  doc.saves.fortitude.bonuses.competence = 'unknown_var';  // invalid formula
+  doc.saves.fortitude.bonuses.template = 1;
+  doc.defenses.acBonuses.circumstance = 2;
+  doc.defenses.acBonuses.size = -1;
+  doc.defenses.acBonuses.untyped = 'floor(level / 10)';    // resolves to 0 at level 5
+  const existing = new Character(doc);
+  const saveHeads = headersOf(tableHtml(existing, 'Save bonuses'));
+  const acHeads = headersOf(tableHtml(existing, 'AC bonuses'));
+  check('existing non-zero and formula save columns show automatically without defenceColumns', [
+    'defenceColumns' in existing.toJSON(),
+    ['Sacr', 'Alch', 'Mor', 'Comp', 'Tmpl'].every((h) => saveHeads.includes(h)),
+  ], [false, true]);
+  check('existing non-zero and formula AC columns show automatically without defenceColumns',
+    ['Circ', 'Size', 'Unt'].every((h) => acHeads.includes(h)), true);
+  // Zeroing an existing non-core column during editing keeps it visible until removed with ×.
+  existing.set('saves.fortitude.bonuses.sacred', 0);
+  existing.set('defenses.acBonuses.circumstance', 0);
+  check('editing an existing non-core column to 0 keeps the column present', [
+    headersOf(tableHtml(existing, 'Save bonuses')).includes('Sacr'),
+    headersOf(tableHtml(existing, 'AC bonuses')).includes('Circ'),
   ], [true, true]);
+  const existingReloaded = reopen(existing);
+  check('edited existing columns stay present after save and reload', [
+    headersOf(tableHtml(existingReloaded, 'Save bonuses')).includes('Sacr'),
+    headersOf(tableHtml(existingReloaded, 'AC bonuses')).includes('Circ'),
+    headersOf(tableHtml(existingReloaded, 'Save bonuses')).includes('Mor'),
+    headersOf(tableHtml(existingReloaded, 'AC bonuses')).includes('Unt'),
+  ], [true, true, true, true]);
+  existingReloaded.removeDefenceColumn('saves', { key: 'sacred' });
+  check('removing with × hides the column once the player explicitly removes it',
+    headersOf(tableHtml(existingReloaded, 'Save bonuses')).includes('Sacr'), false);
 }
 
 console.log('custom bonus type columns: totals, stacking, scope, breakdowns, and audit');

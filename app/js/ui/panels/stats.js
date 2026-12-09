@@ -26,7 +26,7 @@ import {
   PHYSICAL_PROWESS_LEVELS, PROWESS_TRACKS, SAVE_BONUS_TYPES, SAVE_CORE_COLUMNS, abilityColumnChoices,
   abilityColumnName, abilityColumns, abpGroupTotal, abpSourceLevel, bonusColumnName, bonusTypeKey,
   customDefenceColumns, defenceColumnChoices, defenceColumnKey, defenceColumns, enhancementCapNote,
-  isCoreDefenceColumn, stacksWithItself, tempEnhancementNote,
+  holdsBonusValue, isCoreDefenceColumn, stacksWithItself, tempEnhancementNote,
 } from '../../rules.js';
 
 
@@ -320,19 +320,11 @@ function showOptionalBuildColumns(model, build) {
  * Every cell takes a number or a formula, so a conditional bonus can be
  * written as the rule it is rather than a number that goes stale.
  */
-/**
- * Whether a Sheet cell still holds something: a number other than 0, or a
- * formula. Blank and 0 are what clearing it leaves.
- */
-const holdsSheet = (v) => (typeof v === 'string'
-  ? v.trim() !== '' && Number(v.trim()) !== 0
-  : v !== null && v !== undefined && Number(v) !== 0);
-
 function defenceBonusPanel(model) {
   const c = model.data;
   const saveKeys = ['fortitude', 'reflex', 'will'];
-  const savesSheet = saveKeys.some((k) => holdsSheet(c.saves?.[k]?.bonuses?.sheet));
-  const acSheet = holdsSheet(c.defenses?.acBonuses?.sheet);
+  const savesSheet = saveKeys.some((k) => holdsBonusValue(c.saves?.[k]?.bonuses?.sheet));
+  const acSheet = holdsBonusValue(c.defenses?.acBonuses?.sheet);
   const abpOn = campaignRules(c).abp;
   const abpOf = Object.fromEntries(ABP_DEFENCE_GROUPS);
   const typedOf = abpOn ? Object.fromEntries(ABP_DEFENCE_GROUPS.map(([a, t]) => [t, a])) : {};
@@ -351,9 +343,9 @@ function defenceBonusPanel(model) {
   };
 
   const saveTypes = visibleBuiltIn('saves', SAVE_BONUS_TYPES, SAVE_CORE_COLUMNS, savesSheet,
-    (key) => saveKeys.some((k) => holdsSheet(c.saves?.[k]?.bonuses?.[key])));
+    (key) => saveKeys.some((k) => holdsBonusValue(c.saves?.[k]?.bonuses?.[key])));
   const acTypes = visibleBuiltIn('ac', AC_BONUS_TYPES, AC_CORE_COLUMNS, acSheet,
-    (key) => holdsSheet(c.defenses?.acBonuses?.[key]));
+    (key) => holdsBonusValue(c.defenses?.acBonuses?.[key]));
 
   const saveCustom = customDefenceColumns(c, 'saves');
   const acCustom = customDefenceColumns(c, 'ac');
