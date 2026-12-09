@@ -19,7 +19,7 @@ let VANCIAN_TABLES = { classes: [] };
 
 /** Register the shared casting table. Call before constructing a Character. */
 export function setVancianTables(doc) {
-  const list = Array.isArray(doc?.classes) ? doc.classes : [];
+  const list = Array.isArray(doc?.classes) ? doc.classes.filter((c) => c && typeof c === 'object') : [];
   const grid = (rows) => (Array.isArray(rows) ? rows.map((r) => (Array.isArray(r) ? [...r] : [])) : null);
   VANCIAN_TABLES = {
     classes: list.map((c) => ({

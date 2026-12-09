@@ -31,6 +31,8 @@
  */
 
 import { storageMedium } from './pack-storage.js';
+import { normalizeFieldPairs } from './text.js';
+export { normalizeFieldPairs };
 // Straight from the subsystem rather than through `model.js`: `applyBlock`
 // needs to know whether the veil catalogue can speak for a veil, and nothing
 // else here wants the model. Narrow on purpose -- akashic.js imports nothing
@@ -95,6 +97,7 @@ export const BLOCK_KINDS = {
 
 export const EXTENSIONS_KEY = 'character-sheet:extensions';
 export const extensionKey = (id) => `character-sheet:ext:${id}`;
+export const PACK_CHANNEL = 'character-sheet-extensions';
 
 /* ---------------- helpers ---------------- */
 
@@ -655,7 +658,7 @@ export function normalizeExtension(doc, { owned = false } = {}) {
   const id = slugId(d.id) || slugId(name);
   const provides = {};
   for (const [key, table] of Object.entries(obj(d.provides))) {
-    if (table && typeof table === 'object') provides[key] = owned ? table : structuredClone(table);
+    if (table && typeof table === 'object' && !Array.isArray(table)) provides[key] = owned ? table : structuredClone(table);
   }
   return {
     format: EXTENSION_FORMAT,
@@ -886,7 +889,7 @@ export function packsWorthMoving(found) {
  * what the tests hand it -- or a function returning either, awaited at
  * `open()` for the case where choosing takes a database to be opened first.
  */
-export function extensionStore(medium = globalThis.localStorage) {
+export function extensionStore(medium = globalThis.localStorage, { channel = null } = {}) {
   const cache = new Map();
   // Each pack's document as `read` made it, by key. Parsing is the slow part
   // of a read, and the sheet reads every pack on every render of the
@@ -898,6 +901,27 @@ export function extensionStore(medium = globalThis.localStorage) {
   let opened = null;
   let backing = null;
   let moved = [];
+  // Serialize read-modify-write mutations so concurrent calls cannot clobber
+  // each other's index updates.
+  let writing = Promise.resolve();
+  const queued = (fn) => {
+    const next = writing.then(fn, fn);
+    writing = next.then(() => {}, () => {});
+    return next;
+  };
+  const sender = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const listeners = new Set();
+  let bc = null;
+  if (channel && typeof globalThis.BroadcastChannel === 'function') {
+    try {
+      bc = new globalThis.BroadcastChannel(channel);
+      bc.addEventListener('message', (ev) => {
+        if (!ev?.data || ev.data.sender === sender) return;
+        const keys = Array.isArray(ev.data.keys) ? ev.data.keys : null;
+        for (const fn of listeners) fn(keys);
+      });
+    } catch { bc = null; }
+  }
 
   const asMedium = (m) => (m && typeof m.commit === 'function'
     ? m
@@ -918,6 +942,51 @@ export function extensionStore(medium = globalThis.localStorage) {
       })().catch(() => false);
     }
     return opened;
+  };
+
+  /**
+   * Pull the latest index row from the backing medium before a mutation, so a
+   * second tab (such as Homebrew Workbench) cannot have its writes overwritten
+   * by this tab's cached copy.
+   */
+  const refreshIndex = async () => {
+    if (!backing) await open();
+    if (!backing) throw new Error('There is nowhere to store a pack in this browser.');
+    if (typeof backing.get === 'function') {
+      const latest = await backing.get(EXTENSIONS_KEY);
+      if (typeof latest === 'string') cache.set(EXTENSIONS_KEY, latest);
+      else cache.delete(EXTENSIONS_KEY);
+      return;
+    }
+    const found = await backing.all();
+    const latest = found.get(EXTENSIONS_KEY);
+    if (typeof latest === 'string') cache.set(EXTENSIONS_KEY, latest);
+    else cache.delete(EXTENSIONS_KEY);
+    for (const [key, value] of found) {
+      if (key !== EXTENSIONS_KEY && !cache.has(key) && !parsed.has(key)) cache.set(key, value);
+    }
+  };
+
+  /** Reload changed keys (or the whole store) from the backing medium. */
+  const sync = async (keys = null) => {
+    await open();
+    if (!backing) return false;
+    if (Array.isArray(keys) && keys.length && typeof backing.get === 'function') {
+      for (const key of keys) {
+        const value = await backing.get(key);
+        if (typeof value === 'string') cache.set(key, value);
+        else cache.delete(key);
+        parsed.delete(key);
+      }
+      revision++;
+      return true;
+    }
+    const found = await backing.all();
+    cache.clear();
+    parsed.clear();
+    for (const [key, value] of found) cache.set(key, value);
+    revision++;
+    return true;
   };
 
   const readIndex = () => {
@@ -949,11 +1018,21 @@ export function extensionStore(medium = globalThis.localStorage) {
       parsed.delete(key);
     }
     revision++;
+    if (bc) {
+      try { bc.postMessage({ sender, keys: writes.map(([k]) => k) }); } catch { /* channel closed */ }
+    }
   };
 
   return {
     /** Read everything in. Resolves false where there is nowhere to read from. */
     open,
+    /** Re-read updated keys (or all keys) from the backing medium. */
+    sync,
+    /** Register a callback invoked when another tab commits to the same channel. */
+    onRemoteChange(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
 
     /** Which medium the packs ended up in, and what moved there, once open. */
     get medium() { return backing?.name || null; },
@@ -990,54 +1069,60 @@ export function extensionStore(medium = globalThis.localStorage) {
      * Resolves to the index row. Rejects on a full browser, like a character
      * import, and leaves nothing of the attempt behind when it does.
      */
-    async save(doc, { origin = 'import', enabled = null } = {}) {
-      await open();
-      const ext = normalizeExtension(doc);
-      if (!ext.id) throw new Error('An extension needs a name.');
-      ext.updatedAt = new Date().toISOString().slice(0, 19);
-      if (!ext.createdAt) ext.createdAt = ext.updatedAt;
-      const index = readIndex();
-      const prior = index.extensions.find((e) => e.id === ext.id);
-      const row = {
-        ...summarize(ext),
-        origin: prior?.origin || origin,
-        enabled: enabled ?? prior?.enabled ?? true,
-      };
-      index.extensions = prior
-        ? index.extensions.map((e) => (e.id === ext.id ? row : e))
-        : [...index.extensions, row];
-      await write([
-        [extensionKey(ext.id), JSON.stringify(ext)],
-        [EXTENSIONS_KEY, JSON.stringify(index)],
-      ]);
-      return { ...row, local: true, replaced: !!prior, previousRevision: prior ? num(prior.revision, 1) : null };
+    save(doc, { origin = 'import', enabled = null } = {}) {
+      return queued(async () => {
+        await refreshIndex();
+        const ext = normalizeExtension(doc);
+        if (!ext.id) throw new Error('An extension needs a name.');
+        ext.updatedAt = new Date().toISOString().slice(0, 19);
+        if (!ext.createdAt) ext.createdAt = ext.updatedAt;
+        const index = readIndex();
+        const prior = index.extensions.find((e) => e.id === ext.id);
+        const row = {
+          ...summarize(ext),
+          origin: prior?.origin || origin,
+          enabled: enabled ?? prior?.enabled ?? true,
+        };
+        index.extensions = prior
+          ? index.extensions.map((e) => (e.id === ext.id ? row : e))
+          : [...index.extensions, row];
+        await write([
+          [extensionKey(ext.id), JSON.stringify(ext)],
+          [EXTENSIONS_KEY, JSON.stringify(index)],
+        ]);
+        return { ...row, local: true, replaced: !!prior, previousRevision: prior ? num(prior.revision, 1) : null };
+      });
     },
 
     /** Remove a pack, or a list of them as one write (Remove N packs). */
-    async remove(id) {
-      await open();
-      const ids = new Set([id].flat());
-      const index = readIndex();
-      index.extensions = index.extensions.filter((e) => !ids.has(e.id));
-      await write([[EXTENSIONS_KEY, JSON.stringify(index)], ...[...ids].map((one) => [extensionKey(one), null])]);
+    remove(id) {
+      return queued(async () => {
+        await refreshIndex();
+        const ids = new Set([id].flat());
+        const index = readIndex();
+        index.extensions = index.extensions.filter((e) => !ids.has(e.id));
+        await write([[EXTENSIONS_KEY, JSON.stringify(index)], ...[...ids].map((one) => [extensionKey(one), null])]);
+      });
     },
 
     /**
      * Switch a pack on or off, or a list of them as one write (a fold's
      * All on); bundled ones are remembered by id.
      */
-    async setEnabled(id, on, { bundled = false } = {}) {
-      await open();
-      const ids = new Set([id].flat());
-      const index = readIndex();
-      if (bundled) {
-        const set = new Set(index.disabledBundled);
-        for (const one of ids) { if (on) set.delete(one); else set.add(one); }
-        index.disabledBundled = [...set];
-      } else {
-        index.extensions = index.extensions.map((e) => (ids.has(e.id) ? { ...e, enabled: !!on } : e));
-      }
-      await write([[EXTENSIONS_KEY, JSON.stringify(index)]]);
+    setEnabled(id, on, { bundled = false } = {}) {
+      return queued(async () => {
+        await refreshIndex();
+        const ids = new Set([id].flat());
+        const index = readIndex();
+        if (bundled) {
+          const set = new Set(index.disabledBundled);
+          for (const one of ids) { if (on) set.delete(one); else set.add(one); }
+          index.disabledBundled = [...set];
+        } else {
+          index.extensions = index.extensions.map((e) => (ids.has(e.id) ? { ...e, enabled: !!on } : e));
+        }
+        await write([[EXTENSIONS_KEY, JSON.stringify(index)]]);
+      });
     },
 
     disabledBundled() { return new Set(readIndex().disabledBundled); },
@@ -1167,7 +1252,7 @@ export function mergeSphere(had, sphere) {
  * `mergeTables` and by the pack editor, so the two file an entry alike.
  */
 export function catalogueEntryKey(e) {
-  const f = new Map(arr(e?.fields).map(([k, v]) => [lower(k), lower(v)]));
+  const f = new Map(normalizeFieldPairs(e?.fields).map(([k, v]) => [lower(k), lower(v)]));
   return `${lower(e?.name)}|${f.get('class') || ''}|${f.get('option') || ''}`;
 }
 
@@ -1283,9 +1368,10 @@ export function mergeTables(extensions) {
   const upsertGroup = (list, group, key) => {
     const k = lower(group?.[key]);
     if (!k) return;
+    const rows = arr(group.entries).filter((e) => e && typeof e === 'object');
     const i = at(list, key, k);
     if (i === -1) {
-      list.push({ ...group, entries: [...arr(group.entries)] });
+      list.push({ ...group, entries: [...rows] });
       noteAdded(list, key, k);
       return;
     }
@@ -1297,7 +1383,7 @@ export function mergeTables(extensions) {
     // with 1,400 book packs, each adding a few entries to the same kinds.
     const entries = list[i].entries;
     const where = entryIndex(entries);
-    for (const e of arr(group.entries)) {
+    for (const e of rows) {
       const w = catalogueEntryKey(e);
       const j = where.get(w);
       if (j === undefined) { entries.push(e); where.set(w, entries.length - 1); } else entries[j] = e;
@@ -1874,7 +1960,7 @@ export function optionCataloguesFromTables(tables) {
     if (lower(cat?.kind) !== 'class option') continue;
     for (const e of arr(cat.entries)) {
       const { cls, feature } = readEntry(e, 'class option', () => {
-        const fields = new Map(arr(e?.fields).map(([k, v]) => [lower(k), str(v).trim()]));
+        const fields = new Map(normalizeFieldPairs(e?.fields).map(([k, v]) => [lower(k), v]));
         return { cls: fields.get('class') || '', feature: fields.get('option') };
       });
       if (!feature || !str(e?.name).trim()) continue;
@@ -2255,7 +2341,7 @@ export function classBlockFromEntry(entry) {
 const classNameOf = (entry) => str(entry?.name).replace(/\s*\((?:[\w-]+\s+)?class\)\s*$/i, '').trim();
 
 /** An entry's fields by lower-cased label. */
-const fieldMap = (entry) => new Map(arr(entry?.fields).map(([k, v]) => [lower(k), str(v).trim()]));
+const fieldMap = (entry) => new Map(normalizeFieldPairs(entry?.fields).map(([k, v]) => [lower(k), v]));
 
 /** "Scout (Rogue)", "Scout (Monk (Revised))": the name and what its last bracket holds. */
 const splitBracket = (s) => {
@@ -2389,7 +2475,7 @@ export function classFeatureTextFromTables(tables) {
       out.push(...readEntry(e, `features of ${kind}`, () => {
         const name = str(e?.name).trim();
         if (!name) return [];
-        const fields = new Map(arr(e?.fields).map(([k, v]) => [lower(k), str(v).trim()]));
+        const fields = new Map(normalizeFieldPairs(e?.fields).map(([k, v]) => [lower(k), v]));
         // An archetype may be open to several classes, and is each one's.
         const classes = kind === 'archetype' ? (fields.get('class') || '').split(',').map((s) => s.trim()).filter(Boolean) : [name];
         if (!classes.length) return [];
@@ -2472,7 +2558,7 @@ export function initiatorClassesFromTables(tables) {
     if (kind !== 'class' && kind !== 'prestige class') continue;
     for (const e of arr(cat.entries)) {
       const found = readEntry(e, 'initiator class', () => {
-        const system = arr(e?.fields).find(([k]) => lower(k) === 'system')?.[1];
+        const system = normalizeFieldPairs(e?.fields).find(([k]) => lower(k) === 'system')?.[1];
         const name = classNameOf(e);
         if (!name || !/\bmaneuver/i.test(str(system))) return null;
         const said = INITIATION_SAID.map((re) => re.exec(str(e?.text))?.[1]).find(Boolean) || '';

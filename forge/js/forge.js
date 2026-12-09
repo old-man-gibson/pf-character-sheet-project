@@ -11,7 +11,7 @@
 import { TYPES, GROUPS, BASE, ELEMENT_BASE, esc, uid, slug, now, ord, str, newEntry, linksIn, sortEntries, applyCustomTypes, normalizeCustomTypes, fieldText, shownEntries, listTree, treeBelow } from './schema.js';
 import { forgeStore } from './store.js';
 import { forgeToPack, importPack, importWildTalents, looksLikeWildTalents } from './pack.js';
-import { extensionStore, isPackKey, packsWorthMoving } from '../../app/js/extensions.js';
+import { EXTENSIONS_KEY, PACK_CHANNEL, extensionKey, extensionStore, isPackKey, packsWorthMoving, slugId } from '../../app/js/extensions.js';
 import { packMedium } from '../../app/js/pack-storage.js';
 import { downloadFile } from '../../app/js/download.js';
 import { markPicks, setPicks, showPickCount, pickCount } from '../../app/js/ui/picks.js';
@@ -562,16 +562,35 @@ function mdOf(e, depth = 0, seen = new Set()) {
   for (const k of contentsOf(e.id)) s += mdOf(k, depth + 1, seen);
   return s;
 }
+function packMeta() {
+  const m = store.getMeta('packMeta');
+  return m && typeof m === 'object' ? m : {};
+}
+function packHeader(extra = {}) {
+  const m = packMeta();
+  const name = str(m.name).trim() || 'Homebrew Workbench';
+  const id = slugId(m.id) || slugId(m.name) || 'homebrew-workbench';
+  return {
+    id, name,
+    author: str(m.author).trim(),
+    description: str(m.description).trim(),
+    license: str(m.license).trim(),
+    source: str(m.source).trim(),
+    customTypes: store.getMeta('customTypes') || [],
+    ...extra,
+  };
+}
 async function nextRevision() { const rev = (Number(store.getMeta('packRevision')) || 0) + 1; await store.setMeta('packRevision', rev); return rev; }
 async function doIO(act) {
   const cur = entries().get(S.selected);
   if (act === 'import') { $('#fileIn').value = ''; $('#fileIn').click(); return; }
   if (act === 'sheet') { window.open('../app/', '_blank'); return; }
-  if (act === 'exp-project') return download('homebrew-workbench-project.json', JSON.stringify({ format: 'homebrew-workbench', version: 1, exportedAt: now(), customTypes: store.getMeta('customTypes') || [], tagColors: tagColors(), entries: sortedEntries() }, null, 1));
+  if (act === 'exp-project') return download('homebrew-workbench-project.json', JSON.stringify({ format: 'homebrew-workbench', version: 1, exportedAt: now(), packMeta: packMeta(), customTypes: store.getMeta('customTypes') || [], tagColors: tagColors(), entries: sortedEntries() }, null, 1));
   if (act === 'exp-ext') {
     if (!entries().size) return toast('Nothing to export', 'bad');
     const rev = await nextRevision();
-    return download('homebrew-workbench.json', JSON.stringify(forgeToPack(sortedEntries(), { revision: rev }), null, 1));
+    const header = packHeader({ revision: rev });
+    return download(`${header.id}.json`, JSON.stringify(forgeToPack(sortedEntries(), header), null, 1));
   }
   if (act === 'delete-all') {
     const n = entries().size;
@@ -602,6 +621,9 @@ $('#fileIn').addEventListener('change', async (ev) => {
       const merged = [...mine.filter((c) => !incoming.some((i) => i.id === c.id)), ...incoming];
       await store.setMeta('customTypes', merged); applyCustomTypes(merged); cats = incoming.length;
     }
+    if (data.packMeta && typeof data.packMeta === 'object') {
+      try { await store.setMeta('packMeta', data.packMeta); } catch { /* the entries still import */ }
+    }
     if (data.tagColors && typeof data.tagColors === 'object') {
       const merged = { ...tagColors() };
       for (const [k, v] of Object.entries(data.tagColors)) if (/^#[0-9a-f]{6}$/i.test(String(v))) merged[String(k).trim().toLowerCase()] = v;
@@ -629,13 +651,14 @@ let sheetStore = null;
 async function publishToSheet() {
   if (!entries().size) return toast('Nothing to publish', 'bad');
   try {
-    sheetStore = sheetStore || extensionStore(() => packMedium({ holds: isPackKey, keep: packsWorthMoving }));
-    await sheetStore.open();
-    const prior = sheetStore.read('homebrew-workbench');
+    sheetStore = sheetStore || extensionStore(() => packMedium({ holds: isPackKey, keep: packsWorthMoving }), { channel: PACK_CHANNEL });
+    const base = packHeader();
+    await sheetStore.sync([EXTENSIONS_KEY, extensionKey(base.id)]);
+    const prior = sheetStore.read(base.id);
     const rev = Math.max(await nextRevision(), (Number(prior?.revision) || 0) + 1);
-    const pack = forgeToPack(sortedEntries(), { revision: rev, createdAt: prior?.createdAt });
+    const pack = forgeToPack(sortedEntries(), { ...base, revision: rev, createdAt: prior?.createdAt });
     const row = await sheetStore.save(pack, { origin: 'forge' });
-    toast(`${row.replaced ? 'Updated' : 'Published'} “${row.name}” rev ${rev} in this browser's sheet — reload the sheet to load it`);
+    toast(`${row.replaced ? 'Updated' : 'Published'} “${row.name}” rev ${rev} in this browser's sheet`);
   } catch (err) { toast(`Publish failed: ${err.message}`, 'bad'); }
   return undefined;
 }
@@ -779,7 +802,7 @@ document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !color
    and Save applies it (see applyCustomTypes); the set lives in the store's
    meta and rides in a project export, so another workbench reads the same
    kinds in with the entries. */
-const CAT = { draft: [] };
+const CAT = { draft: [], packIdTouched: false };
 const catDraftFrom = (list) => normalizeCustomTypes(list).map((c) => ({ ...c, fields: c.fields.map((fd) => fd.l).join(', ') }));
 function renderSettings() {
   const groups = [...new Set([...GROUPS, ...CAT.draft.map((c) => c.group).filter(Boolean)])];
@@ -793,10 +816,26 @@ function renderSettings() {
       <div class="field wide"><label>Cells, comma-separated</label><input data-ci="${i}" data-ck="fields" value="${esc(c.fields)}" placeholder="Casting time, Components, Cost"></div>
       <div class="field"><label>&nbsp;</label><button class="btn small danger" data-catdel="${i}">Remove</button></div>
     </div>`).join('');
-  $('#catList').innerHTML = `${rows || '<div class="none">No categories of your own yet.</div>'}<datalist id="groupList">${groups.map((g) => `<option value="${esc(g)}">`).join('')}</datalist>`;
+  $('#catList').innerHTML = `${rows || '<div class="none">No custom categories yet.</div>'}<datalist id="groupList">${groups.map((g) => `<option value="${esc(g)}">`).join('')}</datalist>`;
 }
-function openSettings() { CAT.draft = catDraftFrom(store.getMeta('customTypes')); renderSettings(); $('#settings').classList.add('open'); }
+function openSettings() {
+  const m = packMeta();
+  $('#packName').value = str(m.name);
+  $('#packId').value = str(m.id);
+  $('#packAuthor').value = str(m.author);
+  $('#packLicense').value = str(m.license);
+  $('#packSource').value = str(m.source);
+  $('#packDesc').value = str(m.description);
+  CAT.packIdTouched = !!str(m.id).trim();
+  CAT.draft = catDraftFrom(store.getMeta('customTypes'));
+  renderSettings();
+  $('#settings').classList.add('open');
+}
 function closeSettings() { $('#settings').classList.remove('open'); }
+$('#packName').addEventListener('input', () => {
+  if (!CAT.packIdTouched) $('#packId').value = slugId($('#packName').value);
+});
+$('#packId').addEventListener('input', () => { CAT.packIdTouched = !!$('#packId').value.trim(); });
 $('#settingsBtn').addEventListener('click', openSettings);
 $('#catCancel').addEventListener('click', closeSettings);
 $('#catAdd').addEventListener('click', () => {
@@ -808,9 +847,20 @@ $('#catList').addEventListener('change', (ev) => { const el = ev.target; if (el.
 $('#catList').addEventListener('click', (ev) => { const b = ev.target.closest('[data-catdel]'); if (!b) return; CAT.draft.splice(+b.dataset.catdel, 1); renderSettings(); });
 $('#catSave').addEventListener('click', async () => {
   const clean = normalizeCustomTypes(CAT.draft);
-  try { await store.setMeta('customTypes', clean); } catch (err) { return toast(`Could not save: ${err.message}`, 'bad'); }
+  const nextPack = {
+    name: $('#packName').value.trim(),
+    id: slugId($('#packId').value) || slugId($('#packName').value),
+    author: $('#packAuthor').value.trim(),
+    license: $('#packLicense').value.trim(),
+    source: $('#packSource').value.trim(),
+    description: $('#packDesc').value.trim(),
+  };
+  try {
+    await store.setMeta('customTypes', clean);
+    await store.setMeta('packMeta', nextPack);
+  } catch (err) { return toast(`Could not save: ${err.message}`, 'bad'); }
   applyCustomTypes(clean); closeSettings(); renderAll();
-  return toast(clean.length ? `${clean.length} ${clean.length === 1 ? 'category' : 'categories'} saved` : 'No categories of your own');
+  return toast('Settings saved');
 });
 $('#settings').addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeSettings(); });
 

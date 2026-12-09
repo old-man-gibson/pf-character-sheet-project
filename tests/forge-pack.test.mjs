@@ -68,7 +68,7 @@ const block = (kind, name) => norm.blocks.find((b) => b.kind === kind && b.name 
 const cls = block('class', 'Sky Knight');
 eq([cls.hd, cls.bab, cls.goodFort, cls.goodRef, cls.skillRanks, cls.classSkills], [10, 1, true, false, 4, ['Fly', 'Perception']], 'class numbers');
 eq(cls.features.map((x) => [x.level, x.name]), [[1, 'Wingborne'], [5, 'Skyfall']], 'class features by level');
-eq(cls.archetypes, 'Cloud Lancer', 'archetype names on the class');
+eq(cls.archetypes, '', 'child archetypes stay as archetype blocks rather than pre-filling the base class');
 const arch = block('archetype', 'Cloud Lancer');
 eq(arch.class, 'Sky Knight', 'archetype names its class');
 eq(arch.features[0].replaces, ['skyfall'], 'archetype feature replaces, as the sheet keys it');
@@ -106,6 +106,25 @@ ok(!referenceEntry('Aerial Impaler'), 'a maneuver under a discipline is not doub
   eq([powerEntry('Thunderstorm Blast').element, powerEntry('Air Blast').blastType], ['air and water', 'physical'], 'own element list wins; blast cells carried');
   eq(powersAvailable({ kind: 'wild talent' }).map((p) => p.name), ['Aerial Evasion', 'Air Blast', 'Thunderstorm Blast'], 'all three offered as wild talents');
   ok(kin.provides.catalogues.catalogues.find((g) => g.kind === 'element')?.entries[0].fields.some(([l, v]) => l === 'Class skills' && v === 'Fly, Perception'), 'the element itself is a reference entry with its cells');
+}
+
+// custom categories, class proficiencies, archetype-level replaces, and custom pack metadata
+{
+  const customTypes = [{ id: 'x-ritual', label: 'Ritual', plural: 'Rituals', fields: [{ k: 'cost', l: 'Cost' }] }];
+  const extra = forgeToPack([
+    entry('r1', 'x-ritual', 'Blood Oath', { cost: '500 gp' }, 'Swear an oath.'),
+    entry('c1', 'class', 'Blade', { hd: 'd10', ranks: '4', bab: 'Full', fort: 'Good', ref: 'Poor', will: 'Poor', prof: 'All simple and martial weapons.' }, 'A warrior.'),
+    entry('a1', 'archetype', 'Shadow Blade', { baseClass: 'Blade', replaces: 'Weapon Training' }, 'Shadows.', 'c1'),
+  ], { name: 'My Campaign Pack', id: 'My Campaign!', author: 'Alex', license: 'OGL 1.0a', source: 'Table notes', description: 'House rules.', customTypes });
+  ok(inspectExtension(extra).ok, 'custom pack passes inspector');
+  eq([extra.id, extra.name, extra.author, extra.license, extra.source, extra.description],
+    ['my-campaign', 'My Campaign Pack', 'Alex', 'OGL 1.0a', 'Table notes', 'House rules.'], 'pack header metadata and slugged id carried');
+  const ritualCat = extra.provides.catalogues.catalogues.find((g) => g.kind === 'Rituals');
+  eq(ritualCat?.entries[0]?.fields, [['Cost', '500 gp']], 'custom category uses plural kind and preserves labeled fields');
+  const blade = extra.blocks.find((b) => b.kind === 'class' && b.name === 'Blade');
+  eq(blade?.features[0], { level: 1, name: 'Weapon and Armor Proficiency', text: 'All simple and martial weapons.' }, 'class proficiency field preserved as level-1 feature');
+  const shadow = extra.blocks.find((b) => b.kind === 'archetype' && b.name === 'Shadow Blade');
+  eq(shadow?.features[0]?.replaces, ['Weapon Training'], 'archetype-level replaces preserved when there are no child features');
 }
 
 console.log(`forge-pack: ${pass} passed, ${fail} failed`);

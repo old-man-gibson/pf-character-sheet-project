@@ -61,6 +61,11 @@ export function storageMedium(storage, { holds = () => true } = {}) {
   if (!storage) throw new Error('storageMedium needs a Storage-like object');
   return {
     name: 'localStorage',
+    async get(key) {
+      if (!holds(key)) return null;
+      const value = storage.getItem(key);
+      return typeof value === 'string' ? value : null;
+    },
     async all() {
       const out = new Map();
       for (const key of storageKeys(storage)) {
@@ -124,6 +129,18 @@ export function indexedDbMedium({ factory = globalThis.indexedDB, name = PACK_DB
     async ready() {
       const db = await openDb();
       db.transaction(store, 'readonly');
+    },
+    async get(key) {
+      const db = await openDb();
+      const tx = db.transaction(store, 'readonly');
+      const os = tx.objectStore(store);
+      if (typeof os.get === 'function') {
+        const row = await result(os.get(key));
+        return typeof row?.value === 'string' ? row.value : null;
+      }
+      const rows = await result(os.getAll());
+      const found = rows.find((r) => r.key === key);
+      return typeof found?.value === 'string' ? found.value : null;
     },
     async all() {
       const db = await openDb();
