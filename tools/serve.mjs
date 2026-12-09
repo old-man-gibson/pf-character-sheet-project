@@ -1,6 +1,6 @@
 // Dependency-free static file server — the Node equivalent of `python -m http.server`.
 //
-//   node tools/serve.mjs [port] [--gm-data <folder>]       (default 8777)
+//   node tools/serve.mjs [port] [--host <addr>] [--gm-data <folder>]   (default 127.0.0.1:8777)
 //
 // Serves the repository root, so http://localhost:8777/app/index.html is the app
 // and any /data/characters/*.json a deployment bundles load the way the sheet expects.
@@ -20,11 +20,15 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const args = process.argv.slice(2);
 let port = Number(process.env.PORT ?? 8777);
+let host = '127.0.0.1';
 let gmData = null;
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === '--gm-data') gmData = resolve(args[++i]);
+  if (args[i] === '--gm-data' && args[i + 1]) gmData = resolve(args[++i]);
+  else if (args[i] === '--host' && args[i + 1]) host = args[++i];
   else if (/^\d+$/.test(args[i])) port = Number(args[i]);
 }
+const loopbackHost = host === '127.0.0.1' || host === '::1' || host === 'localhost';
+const isLocalHostHeader = (h) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(String(h || '').trim());
 
 // GM tools, when the checkout has them. The sheet works the same without.
 const gmRoot = join(root, 'gm-module');
@@ -65,6 +69,9 @@ const send = (res, code, body, headers = {}) => {
 };
 
 const server = createServer(async (req, res) => {
+  if (loopbackHost && !isLocalHostHeader(req.headers.host)) {
+    return send(res, 403, '403 Forbidden: this server answers localhost only.');
+  }
   let pathname;
   try {
     pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
@@ -131,9 +138,12 @@ server.on('error', err => {
   throw err;
 });
 
-server.listen(port, () => {
+server.listen(port, host, () => {
   console.log(`Serving ${root}`);
   console.log(`  http://localhost:${server.address().port}/app/index.html`);
+  if (!loopbackHost) {
+    console.warn(`  Warning: listening on ${host} exposes this folder on the network (private/ included).`);
+  }
   if (gm) {
     console.log(`  GM tools: ${gm.tools.map(t => t.name).join(', ') || 'none'} (this machine only)`);
     for (const problem of gm.problems) console.warn(`  GM tool not loaded: ${problem}`);

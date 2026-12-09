@@ -3,12 +3,12 @@
  *  field. Run: node tests/links.test.mjs */
 import { blankDocument } from '../app/js/convert.js';
 import { Character } from '../app/js/model.js';
-import { fieldUrl, findLinks, findUrls, hasLink, linkedText } from '../app/js/ui/links.js';
+import { fieldUrl, findLinks, findUrls, hasLink, linkedText, linkHtml, richText, webUrl } from '../app/js/ui/links.js';
+import { imageSrc, portraitHtml } from '../app/js/ui/html.js';
 import { prose, renderedProse } from '../app/js/ui/prose.js';
 import { linkField, text } from '../app/js/ui/fields.js';
 import { itemText } from '../app/js/ui/rows.js';
 import { noteField } from '../app/js/ui/talents.js';
-import { richText } from '../app/js/ui/links.js';
 
 let pass = 0;
 let fail = 0;
@@ -183,6 +183,25 @@ console.log('a field that holds one address');
     ['https://a.example/t']);
   check('an address with a quote in it stays in its attribute',
     linkField(text('templates.0.link', 'https://a.example/"><svg>'), 'https://a.example/"><svg>').includes('<svg'), false);
+}
+
+console.log('webUrl and imageSrc');
+{
+  check('webUrl accepts http and https only', [webUrl('https://a.example/x'), webUrl('http://a.example'), webUrl('javascript:alert(1)'), webUrl('data:text/html,x'), webUrl('//evil.example')],
+    ['https://a.example/x', 'http://a.example', '', '', '']);
+  check('linkHtml draws label alone for non-http URLs', linkHtml('javascript:alert(1)', 'Click'), 'Click');
+  check('imageSrc accepts http(s), raster data, blob, and relative paths', [
+    imageSrc('https://a.example/p.png'),
+    imageSrc('data:image/png;base64,AAAA'),
+    imageSrc('blob:https://a.example/123'),
+    imageSrc('img/logo.png'),
+  ], ['https://a.example/p.png', 'data:image/png;base64,AAAA', 'blob:https://a.example/123', 'img/logo.png']);
+  check('imageSrc rejects javascript, data:image/svg, and protocol-relative URLs', [
+    imageSrc('javascript:alert(1)'),
+    imageSrc('data:image/svg+xml,<svg/>'),
+    imageSrc('//evil.example/a.png'),
+    portraitHtml('javascript:alert(1)'),
+  ], ['', '', '', '<div class="portrait"></div>']);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

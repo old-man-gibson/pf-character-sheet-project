@@ -989,14 +989,43 @@ export function extensionStore(medium = globalThis.localStorage, { channel = nul
     return true;
   };
 
+  /*
+   * An index that cannot be read is rebuilt from the packs stored beside it.
+   * Read as empty, the next save wrote away every pack. The rebuilt rows are
+   * kept until the index changes, so a render does not parse every pack again.
+   */
+  let rebuilt = null;
+  const rebuildRows = () => {
+    const prefix = extensionKey('');
+    const seen = new Set();
+    const rows = [];
+    for (const [key, doc] of parsed) {
+      if (!key.startsWith(prefix) || !doc?.id) continue;
+      seen.add(key);
+      rows.push({ ...summarize(doc), origin: 'import', enabled: true });
+    }
+    for (const [key, value] of cache) {
+      if (!key.startsWith(prefix) || seen.has(key)) continue;
+      try {
+        const ext = normalizeExtension(JSON.parse(value));
+        if (ext.id) rows.push({ ...summarize(ext), origin: 'import', enabled: true });
+      } catch { /* a pack that cannot be read stays unlisted */ }
+    }
+    return rows;
+  };
   const readIndex = () => {
+    const text = cache.get(EXTENSIONS_KEY);
     try {
-      const raw = JSON.parse(cache.get(EXTENSIONS_KEY) || '{}');
-      return {
-        extensions: arr(raw.extensions).filter((e) => e && e.id),
-        disabledBundled: arr(raw.disabledBundled).map(str),
-      };
-    } catch { return { extensions: [], disabledBundled: [] }; }
+      const raw = JSON.parse(text || '{}');
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        return {
+          extensions: arr(raw.extensions).filter((e) => e && e.id),
+          disabledBundled: arr(raw.disabledBundled).map(str),
+        };
+      }
+    } catch { /* unreadable: rebuilt below */ }
+    if (rebuilt?.from !== text) rebuilt = { from: text, rows: rebuildRows() };
+    return { extensions: rebuilt.rows.slice(), disabledBundled: [] };
   };
 
   /**

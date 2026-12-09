@@ -20,7 +20,7 @@
  * needs (`host`) and gets back what its picker and its dialogs call.
  */
 
-import { Character, SCHEMA_VERSION } from './model.js';
+import { Character, migrateDocument, readableSchema } from './model.js';
 import { historyFor, setCheckpointSource } from './history.js';
 import { esc } from './html-escape.js';
 import {
@@ -208,8 +208,14 @@ export function mountServerSaves(host) {
       else say('err', `Could not load ${name} from the server: ${why(err)}.`);
       return null;
     }
-    if (row.doc?.schemaVersion !== SCHEMA_VERSION) {
+    if (!readableSchema(row.doc?.schemaVersion)) {
       say('err', `${name} on the server was saved by a different version of the app and cannot be loaded here.`);
+      return null;
+    }
+    try {
+      migrateDocument(row.doc);
+    } catch (err) {
+      say('err', `Could not load ${name} from the server: ${err.message}.`);
       return null;
     }
     const put = await host.putDocument(id, row.doc, { label, keepEdits: true, origin: local(id)?.origin || row.summary?.origin || 'import', open });

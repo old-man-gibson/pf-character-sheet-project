@@ -1748,5 +1748,26 @@ console.log('\na casting or manifesting block picks one of the character’s cla
 }
 
 
+console.log('\nprototype-polluting inline names and paths are blocked');
+{
+  const c = new Character(blankDocument({ id: 'zz-proto', name: 'Proto', level: 3 }));
+  const payloads = [
+    '{__proto__.attrs = "onload=alert(1)"}',
+    '{constructor.prototype.attrs = "onload=alert(1)"}',
+    '{prototype.attrs = "onload=alert(1)"}',
+    '{__proto__.polluted = 1}',
+    '{foo.__proto__.bar = 2}',
+  ];
+  c.set('notes', [{ title: 'Attack', body: payloads.join('\n') }]);
+  const html = overview.renderOverviewPanel(c, blankView());
+  ok('Object.prototype gained no attrs key', !Object.prototype.hasOwnProperty.call(Object.prototype, 'attrs'));
+  ok('Object.prototype gained no polluted key', !Object.prototype.hasOwnProperty.call(Object.prototype, 'polluted'));
+  ok('Object.prototype gained no bar key', !Object.prototype.hasOwnProperty.call(Object.prototype, 'bar'));
+  ok('Overview contains no injected attribute', !html.includes('onload=alert(1)'));
+  c.set('__proto__.pollutedViaSet', 1);
+  ok('model.set ignores __proto__ paths', !Object.prototype.hasOwnProperty.call(Object.prototype, 'pollutedViaSet'));
+}
+
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

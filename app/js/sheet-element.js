@@ -152,7 +152,7 @@ import { formulaPlace, knownPlace } from './ui/formula-places.js';
 import {
   historyFor, countChanges, requestPersistence, workingKey, SNAPSHOT_EVERY, AUTO_KEEP,
 } from './history.js';
-import { SCHEMA_VERSION } from './model.js';
+import { SCHEMA_VERSION, migrateDocument, readableSchema } from './model.js';
 import { downloadFile } from './download.js';
 import { mythWeaversBackup } from './myth-weavers.js';
 import { tabId, undoKey, readUndo, writeUndo } from './undo-store.js';
@@ -247,6 +247,8 @@ const BREAKDOWN_GRACE = 140;
 
 /** The key the undo list's Clear is armed under (the view's `armedRemove`). */
 const PLAY_CLEAR_ARM = 'play-undo-clear';
+/** The key Unpublish is armed under (two-press delete of a published link). */
+const UNPUBLISH_ARM = 'unpublish-link';
 
 /** The modelled sub-systems: tabs whose visibility the ⚙ manager controls by key. */
 const MODELLED_TAB_IDS = new Set([
@@ -1618,21 +1620,76 @@ export class CharacterSheetElement extends HTMLElement {
       if (res.status === 404 || res.status === 405) throw new Error('this copy of the app has no publishing server');
       const answer = await res.json().catch(() => null);
       if (!res.ok) throw new Error(answer?.error || `the server answered ${res.status}`);
-      const link = { id: answer.id, token: answer.token || kept?.token || '', rev: answer.rev };
+      const link = {
+        id: answer.id,
+        token: answer.token || kept?.token || '',
+        rev: answer.rev,
+        ...(kept?.id === answer.id && kept?.grants ? { grants: kept.grants } : {}),
+      };
       try { localStorage.setItem(linkKey, JSON.stringify(link)); } catch { /* private window: the link still works; the next publish makes a new one */ }
       this.dispatchEvent(new CustomEvent('character-publish', {
         detail: { id: doc?.id ?? null, link: { id: link.id, rev: link.rev } },
         bubbles: true,
         composed: true,
       }));
-      const url = new URL('../published.html', import.meta.url);
-      url.searchParams.set('s', link.id);
-      this.#publishedLink = { url: url.href, rev: answer.rev, summary, copied: null };
+      this.#publishedLink = { url: this.#publishedUrl(link.id), rev: answer.rev, summary, copied: null };
       this.#historyNote = null;
     } catch (err) {
       this.#historyNote = `Could not publish: ${err.message.replace(/\.$/, '')}.`;
     }
     this.#renderHeader();
+  }
+
+  #publishedUrl(id) {
+    const url = new URL('../published.html', import.meta.url);
+    url.searchParams.set('s', id);
+    return url.href;
+  }
+
+  /** Open the share link notice with its Unpublish button armed for a confirming press. */
+  #armUnpublish() {
+    const kept = this.#readPublishLink();
+    if (!kept?.id) return;
+    if (!this.#publishedLink) {
+      this.#publishedLink = { url: this.#publishedUrl(kept.id), rev: kept.rev || 1, summary: '', copied: null };
+    }
+    this.#view.armedRemove = UNPUBLISH_ARM;
+    this.#chromeMenu = false;
+    this.#renderHeader();
+    this.shadowRoot.querySelector(`[data-arm="${UNPUBLISH_ARM}"]`)?.focus();
+  }
+
+  /** Revoke GM grants and delete every revision of the published character. */
+  async #unpublish() {
+    const kept = this.#readPublishLink();
+    if (!kept?.id) return;
+    const headers = this.#linkAuth(kept);
+    this.#historyNote = 'Unpublishing…';
+    this.#renderHeader();
+    try {
+      for (const member of Object.keys(this.#relay.members || {})) {
+        await fetch(this.#relayApi(kept.id, `grant/${encodeURIComponent(member)}`), {
+          method: 'DELETE', credentials: 'same-origin', headers,
+        }).catch(() => null);
+      }
+      this.#relay.members = {};
+      this.#closeRelay();
+      this.#writePublishLink({ ...kept, grants: {} });
+      const res = await fetch(new URL(`../../api/c/${kept.id}`, import.meta.url), {
+        method: 'DELETE', credentials: 'same-origin', headers,
+      });
+      if (res.status === 405) throw new Error('this copy of the app has no publishing server');
+      if (!res.ok && res.status !== 404) {
+        const answer = await res.json().catch(() => null);
+        throw new Error(answer?.error || `the server answered ${res.status}`);
+      }
+      try { localStorage.removeItem(this.#publishLinkKey()); } catch { /* private window */ }
+      this.#publishedLink = null;
+      this.#historyNote = 'Unpublished. The link no longer opens this character.';
+    } catch (err) {
+      this.#historyNote = `Could not unpublish: ${err.message.replace(/\.$/, '')}.`;
+    }
+    this.#render();
   }
 
   /** The campaign link to the clipboard, and shown on the panel: selected where the clipboard is refused. */
@@ -1729,7 +1786,7 @@ export class CharacterSheetElement extends HTMLElement {
     url.searchParams.set('view', 'control');
     url.searchParams.set('s', id);
     url.searchParams.set('m', member);
-    url.searchParams.set('t', token);
+    url.hash = new URLSearchParams({ t: token }).toString();   // the fragment never reaches a server
     return url.href;
   }
 
@@ -2167,7 +2224,8 @@ export class CharacterSheetElement extends HTMLElement {
       if (!e.newValue) return;
       let copy;
       try { copy = JSON.parse(e.newValue); } catch { return; }
-      if (!copy?.data || copy.data.schemaVersion !== SCHEMA_VERSION) return;
+      if (!copy?.data || !readableSchema(copy.data.schemaVersion)) return;
+      try { migrateDocument(copy.data); } catch { return; }
       this.#pendingSync = copy.data;
       // Typing in the other window writes on every keystroke; settle first.
       clearTimeout(this.#syncTimer);
@@ -3475,6 +3533,8 @@ export class CharacterSheetElement extends HTMLElement {
         ${this.isPublished ? '' : `
         <button data-action="publish"
           title="Upload this character and get a read-only link. Publishing again updates the same link.">Publish</button>
+        ${this.#readPublishLink()?.id ? `<button data-action="unpublish" class="danger unpublish"
+          title="Delete the published copy. The link stops working for everyone who has it.">Unpublish</button>` : ''}
         <button data-action="preview-published"
           title="Open the read-only view that the share link shows.">Preview published</button>
         <button data-action="import" title="Import an .xlsx workbook or a .json file this app exported.">Import…</button>
@@ -3522,6 +3582,7 @@ export class CharacterSheetElement extends HTMLElement {
           <a href="${esc(this.#publishedLink.url)}" target="_blank" rel="noopener">Open</a>
           <button data-view data-action="copy-published-link">${this.#publishedLink.copied === true ? 'Copied'
             : this.#publishedLink.copied === false ? 'Select it and copy' : 'Copy link'}</button>
+          ${this.#unpublishButton()}
           <button data-view data-action="dismiss-published-link" aria-label="Dismiss">×</button>
         </div>` : ''}
         ${this.#showHistory ? this.#historyPanel() : ''}
@@ -3550,6 +3611,15 @@ export class CharacterSheetElement extends HTMLElement {
    * action this size should never ride on one click landing an inch left of
    * History.
    */
+  /** Unpublish beside the share link: red, and it asks twice. */
+  #unpublishButton() {
+    if (!this.#readPublishLink()?.id) return '';
+    const on = this.#view.armedRemove === UNPUBLISH_ARM;
+    return `<button class="danger unpublish${on ? ' armed' : ''}" data-action="unpublish-confirm" data-arm="${UNPUBLISH_ARM}"
+      title="${on ? 'Press again to delete the published copy.' : 'Delete the published copy. The link stops working for everyone who has it.'}">${
+      on ? 'Unpublish — sure?' : 'Unpublish'}</button>`;
+  }
+
   #resetConfirmHtml() {
     const checkpoints = (this.#snapshots || []).filter((s) => s.kind === 'checkpoint').length;
     return `<div class="resetconfirm" role="alertdialog" aria-label="Confirm reset">
@@ -8435,6 +8505,12 @@ export class CharacterSheetElement extends HTMLElement {
         break;
       case 'publish':
         this.#publish();
+        break;
+      case 'unpublish':
+        this.#armUnpublish();
+        break;
+      case 'unpublish-confirm':
+        this.#unpublish();
         break;
       case 'hand-over':
         this.#handOver(String(button?.dataset.member || ''));

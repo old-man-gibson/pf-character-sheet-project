@@ -168,7 +168,7 @@ try {
     const tools = await request('GET', '/gm-module/tools');
     check('the sheet server lists the GM tools', [tools.status, tools.json.tools.map(t => t.id)], [200, ['planner', 'player-view']]);
     check('the sheet itself is served as before', (await request('GET', '/app/index.html')).status, 200);
-    check('even to a page under another name, as before', (await request('GET', '/app/index.html', { host: 'evil.example' })).status, 200);
+    check('another hostname gets 403 for the sheet as well', (await request('GET', '/app/index.html', { host: 'evil.example' })).status, 403);
     check('but nothing in gm-module/ is', (await request('GET', '/gm-module/planner/plan.js', { host: 'evil.example' })).status, 403);
     const upper = await request('GET', '/GM-MODULE/planner/plan.js', { host: 'evil.example' });
     check('however the path is spelt', upper.status === 403 || upper.status === 404, true);

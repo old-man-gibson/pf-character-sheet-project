@@ -24,6 +24,7 @@ export * from './model/events.js';
 export * from './model/reconcile.js';
 export * from './model/diff.js';
 export * from './model/document.js';
+export * from './model/migrations.js';
 export * from './model/edit.js';
 export * from './model/undo.js';
 export * from './model/play-log.js';
