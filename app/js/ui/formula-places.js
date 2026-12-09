@@ -448,6 +448,9 @@ function placeOf(model, ref) {
     // A cell of a column the player added to an ability table:
     // `abilityCell:<table>:<column>:<ability>`.
     case 'abilityCell': return { tab: 'stats', sel: [item(`abilityColumns.${a}`, b, c), attr('data-ab', c)] };
+    // A cell of a custom column the player added to the Save or AC table:
+    // `defenceCell:<table>:<column>:<row>`.
+    case 'defenceCell': return { tab: 'stats', sel: [item(`defenceColumns.${a}`, b, c)] };
     case 'vancianConcentration': return { tab: 'vancian', sel: [set(`vancian.classes.${a}.concentration`)] };
     case 'vancianCasterLevel': return { tab: 'vancian', sel: [set(`vancian.classes.${a}.casterLevelOverride`)] };
     case 'manifesterLevel': return { tab: 'psionics', sel: [set(`psionics.classes.${a}.manifesterLevelOverride`)] };

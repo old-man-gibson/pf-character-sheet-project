@@ -3423,6 +3423,8 @@ p.hint.repeatrule strong { color: var(--cs-muted); }
 /* ---------- typed save / AC bonuses ---------- */
 /* Sixteen columns of small numbers: the headers set the width, so they are the
    thing to keep tight. The reconciling Sheet column is banded off the rest. */
+table.build.bonusgrid { width: auto; }
+table.build.bonusgrid th.owncol, table.build.bonusgrid td.owncol { width: 4.4rem; min-width: 4.4rem; }
 table.bonusgrid th { font-size: 0.6rem; letter-spacing: 0.02em; }
 table.bonusgrid td { padding: 2px 3px; }
 table.bonusgrid .xf input { font-size: 0.76rem; text-align: center; }

@@ -94,10 +94,9 @@ import {
   recomputeEquipment, recomputeUnarmed, setGearColumns, weaponHandles,
 } from './stats/attacks.js';
 import {
-  applyDamage, applyHealing, applyNonlethal, availableConditions, conditionState, flowingFree, flowingRound, grantTempHp,
-  healDamage, hpMax, hpState, meterSpec, meterStyle, mythicHp, resolveAcBonuses,
-  resolveDefenceBonuses, resolveDefenceText, setMeterStyle, sizeNow,
-  takeDamage,
+  addDefenceColumn, applyDamage, applyHealing, applyNonlethal, availableConditions, conditionState, flowingFree,
+  flowingRound, grantTempHp, healDamage, hpMax, hpState, meterSpec, meterStyle, mythicHp, removeDefenceColumn,
+  resolveAcBonuses, resolveDefenceBonuses, resolveDefenceText, setMeterStyle, sizeNow, takeDamage,
 } from './stats/defenses.js';
 import { rest } from './rest.js';
 import { addTrainingClass } from './training.js';
@@ -686,6 +685,8 @@ export class Character {
   setBuild(...a) { return setBuild(this, ...a); }
   addAbilityColumn(...a) { return addAbilityColumn(this, ...a); }
   removeAbilityColumn(...a) { return removeAbilityColumn(this, ...a); }
+  addDefenceColumn(...a) { return addDefenceColumn(this, ...a); }
+  removeDefenceColumn(...a) { return removeDefenceColumn(this, ...a); }
   setPick(...a) { return setPick(this, ...a); }
   setMythicPick(...a) { return setMythicPick(this, ...a); }
 
