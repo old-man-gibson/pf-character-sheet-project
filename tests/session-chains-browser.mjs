@@ -23,33 +23,30 @@ document.querySelector('#run').onclick=async()=>{
       const fire=sheet.model.data.session.cards.find(c=>c.id==='fire');
       assert(!('links' in fire)&&fire.steps?.[0]?.target==='card:finish'&&fire.steps[0].when==='after','Links not migrated');
     });
-    await test('Class feature editor creates, links and pins an ability',async()=>{
-      await click('[data-tabkey="progression"]');
-      // The panel, the class and each feature start folded: they are setup.
-      await click('[data-collapse="classactions"]');
-      await click('[data-collapse="classactions-Warlord"]');
-      await click('[data-feature-add="Warlord"]');
-      await click('[data-collapse^="classactions-feature-"]');
-      await change('[data-feature-field="title"]','Infernal Musician');
-      await change('[data-feature-field="damageFormula"]','3d6');
-      // One pick adds the step, run with the feature; an Afterwards step is offered after it.
-      await change('[data-step-pick="feature:0"]','card:totems');
-      assert(sheet.model.data.progression.actionFeatures[0].steps[0].target==='card:totems','Picked step not added');
+    await test('Actions tab creates and links a routine action',async()=>{
+      await click('[data-tabkey="actions"]');
+      await change('[data-act2-preset-add]','blank');
+      await change('[data-session-field="cards.4.title"]','Infernal Musician');
+      await click('[data-act2-block-add="4|attack"]');
+      await change('[data-act2-bfield="4|0|base"]','custom');
+      await change('[data-act2-bfield="4|0|damageFormula"]','3d6');
+      // One pick adds the step, run with the action; an Afterwards step is offered after it.
+      find('[data-session-fold="sec:4:routine"]').open=true;await pause();
+      await change('[data-step-pick="card:4"]','card:totems');
+      assert(sheet.model.data.session.cards[4].steps[0].target==='card:totems','Picked step not added');
       await change('[data-step-field="when"]','after');
       await change('[data-step-field="action"]','free');
-      assert(sheet.model.data.progression.actionFeatures[0].steps[0].when==='after','Step kind not saved');
-      await click('[data-feature-pin="0"]');
-      assert(sheet.model.data.session.cards.at(-1).source.startsWith('class-feature:'),'Not linked');
+      assert(sheet.model.data.session.cards[4].steps[0].when==='after','Step kind not saved');
     });
-    await test('Pinned feature displays live values and adjustable width',async()=>{
+    await test('Session board displays live values and adjustable width',async()=>{
       sheet.model.set('uiPrefs.viewMode','session');
       await click('[data-tabkey="overview"]');
       const card=find('[data-session-command="use"][data-index="4"]').closest('.session-option');
-      assert(card.textContent.includes('Infernal Musician')&&card.textContent.includes('3d6'),'Missing feature values');
+      assert(card.textContent.includes('Infernal Musician')&&card.textContent.includes('3d6'),'Missing action values');
       assert(card.classList.contains('session-width-2'),'Automatic width missing');
-      await click('[data-session-command="edit"][data-index="4"]');
+      await click('[data-session-command="edit-on-tab"][data-index="4"]');
       await change('[data-session-field="cards.4.width"]','3');
-      await click('[data-session-command="edit"][data-index="4"]');
+      await click('[data-session-command="back-to-board"]');
       assert(find('[data-session-command="use"][data-index="4"]').closest('.session-option').classList.contains('session-width-3'),'Width override missing');
     });
     await test('Card spans adapt to three, two and one available columns',async()=>{

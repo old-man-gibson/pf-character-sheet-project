@@ -3,6 +3,7 @@ import { Character, setManeuverCatalogue, setVeilCatalogue } from '../app/js/mod
 import { blankDocument } from '../app/js/convert.js';
 import { actionBudget, sessionState, useSessionAction, advanceTurn, sessionShortcuts } from '../app/js/model/session.js';
 import { renderSessionBoard } from '../app/js/ui/panels/session.js';
+import { renderActionsPanel } from '../app/js/ui/panels/actions.js';
 const fresh = () => new Character(blankDocument({ name: 'Session test', level: 5 }));
 const use = (m, type, extra = {}) => useSessionAction(m, { type, ...extra });
 let m = fresh();
@@ -90,11 +91,18 @@ assert.equal(byKey('maneuver:Gutstrike').save, 'Fortitude negates · DC {= 11 + 
 assert.equal(byKey("veil:Marilith's Aspect").note, 'Grow two arms.', 'a shaped veil reads from the veil catalogue');
 assert.equal(byKey("veil:Marilith's Aspect").detail, 'Shoulders · Fleshwarp');
 assert.ok(!sessionShortcuts(m).some(s => s.key === "ability:Marilith's Aspect"), 'and is not also listed as a bare ability');
-const pickers = Object.fromEntries([...renderSessionBoard(m).matchAll(/<select data-session-shortcut="(\w+)"[^>]*>(.*?)<\/select>/gs)].map(x => [x[1], x[2]]));
-assert.ok(pickers.standard.includes('maneuver:Gutstrike') && !pickers.swift.includes('maneuver:Gutstrike'), 'a standard strike is offered under Standard only');
-assert.ok(pickers.swift.includes('maneuver:Savage Stance') && !pickers.standard.includes('maneuver:Savage Stance'), 'a stance under Swift only');
-assert.ok(pickers.standard.includes('maneuver:Odd Trick') && pickers.free.includes('maneuver:Odd Trick'), 'an unplaceable action is offered everywhere');
-assert.ok(pickers.standard.includes("veil:Marilith") && pickers.swift.includes("veil:Marilith"), 'a veil is offered everywhere');
+// The session board does not show an every-feat dropdown; linking lives inside the Actions tab builder.
+assert.ok(!renderSessionBoard(m).includes('data-session-shortcut'), 'session board omits the every-feat dropdown');
+m.set('session.cards', [
+  { id: 'c-std', title: 'Std', type: 'standard' },
+  { id: 'c-sw', title: 'Sw', type: 'swift' },
+  { id: 'c-fr', title: 'Fr', type: 'free' },
+]);
+const pickerFor = (idx) => renderActionsPanel(m, { act2Selected: idx }).match(/<select data-session-field="cards\.\d+\.source"[^>]*>(.*?)<\/select>/s)?.[1] || '';
+assert.ok(pickerFor(0).includes('maneuver:Gutstrike') && !pickerFor(1).includes('maneuver:Gutstrike'), 'a standard strike is offered under Standard only');
+assert.ok(pickerFor(1).includes('maneuver:Savage Stance') && !pickerFor(0).includes('maneuver:Savage Stance'), 'a stance under Swift only');
+assert.ok(pickerFor(0).includes('maneuver:Odd Trick') && pickerFor(2).includes('maneuver:Odd Trick'), 'an unplaceable action is offered everywhere');
+assert.ok(pickerFor(0).includes("veil:Marilith") && pickerFor(1).includes("veil:Marilith"), 'a veil is offered everywhere');
 m.set('session.cards', [{ title: 'Gutstrike', type: 'swift', source: 'maneuver:Gutstrike' }]);
 assert.match(renderSessionBoard(m), /normally a standard action/, 'a moved maneuver says what it normally costs');
 // A veil card reads what the Akashic tab shows: the player's own description
@@ -111,4 +119,38 @@ const akashicTitles = sessionShortcuts(m).filter(s => s.kind === 'ability').map(
 assert.ok(!akashicTitles.includes('Vizier') && !akashicTitles.includes('Lucky Coin') && !akashicTitles.includes("Marilith's Aspect II"),
   'akashic classes, receptacles and Kheshig veils are not empty abilities');
 setManeuverCatalogue({ disciplines: [] }); setVeilCatalogue({ veils: [] });
-console.log('Session actions: relationships, formulas, costs, undo, persistence and shortcuts passed');
+
+// Unlimited / uncapped action pools (both checkbox flag and "unlimited"/"∞" text in maximum).
+{
+  const u = fresh();
+  u.set('session.unlimited.aoo', true);
+  assert.equal(actionBudget(u).aoo.unlimited, true);
+  assert.equal(actionBudget(u).aoo.remaining, Infinity);
+  for (let k = 0; k < 12; k++) assert.equal(use(u, 'aoo'), '', `unlimited AoO spend ${k + 1}`);
+  assert.equal(sessionState(u).spent.aoo, 12);
+  assert.equal(actionBudget(u).aoo.remaining, Infinity);
+  assert.ok(renderSessionBoard(u).includes('∞'), 'session board displays infinity for unlimited pools');
+  assert.ok(renderActionsPanel(u).includes('∞'), 'actions tab displays infinity for unlimited pools');
+  // Typing "unlimited" or "∞" into the maximum box works the same way.
+  u.set('session.unlimited.aoo', false);
+  u.set('session.maxima.aoo', 'unlimited');
+  assert.equal(actionBudget(u).aoo.unlimited, true);
+  u.set('session.maxima.aoo', '∞');
+  assert.equal(actionBudget(u).aoo.unlimited, true);
+  assert.equal(use(u, 'aoo'), '');
+  // On-turn unlimited immediate still respects a finite swift action.
+  u.set('session.maxima.immediate', 'unlimited');
+  assert.equal(use(u, 'swift'), '');
+  assert.match(use(u, 'immediate'), /No swift/, 'on-turn immediate still needs swift when swift is finite');
+  // Hiding an action keeps it on the Actions tab while hiding it from the Session board.
+  u.set('session.cards', [
+    { id: 'vis', title: 'Visible Strike', type: 'standard' },
+    { id: 'hid', title: 'Hidden Macro', type: 'standard', hidden: true },
+  ]);
+  const board = renderSessionBoard(u);
+  const builder = renderActionsPanel(u);
+  assert.ok(board.includes('Visible Strike') && !board.includes('Hidden Macro'), 'hidden actions stay off the session board');
+  assert.ok(builder.includes('Visible Strike') && builder.includes('Hidden Macro'), 'actions tab lists both visible and hidden actions');
+  assert.ok(builder.includes('action-hidden'), 'hidden actions are marked on the actions tab');
+}
+console.log('Session actions: relationships, formulas, costs, undo, persistence, unlimited pools and shortcuts passed');

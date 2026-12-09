@@ -288,17 +288,18 @@ function placeOf(model, ref) {
       const name = parts.slice(2).join(':');
       return { tab: 'progression', ...folded([`progfeat-${a}`, `cfnotes-${a}`, `cfnote-${a}-${name}`]) };
     }
-    // What a class feature does at the table, in the class actions block,
-    // folded three deep: the block, the class, the feature.
+    // Legacy class feature actions and Actions tab cards live on the Actions tab.
     case 'actionFeature': {
-      const list = d.progression?.actionFeatures || [];
-      const i = list.findIndex((f) => String(f?.id) === a);
-      if (i < 0) return { tab: 'progression' };
-      return {
-        tab: 'progression',
-        sel: [`${attr('data-class-action', i)}${attr('data-feature-field', 'note')}`],
-        ...folded(['classactions', `classactions-${list[i].className || ''}`, `classactions-feature-${a}`]),
-      };
+      const cards = d.session?.cards || [];
+      const ci = cards.findIndex((c) => c?.source === `class-feature:${a}`);
+      if (ci >= 0) return { tab: 'actions', sel: [`[data-session-field="cards.${ci}.note"]`] };
+      return { tab: 'actions' };
+    }
+    case 'sessionCard': {
+      const cards = d.session?.cards || [];
+      const ci = /^\d+$/.test(a) ? Number(a) : cards.findIndex((c) => String(c?.id) === a);
+      if (ci < 0 || !cards[ci]) return { tab: 'actions' };
+      return { tab: 'actions', sel: [`[data-session-field="cards.${ci}.${b || 'note'}"]`] };
     }
     case 'template': return { tab: 'template', sel: [templateSelector('templates', parts.slice(1))] };
     // Feats & Mythic. The mythic abilities and the mythic feats are folds

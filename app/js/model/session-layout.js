@@ -13,13 +13,17 @@ export function choiceParent(state, card) {
 
 function commitLayout(model, state, before, label) {
   // Older folds address array positions. Preserve their card identity on moves.
-  for (const key of Object.keys(state.folded)) if (/^(card|editor):\d+$/.test(key)) delete state.folded[key];
+  for (const key of Object.keys(state.folded)) if (/^(card|editor):\d+$|^sec:\d+:/.test(key)) delete state.folded[key];
   state.cards.forEach((card, i) => {
     const old = before.cards.findIndex(c => c.id === card.id);
     if (old < 0) return;
     for (const prefix of ['card', 'editor']) {
       const value = before.folded[`${prefix}:${old}`];
       if (value !== undefined) state.folded[`${prefix}:${i}`] = value;
+    }
+    const secPrefix = `sec:${old}:`;
+    for (const [key, value] of Object.entries(before.folded)) {
+      if (key.startsWith(secPrefix)) state.folded[`sec:${i}:${key.slice(secPrefix.length)}`] = value;
     }
   });
   model.markUndo(label);
@@ -54,4 +58,20 @@ export function removeSessionCard(model, index) {
   if (card.kind === 'choice') state.cards.filter(c => c.groupId === card.id).forEach(c => { c.groupId = ''; });
   state.cards.splice(index, 1);
   commitLayout(model, state, before, card.kind === 'choice' ? 'Ungrouped session options' : 'Removed session option');
+}
+
+export function duplicateSessionCard(model, index) {
+  const state = editableSession(model), before = structuredClone(state), card = state.cards[index];
+  if (!card || card.kind === 'choice') return -1;
+  const copy = structuredClone(card);
+  copy.id = crypto.randomUUID();
+  copy.title = `${copy.title || 'Action'} (copy)`;
+  const at = index + 1;
+  state.cards.splice(at, 0, copy);
+  commitLayout(model, state, before, 'Duplicated action');
+  const next = structuredClone(sessionState(model));
+  next.folded[`editor:${at}`] = false;
+  next.folded[`sec:${at}:rolls`] = false;
+  model.set('session', next);
+  return at;
 }

@@ -5,63 +5,28 @@ Character reference panels sit below and no longer stretch to match the tallest
 panel. Existing reference-card choices remain available through **Arrange cards**.
 The automatic arrangement puts resources immediately below health.
 
-## Options and turns
+## Actions tab and session board
 
-Add custom options or link attacks, feats, talents, veils and known maneuvers from
-the selectors under each action group. A known maneuver or stance is offered only
-under the action its catalogue entry initiates with (a Standard strike under
-Standard, a stance under Swift), and the card takes the entry's type, discipline,
-range, target, duration, save and rules text; a veil takes its chakra, descriptor
-and text from the veil catalogue. Everything else asks you to choose the action
-type yourself; unusual abilities and house rules can still move a card, and a
-moved maneuver says which action it is normally initiated with. Titles open details; **Edit option** groups
-the fields as Rolls, Details and Cost, with Placement (action type, card width,
-choice group) folded above them and the formula notes behind *How the roll fields
-work*. The tracker cost is a number or formula.
-Move earlier/later orders cards within a group. Each group can be collapsed.
+Build and edit actions on the **Actions** tab. The left list groups actions and choice groups by action type (`Standard`, `Movement`, `Swift`, `Immediate`, `Attacks of opportunity`, `Full round`, `Free`) with search filtering, drag-to-reorder, and an **On board** toggle. Actions hidden from the board can still be used as steps inside a routine.
 
-Drag an option by its ⠿ handle to reorder it. Drop above or below another card,
-or on an action-type heading to move it there (including a collapsed section).
-The highlighted edge shows where it will land. Move earlier/later and the Action
-selector provide keyboard alternatives.
+Create actions with **+ New action…** presets (`Custom attack / blast`, `From weapon`, `Save / spell / utility`, `Full-attack routine`, `Buff / resource`, `Blank action`) or **+ Group**. The right pane shows a live board card preview, a live Roll20 output preview (`Roll template`, `Plain /roll`, `PF Community`) with one-click copy, and composable blocks:
 
-**+ Choice group** creates a compact collection such as Kinetic blasts or Full
-attack variants. Give it a title, then drag options into its marked drop area,
-or assign them using **Choice group** in each option's editor. The group displays
-all choice titles as buttons. Clicking one highlights it and opens that option's
-rolls, details and Use button beneath the choices.
-The **Choices** heading collapses the buttons while keeping the selected action
-visible. This setting is saved per group and follows it when dragged.
-Switching choices spends nothing. Edit choice group can add a custom choice or
-ungroup while keeping all options. A group dragged to another action type moves
-all its choices together. Groups cannot be nested. Selection, grouping and order
-are saved with the character; layout edits can be undone.
+- **Attack & damage** (stackable): link a weapon or pick a base (`Melee`, `Ranged`, `Combat maneuver`, or `Custom formula`), set damage dice/formula, damage type, crit range, crit multiplier, attack set, extra attacks, attack modifier, and labeled damage riders (unmultiplied on crits). Stacking multiple Attack blocks on one action exports each block cleanly to Roll20.
+- **Save / check**: set saving throw type, DC formula, effect, spell resistance, or an optional d20 check roll.
+- **Cost & effect**: add one or more resource costs and gains, healing, temporary hit points, and buffs to switch on or off with inline duration settings.
+- **Details & notes**: range, targets/area, duration, and notes (with an option to include notes in Roll20 posts).
+- **Modifiers & toggles**: add toggle pills, pick-one choices, or Roll20 `?{…}` prompts (including presets such as *Power Attack*, *Point-Blank Shot*, *Flanking*, *Sneak Attack*, *Extended Range*, and *Gather Power*). Card toggles and choices appear directly on the session board card and update attack, damage, cost, range, DC, and Roll20 output without spending an action.
+- **Routine**: add `Then` steps or `On hit` / `On crit` / `Afterwards` follow-ups.
 
-Attack and damage values stay visible on closed cards, with separate Roll20 copy
-buttons. A routine of several attacks is summarised by bonus, highest first
-(`16 attacks · +40 ×9 · +38 ×2 · +35 · +30 · +25`); the full list is the tooltip
-and what the copy contains. Each card carries its action type as a tag beside its drag
-handle and as colour on the card, both in that type's hue, the same hue as the
-counter tile it spends. **Theme & layout** chooses which of the two to show
-(tag, colour, both or neither) and how much colour: a left edge, a gentle wash
-or a strong one. Then comes one muted
-line with what it is, its range, targets, save and duration, and its resource
-cost; **All rolls** sits in the roll row beside the attack and damage buttons.
-A formula error appears under the field it belongs to as well as on the card.
-A choice group whose choices are folded names the selected option in its header. Linked weapons use the same condition-adjusted rolls as the sheet. Any
-option can have an attack formula (`attack.melee`, `bab + dex.mod`, or `12`) and a
-damage expression (`2d6 + str.mod`, or `{floor(level / 2)}d6`). Add dice with plus
-or minus; put calculated dice counts in braces. A value the character defines as
-dice text, such as `{kinetic.fist.simple = dice(4, 6)}` in a description, can be
-named in a damage field directly (`2d6 + kinetic.fist.simple`) and is spliced in
-as written; a number field rejects it and says so. Invalid expressions show an error
-and disable roll copying. Custom rolls do not automatically add other bonuses;
-`attack.melee`, `attack.ranged` and `attack.cmb` include current conditions.
+Inside an action's header, **Link feature (optional)** links a weapon, class feature, feat, talent, veil, or readied maneuver to inherit its details. A known maneuver or stance is offered under the action type it initiates with (a Standard strike under Standard, a stance under Swift), and takes its type, discipline, range, target, duration, save, and rules text; a veil takes its chakra, descriptor, and text from the veil catalog. Moving a maneuver to another action type shows what it normally costs.
 
-Range, targets/area, save/DC, duration and notes are editable and accept inline
-values such as `{caster.dc}`. Blank fields inherit available linked details.
-An attack or damage override replaces that part of the linked roll and omits its
-critical rolls. Clearing the override restores the linked calculation.
+Drag an action by its ⠿ handle to reorder it, drop it on an action-type heading to move it there, or drop it into a choice group. **Edit** on a session board card opens that action on the **Actions** tab. **Duplicate** copies an action so variants can be built from a base action.
+
+**+ Group** creates a choice group such as Kinetic blasts or Full attack variants. On the session board, the group shows choice buttons and only the selected option beneath them. The **Choices** heading collapses the buttons while keeping the selected action visible. Switching choices spends nothing. Ungrouping keeps all member actions. Groups cannot be nested. Selection, grouping, and order are saved with the character; layout edits can be undone.
+
+Attack and damage values stay visible on closed cards, with separate Roll20 copy buttons on both the **Actions** tab and the session board. A routine of several attacks is summarized by bonus, highest first (`16 attacks · +40 ×9 · +38 ×2 · +35 · +30 · +25`); the full list is in the tooltip and in the copied text. Each card carries its action type as a tag beside its drag handle and as color on the card, both in that type's hue, matching the counter tile it spends. **Theme & layout** chooses which of the two to show (tag, color, both, or neither) and how much color. Under the title sits one muted line with range, targets, save, duration, resource costs, gains, and buffs. A formula error appears on the card.
+
+Range, targets/area, save/DC, duration, and notes accept inline values such as `{caster.dc}` and are included in Roll20 posts. Actions with no attack or damage rolls (such as save-only abilities) show a **Copy for Roll20** button that posts their save, details, and notes. Formula-accepting boxes show a gold right-edge marker matching the rest of the sheet.
 
 Four more fields build multi-attack routines without retyping the weapon.
 **Extra attacks** repeats the highest attack: a count (`3`, or a formula) for a
@@ -108,11 +73,7 @@ still need the player's judgment.
 
 ## Extra actions and AoOs
 
-Every maximum accepts a number or character formula. For Combat Reflexes, set the
-AoO maximum to `1 + max(0, dex.mod)`. Alternatively, keep its base at 1 and put
-`{actions.aoo += max(0, dex.mod)}` in the feat's existing description. Use one method
-to avoid double counting. Other bonus destinations are `actions.standard`,
-`actions.move`, `actions.swift` and `actions.immediate`.
+Every maximum accepts a number, character formula, or `unlimited` / `∞` (or check **Unlimited** in Action limits on either the **Actions** tab or the session board). Unlimited pools show `∞`, never run out when used, and still count uses taken this turn. For Combat Reflexes, set the AoO maximum to `1 + max(0, dex.mod)`. Alternatively, keep its base at 1 and put `{actions.aoo += max(0, dex.mod)}` in the feat's existing description. Use one method to avoid double counting. Other bonus destinations are `actions.standard`, `actions.move`, `actions.swift`, and `actions.immediate`.
 
 Action relationships follow the [Pathfinder action types](https://www.aonprd.com/Rules.aspx?ID=129),
 [immediate-action rules](https://aonprd.com/Rules.aspx?ID=159) and
@@ -126,12 +87,9 @@ title and any available details. Attack rows that share a name are listed by
 attack type, and rows of the same name and type by their order among themselves
 (`Blade (Alt Melee 2)`). Other duplicate source names are omitted from the picker.
 
-## Class features and ability chains
+## Legacy Progression class features
 
-Progression has a **Class features · abilities & actions** area for each class.
-Define an ability's description, rolls, resource cost and routine there, then
-**Pin to session**. The session shortcut uses the same definition, so edits stay
-connected. Its placement and card width remain independent.
+Older saves with class feature actions defined under Progression keep working. Any unpinned entries appear under **Unpinned class features from Progression** on the **Actions** tab, where **Move to Actions** converts them into regular actions and updates routine links.
 
 ## Routines
 
