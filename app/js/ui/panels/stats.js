@@ -382,8 +382,7 @@ function defenceBonusPanel(model) {
     const title = off ? `title="${flags.touch === false ? 'Touch AC ignores it.' : 'Lost when flat-footed.'}"` : '';
     if (abpOf[key]) {
       return `<td class="num${groupClass(key)}" ${title}>
-          ${roField(resolved?.[key] ?? 0, `From the ABP ladder at level ${c.identity.level}. With the typed bonus beside it, the pair stops at +${ABP_DEFENCE_CAP}.`,
-    'style="width:100%;min-width:4.4rem;box-sizing:border-box"')}</td>`;
+          ${roField(resolved?.[key] ?? 0, `From the ABP ladder at level ${c.identity.level}. With the typed bonus beside it, the pair stops at +${ABP_DEFENCE_CAP}.`)}</td>`;
     }
     const pairTitle = typedOf[key]
       ? ` Together with the ABP bonus beside it, at most +${ABP_DEFENCE_CAP}. A value above +${ABP_DEFENCE_CAP} applies alone.` : '';

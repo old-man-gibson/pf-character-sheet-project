@@ -29,18 +29,18 @@ const headersOf = (html) => {
   return [...thead.matchAll(/<th[^>]*>([^<]+)<\/th>/g)].map((m) => m[1].trim()).filter(Boolean);
 };
 
-console.log('Table 2-7 bonus types offered');
+console.log('standard bonus types offered');
 {
   const keys = (list) => list.map(([k]) => k);
-  check('saves offers Table 2-7 save bonus types minus core resistance',
+  check('saves offers all standard save bonus types minus core resistance',
     keys(defenceColumnChoices('saves')),
-    ['alchemical', 'competence', 'insight', 'luck', 'morale', 'profane', 'sacred']);
-  check('ac offers Table 2-7 AC bonus types minus core deflection/natural/dodge',
+    ['alchemical', 'circumstance', 'competence', 'enhancement', 'insight', 'luck', 'morale', 'profane', 'racial', 'sacred', 'trait', 'untyped']);
+  check('ac offers all standard AC bonus types minus core deflection/natural/dodge',
     keys(defenceColumnChoices('ac')),
-    ['enhancement', 'insight', 'luck', 'profane', 'sacred', 'size']);
+    ['circumstance', 'enhancement', 'insight', 'luck', 'morale', 'profane', 'sacred', 'size', 'untyped']);
   check('already-shown types are omitted from choices',
     keys(defenceColumnChoices('saves', ['luck', 'Sacred'])),
-    ['alchemical', 'competence', 'insight', 'morale', 'profane']);
+    ['alchemical', 'circumstance', 'competence', 'enhancement', 'insight', 'morale', 'profane', 'racial', 'trait', 'untyped']);
   check('defenceColumnKey identifies built-in keys and returns empty for custom names',
     [defenceColumnKey('saves', 'Luck'), defenceColumnKey('ac', 'Natural Armor'), defenceColumnKey('saves', 'Primordial')],
     ['luck', 'natural', '']);
@@ -54,6 +54,8 @@ console.log('default columns on a blank character');
     headersOf(tableHtml(m, 'Save bonuses')), ['Total', 'ABP', 'Res']);
   check('AC shows only Total, ABP, Defl, ABP, ENat, Nat, and Ddg with ABP on',
     headersOf(tableHtml(m, 'AC bonuses')), ['Total', 'ABP', 'Defl', 'ABP', 'ENat', 'Nat', 'Ddg']);
+  check('read-only ABP inputs set size="1" so they do not expand to 20-character intrinsic width',
+    tableHtml(m, 'Save bonuses').includes('<input type="text" size="1" class="ro"'), true);
   m.set('campaign.abp', false);
   check('saves shows only Total and Res with ABP off',
     headersOf(tableHtml(m, 'Save bonuses')), ['Total', 'Res']);
@@ -91,7 +93,7 @@ console.log('adding, editing, removing, and undoing standard bonus columns');
     m.data.saves.will.total,
   ], [true, 2, 3]);
 
-  // Existing non-zero standard columns (even non-Table-2-7 like trait) stay visible automatically.
+  // Existing non-zero non-core columns stay visible automatically.
   const m2 = fresh(5);
   m2.set('saves.fortitude.bonuses.trait', 1);
   m2.set('defenses.acBonuses.circumstance', 2);

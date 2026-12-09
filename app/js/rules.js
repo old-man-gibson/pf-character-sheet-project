@@ -1648,10 +1648,6 @@ export const DEFENCE_COLUMN_TABLES = ['saves', 'ac'];
 export const SAVE_CORE_COLUMNS = ['abpResistance', 'resistance'];
 export const AC_CORE_COLUMNS = ['abpDeflection', 'deflection', 'abpNatural', 'enhancedNatural', 'natural', 'dodge'];
 
-/** Standard bonus types normally available on saves and AC (Table 2-7), minus core columns. */
-const SAVE_ADDABLE_TYPES = ['alchemical', 'competence', 'insight', 'luck', 'morale', 'profane', 'sacred'];
-const AC_ADDABLE_TYPES = ['enhancement', 'insight', 'luck', 'profane', 'sacred', 'size'];
-
 const SAVE_KNOWN_KEYS = new Set(SAVE_BONUS_TYPES.map(([k]) => k));
 const AC_KNOWN_KEYS = new Set(AC_BONUS_TYPES.map(([k]) => k));
 const SAVE_CORE_SET = new Set([...SAVE_CORE_COLUMNS, 'sheet']);
@@ -1680,15 +1676,17 @@ export function defenceColumnKey(table, colOrType) {
 export const isCoreDefenceColumn = (table, key) => (table === 'ac' ? AC_CORE_SET : SAVE_CORE_SET).has(key);
 
 /**
- * The bonus types offered by "+ Bonus type" on the Save or AC table: Table 2-7
- * types for that table, minus any already shown. As `[key, name, short]`.
+ * The bonus types offered by "+ Bonus type" on the Save or AC table: every
+ * built-in bonus type on that table, minus core columns and any already shown.
+ * As `[key, name, short]`, in BONUS_TYPES' order.
  */
 export function defenceColumnChoices(table, taken = []) {
-  const list = table === 'ac' ? AC_ADDABLE_TYPES : SAVE_ADDABLE_TYPES;
+  const known = table === 'ac' ? AC_KNOWN_KEYS : SAVE_KNOWN_KEYS;
+  const core = table === 'ac' ? AC_CORE_SET : SAVE_CORE_SET;
   const have = new Set(taken.map((k) => bonusTypeKey(k)));
-  return list
-    .filter((key) => !have.has(key) && BONUS_TYPES[key])
-    .map((key) => [key, BONUS_TYPES[key].name, BONUS_TYPES[key].short]);
+  return Object.entries(BONUS_TYPES)
+    .filter(([key]) => known.has(key) && !core.has(key) && !have.has(key))
+    .map(([key, t]) => [key, t.name, t.short]);
 }
 
 /** Custom (non-built-in) columns on a Save or AC table, with their index in `defenceColumns[table]`. */
