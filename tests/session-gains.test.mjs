@@ -9,6 +9,7 @@ import { sessionState, useSessionAction, advanceTurn, sessionShortcuts } from '.
 import { previewChainUse } from '../app/js/model/session-chains.js';
 import { switchBuff } from '../app/js/model/trackers.js';
 import { renderSessionBoard } from '../app/js/ui/panels/session.js';
+import { renderActionsPanel } from '../app/js/ui/panels/actions.js';
 
 const fresh = (level = 5) => new Character(blankDocument({ name: 'Gains test', level }));
 const hpTo = (m, current) => { m.hpState; m.set('hp.current', current); };
@@ -61,13 +62,16 @@ const hpTo = (m, current) => { m.hpState; m.set('hp.current', current); };
   assert.match(useSessionAction(m, { title: 'Gone', type: 'free', gain: 'no-such-tracker' }), /gained resource no longer exists/);
   assert.equal(JSON.stringify(sessionState(m).spent), before);
 
-  // The card says what it gives, and its editor has the boxes.
-  m.set('session', { ...sessionState(m), folded: { 'editor:0': false }, cards: [{ id: 'c1', title: 'Second Wind', type: 'swift', gain: ki.id, gainAmount: '1', heal: '7', tempHp: '2' }] });
+  // The card says what it gives on the board, and its Cost & effect block on the Actions tab has the fields.
+  m.set('session', { ...sessionState(m), cards: [{ id: 'c1', title: 'Second Wind', type: 'swift', gain: ki.id, gainAmount: '1', heal: '7', tempHp: '2' }] });
   const html = renderSessionBoard(m);
+  const editorHtml = renderActionsPanel(m, { act2Selected: 0 });
   assert.match(html, /<small>Gain<\/small> 1 Ki/);
   assert.match(html, /<small>Heal<\/small> 7/);
   assert.match(html, /<small>Temp HP<\/small> 2/);
-  for (const field of ['gain', 'gainAmount', 'heal', 'tempHp']) assert.ok(html.includes(`data-session-field="cards.0.${field}"`), field);
+  for (const attr of ['data-act2-eff="0|0|gains|0|resource"', 'data-act2-eff="0|0|gains|0|amount"', 'data-act2-bfield="0|0|heal"', 'data-act2-bfield="0|0|tempHp"']) {
+    assert.ok(editorHtml.includes(attr), attr);
+  }
 }
 
 // ---- A routine's steps give with the card that runs them.
@@ -189,13 +193,11 @@ const hpTo = (m, current) => { m.hpState; m.set('hp.current', current); };
   const again = sessionShortcuts(m).filter((s) => s.title === 'Second Wind');
   assert.deepEqual(again.map((s) => s.key), ['class-feature:f1']);
 
-  // The picker is grouped by kind and opens the search list.
-  const html = renderSessionBoard(m);
-  assert.match(html, /<select data-session-shortcut="standard" data-search /);
-  assert.match(html, /<optgroup label="Class features">.*?<option value="feature:Violent Challenge">Violent Challenge \(Sentinel\)<\/option>/s);
-
-  // A card linked to one works like any ability card.
-  m.set('session', { ...sessionState(m), cards: [{ id: 'c', title: 'Violent Challenge', source: 'feature:Violent Challenge', type: 'move', cost: '1' }] });
+  // The link picker on the Actions tab is grouped by kind and opens the search list.
+  m.set('session', { ...sessionState(m), folded: { 'editor:0': false }, cards: [{ id: 'c', title: 'Violent Challenge', source: 'feature:Violent Challenge', type: 'move', cost: '1' }] });
+  const html = renderActionsPanel(m);
+  assert.match(html, /<select data-session-field="cards\.0\.source" data-search>/);
+  assert.match(html, /<optgroup label="Class features">.*?<option value="feature:Violent Challenge"[^>]*>Violent Challenge \(Sentinel\)<\/option>/s);
   assert.equal(useSessionAction(m, sessionState(m).cards[0]), '');
 }
 

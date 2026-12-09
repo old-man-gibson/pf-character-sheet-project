@@ -680,7 +680,7 @@ console.log('\nthe build bar is seeded from what the character uses');
   // `uiPrefs: {}` is a document that has never had its bar touched, which is
   // what an import is.
   const seeded = new Character({ ...c.toJSON(), uiPrefs: {} });
-  check('the standard nine still lead it', seeded.tabOrder().slice(0, 9), DEFAULT_TAB_ORDER);
+  check('the standard tabs still lead it', seeded.tabOrder().slice(0, DEFAULT_TAB_ORDER.length), DEFAULT_TAB_ORDER);
   check('a system in use is on it', seeded.tabOrder().includes('magic'), true);
   check('so is a crafting project', seeded.tabOrder().includes('crafting'), true);
   check('and a system only marked on a class', seeded.tabOrder().includes('maneuvers'), true);
@@ -9100,16 +9100,17 @@ console.log('wealth -- the wallet in mana, the offering owed, and the ledger');
 console.log('the tab bar -- an ordered preference, saved with the character');
 {
   const c = new Character(load('angou'));
-  check('the standard nine are the standard nine', DEFAULT_TAB_ORDER,
-    ['overview', 'stats', 'lore', 'skills', 'progression', 'features', 'altTraining', 'trackers', 'gear']);
-  // The bar a character opens on is those nine *plus its own sub-systems*, so
+  check('the standard tabs are the standard tabs', DEFAULT_TAB_ORDER,
+    ['overview', 'stats', 'lore', 'skills', 'progression', 'features', 'actions', 'altTraining', 'trackers', 'gear']);
+  // The bar a character opens on is those tabs *plus its own sub-systems*, so
   // a workbook carrying maneuvers or veils does not land with them hidden in
   // the manager for someone to go and find. See `buildDefaultTabs`.
-  check('starts on the standard nine', c.tabOrder().slice(0, 9), DEFAULT_TAB_ORDER);
-  check('then the systems this character actually has', c.tabOrder().slice(9),
+  const baseLen = DEFAULT_TAB_ORDER.length;
+  check('starts on the standard tabs', c.tabOrder().slice(0, baseLen), DEFAULT_TAB_ORDER);
+  check('then the systems this character actually has', c.tabOrder().slice(baseLen),
     ['martial', 'magic', 'akashic', 'techniques', 'autoTechnique']);
   check('every one of them is a system it actually uses',
-    c.tabOrder().slice(9).filter((k) => !c.systemTabsInUse()[k] && !c.taggedSystemTabs().has(k)), []);
+    c.tabOrder().slice(baseLen).filter((k) => !c.systemTabsInUse()[k] && !c.taggedSystemTabs().has(k)), []);
   // A system it does not use stays off until it is asked for.
   check('and nothing it does not', c.tabOrder().includes('cooking'), false);
   c.showTab('crafting');
@@ -9126,8 +9127,8 @@ console.log('the tab bar -- an ordered preference, saved with the character');
   check('hide removes', c.tabOrder().includes('crafting'), false);
   check('the preference is what is exported', c.toJSON().uiPrefs.tabOrder, c.tabOrder());
   const fresh = new Character({ ...load('saburo'), uiPrefs: {} });
-  check('a document without one gets the default', fresh.tabOrder().slice(0, 9), DEFAULT_TAB_ORDER);
-  check('with its systems after them', fresh.tabOrder().slice(9), ['martial', 'magic', 'akashic']);
+  check('a document without one gets the default', fresh.tabOrder().slice(0, baseLen), DEFAULT_TAB_ORDER);
+  check('with its systems after them', fresh.tabOrder().slice(baseLen), ['martial', 'magic', 'akashic']);
   // Hiding has to outrank the default, or a tab put away would come back on
   // the next load and the seeding would be a rule rather than a starting point.
   fresh.hideTab('akashic');

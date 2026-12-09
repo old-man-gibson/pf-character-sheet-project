@@ -25,7 +25,7 @@ export function routineEditor(model, owner, ref, { fold = '', open = true } = {}
   const ids = new Set(steps.map(s => s.id));
   const groups = [...new Set(targets.map(t => t.group))];
   const select = (step, field, options, label, attrs = '') => `<select ${attrs} aria-label="${label}" data-step-owner="${ref}" data-step-id="${esc(step.id)}" data-step-field="${field}">${options}</select>`;
-  const input = (step, field, label, placeholder = '') => `<label>${label} <input data-step-owner="${ref}" data-step-id="${esc(step.id)}" data-step-field="${field}" value="${esc(String(step[field] ?? ''))}" ${placeholder ? `placeholder="${esc(placeholder)}"` : ''}></label>`;
+  const input = (step, field, label, placeholder = '', cls = '') => `<label>${label} <input ${cls ? `class="${cls}" ` : ''}data-step-owner="${ref}" data-step-id="${esc(step.id)}" data-step-field="${field}" value="${esc(String(step[field] ?? ''))}" ${placeholder ? `placeholder="${esc(placeholder)}"` : ''}></label>`;
   const check = (step, field, label) => `<label><input type="checkbox" data-step-owner="${ref}" data-step-id="${esc(step.id)}" data-step-field="${field}" ${step[field] ? 'checked' : ''}> ${label}</label>`;
   const options = (list, value) => list.map(([k, l]) => `<option value="${esc(k)}" ${k === (value || '') ? 'selected' : ''}>${esc(l)}</option>`).join('');
   const targetOptions = step => `<option value="" disabled ${step.target ? '' : 'selected'}>Choose a card, feature, attack or buff</option>${step.target && !targets.some(t => t.key === step.target) ? `<option selected value="${esc(step.target)}">Missing target</option>` : ''}
@@ -54,7 +54,7 @@ export function routineEditor(model, owner, ref, { fold = '', open = true } = {}
       <details class="session-step-more"><summary>${buff ? (branch ? 'Cost and reminder' : 'Reminder') : `Rolls${branch ? ' and cost' : ''}`}</summary>
         <div class="session-settings-grid">
           ${buff ? '' : `<label>Attacks ${select(step, 'attacks', options(ATTACK_CHOICES, step.attacks), 'Attacks')}</label>
-          ${input(step, 'attackModifier', 'Attack modifier', 'e.g. -5')}${input(step, 'extraAttacks', 'Extra attacks', 'e.g. 1')}${input(step, 'extraDamage', 'Extra damage on each hit', 'e.g. 1d6')}`}
+          ${input(step, 'attackModifier', 'Attack modifier', 'e.g. -5', 'fbox')}${input(step, 'extraAttacks', 'Extra attacks', 'e.g. 1', 'fbox')}${input(step, 'extraDamage', 'Extra damage on each hit', 'e.g. 1d6', 'fbox')}`}
           ${branch ? `<label>Action cost ${select(step, 'action', `<option value="">Normal action cost</option>${options(ACTION_TYPES, step.action)}`, 'Action cost')}</label>` : ''}
           ${input(step, 'note', 'Granted by / reminder')}
         </div>

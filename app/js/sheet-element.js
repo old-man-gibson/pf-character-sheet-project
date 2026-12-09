@@ -116,8 +116,8 @@ import * as palette from './ui/palette.js';
 import { OWN_CHOICE_LABEL, ownChoice, rankRows, searchListHtml, searchRowsHtml } from './ui/search-list.js';
 import { formulaDrawerHtml, formulaDrawerResults } from './ui/formula-drawer.js';
 import * as overview from './ui/panels/overview.js';
+import { renderActionsPanel, bindActionsBuilder } from './ui/panels/actions.js';
 import { bindSessionBoard } from './ui/panels/session.js';
-import { bindClassActions } from './ui/class-actions.js';
 import { bindChains } from './ui/session-chains.js';
 import { sessionRollSpec } from './model/session-rolls.js';
 import { blankBuff } from './model/trackers.js';
@@ -198,6 +198,7 @@ const TABS = [
   ['magic', 'Magic Spheres'],
   ['guile', 'Guile Spheres'],
   ['features', 'Feats & Mythic'],
+  ['actions', 'Actions'],
   ['altTraining', 'Alternate Training'],
   ['gear', 'Equipment'],
   ['crafting', 'Crafting'],
@@ -3903,6 +3904,7 @@ export class CharacterSheetElement extends HTMLElement {
       case 'systabs': return this.#systemManagerPanel();
       case WIZARD_TAB: return wizardUi.renderWizardSystemsPanel(this.#model, this.#ctx({ tabLabels: this.#tabLabels() }));
       case 'features': return this.#featuresPanel();
+      case 'actions': return this.#actionsPanel();
       case 'altTraining': return this.#altTrainingPanel();
       case 'gear': return this.#gearPanel();
       case 'crafting': return this.#craftingPanel();
@@ -4095,6 +4097,8 @@ export class CharacterSheetElement extends HTMLElement {
   /** All three live in ui/panels/lore.js. */
 
   #progressionPanel() { return lore.renderProgressionPanel(this.#model, this.#ctx()); }
+
+  #actionsPanel() { return renderActionsPanel(this.#model, this.#ctx()); }
 
   #lorePanel() { return lore.renderLorePanel(this.#model, this.#ctx()); }
 
@@ -5436,7 +5440,7 @@ export class CharacterSheetElement extends HTMLElement {
       ${forCharacter || !onBar ? '' : `<div class="tabmenu-hide">
         ${m.armed ? '<p class="hint">This tab has content. Hiding it keeps the content.</p>' : ''}
         <button data-tabmenu-hide class="${m.armed ? 'danger armed' : ''}"
-          title="Take this tab off the bar. Show it again from the ™ tab.">${m.armed ? 'Hide anyway' : 'Hide tab'}</button>
+          title="Take this tab off the bar. Show it again from the ï¿½ tab.">${m.armed ? 'Hide anyway' : 'Hide tab'}</button>
       </div>`}
     </div>`;
   }
@@ -6114,9 +6118,11 @@ export class CharacterSheetElement extends HTMLElement {
           const at = this.#model.tabOrder().indexOf(tab.dataset.tabkey);
           if (at < 0) return null;
           // The bar runs across in the top layout and down in the side one;
-          // the manager's rows always run down.
+          // the manager's multi-column grid runs across too.
+          const parentStyle = getComputedStyle(tab.parentElement);
           const across = tab.matches('nav.tabs [data-tabkey]')
-            && getComputedStyle(tab.parentElement).flexDirection !== 'column';
+            ? parentStyle.flexDirection !== 'column'
+            : parentStyle.display === 'grid';
           const after = half(tab, point, across ? 'x' : 'y');
           return { el: tab, cls: side(after), to: at + (after ? 1 : 0) };
         }
@@ -6133,16 +6139,23 @@ export class CharacterSheetElement extends HTMLElement {
 
   #bind() {
     const root = this.shadowRoot;
-    bindClassActions(root,this.#model,()=>this.#render());
-    bindChains(root,this.#model,()=>{this.#rollToast=null;this.#render();});
-    bindSessionBoard(root, this.#model, () => {
-      // Roll references contain card positions. Dismiss before a layout edit
-      // can make the toast's format switch refer to a different option.
+    bindChains(root, this.#model, () => { this.#rollToast = null; this.#render(); });
+    const rerenderActions = () => {
       this.#rollToast = null;
-      // Through the re-render that keeps focus, so a card field edited in
-      // session view keeps the caret.
       this.#rerender(this.shadowRoot.activeElement);
+    };
+    bindSessionBoard(root, this.#model, rerenderActions, {
+      view: this.#view,
+      openTab: (id) => {
+        this.#rollToast = null;
+        const known = this.#tabEntries().find((t) => t.id === id);
+        const onBar = this.#barEntries().some((t) => t.id === id) || FIXED_TABS.has(id) || id === 'systabs';
+        this.#visitTab = onBar || !known ? null : { ...known };
+        this.#tab = id;
+        this.#render();
+      },
     });
+    bindActionsBuilder(root, this.#model, rerenderActions, this.#view);
 
     root.querySelectorAll('[data-tab]').forEach((b) => {
       b.addEventListener('click', () => {

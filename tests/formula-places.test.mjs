@@ -21,6 +21,7 @@ import { formulaPlace, knownPlace, selectorAttribute } from '../app/js/ui/formul
 import { BREAKDOWNS } from '../app/js/model/breakdown.js';
 import { fixtureIds, loadCharacter } from './fixtures.mjs';
 import * as overview from '../app/js/ui/panels/overview.js';
+import * as actions from '../app/js/ui/panels/actions.js';
 import * as feats from '../app/js/ui/panels/feats.js';
 import * as combat from '../app/js/ui/panels/combat.js';
 import * as guile from '../app/js/ui/panels/guile.js';
@@ -98,6 +99,7 @@ const RENDER = {
   overview: (m, c) => overview.renderOverviewPanel(m, c.overview),
   stats: (m) => renderStatsPanel(m, {}),
   features: (m) => feats.renderFeaturesPanel(m, { openText: new Set() }),
+  actions: (m) => actions.renderActionsPanel(m),
   skills: (m, c) => renderSkillsPanel(m, c.skills),
   martial: (m) => combat.renderMartialPanel(m),
   magic: (m) => combat.renderMagicPanel(m),

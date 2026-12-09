@@ -170,6 +170,7 @@ export function executeChainAction(model, raw, pendingId = null) {
     for (const {tracker,amount} of plan.costs) tracker.current = Number(tracker.current)+amount;
     applyGains(model, plan.gains);
     for (const part of run.parts) if (part.buff) switchBuff(model, buffNamed(model, part.buff), !part.buffOff);
+    for (const bf of plan.buffs || []) switchBuff(model, bf.buff, !bf.off);
     model.set('session',next);
     return '';
   });

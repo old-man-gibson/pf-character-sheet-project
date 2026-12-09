@@ -8,6 +8,7 @@ import { timeLeftText } from '../app/js/model/trackers.js';
 import { sessionRollSpec } from '../app/js/model/session-rolls.js';
 import { rollText } from '../app/js/roll20.js';
 import { renderSessionBoard } from '../app/js/ui/panels/session.js';
+import { renderActionsPanel } from '../app/js/ui/panels/actions.js';
 // A follow-up offered after the Use, as a link was before routines.
 const link = l => ({id:'l1',after:'',when:'after',...l});
 const m = new Character(blankDocument({name:'Chains',level:5}));
@@ -180,27 +181,20 @@ console.log('Ability chains: class sources, multi-step groups, one-use overrides
   assert.ok(renderSessionBoard(b).includes('data-session-command="combat-end"'));
   assert.equal(sessionRollSpec(b,'0:routine')?.parts.length || 0,0,'a buff step copies no roll');
 }
-// The editor: one card at a time shows its fields, each section closed on a
-// line that says what it holds, and one control per action type adds a card.
+// The Actions tab builder: shows one selected action at a time with its live
+// preview, blocks, routine steps, and buff duration controls.
 {
   const b = new Character(blankDocument({name:'Builder',level:3}));
   b.data.buffs = [{name:'Haste',on:false,type:'',lasts:'time',duration:'3',unit:'rounds',rounds:'',attack:1,damage:0,ac:0,saves:0,skills:0,initiative:0,note:'',bonuses:[]}];
   b.recompute();
   b.set('session.cards',[{id:'cast',title:'Cast',type:'standard',attackFormula:'5',steps:[{id:'a',after:'',when:'then',target:'buff:Haste'}]},
     {id:'plain',title:'Plain',type:'standard'}]);
-  let html = renderSessionBoard(b);
-  assert.ok(!html.includes('class="session-editor"'),'a card shows no editor until Edit');
-  assert.equal(html.match(/data-session-command="edit"/g).length,2);
-  assert.equal(html.match(/<option value="!blank">/g).length,html.match(/data-session-shortcut=/g).length,'each action type has one add control');
-  b.set('session.folded',{'editor:0':false});
-  html = renderSessionBoard(b);
-  assert.equal(html.match(/class="session-editor"/g).length,1);
-  const readout = name => html.match(new RegExp(`data-session-fold="sec:0:${name}"[^>]*><summary>[^<]*<small>(.*?)</small>`))?.[1];
-  assert.deepEqual(['rolls','details','cost','routine','layout'].map(readout),['Attack +5','None','None','1 step','Automatic width · standalone']);
-  assert.ok(!/data-session-fold="sec:0:\w+"\s+open/.test(html),'sections start closed');
+  let html = renderActionsPanel(b, { act2Selected: 0 });
+  assert.ok(html.includes('act2-workspace') && html.includes('Live Roll20 output'), 'builder draws the master-detail workspace and preview');
+  assert.equal(html.match(/data-act2-select="/g).length, 2, 'left rail lists both actions');
   assert.ok(html.includes('<option value="buff:+">New buff</option>'),'a step can make its buff');
   assert.ok(html.includes('data-item="buffs|0|lasts"') && html.includes('data-item="buffs|0|duration"'),'a step that turns a buff on shows how long it lasts');
   b.set('session.cards.0.steps.0.buffOff',true);
-  assert.ok(!renderSessionBoard(b).includes('data-item="buffs|0|lasts"'),'and one that turns it off does not');
+  assert.ok(!renderActionsPanel(b, { act2Selected: 0 }).includes('data-item="buffs|0|lasts"'),'and one that turns it off does not');
 }
 console.log('Routines: then steps, shared costs, nested branches, the Roll20 copy, cycles, buff steps and the links migration passed');

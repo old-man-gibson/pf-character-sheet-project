@@ -111,5 +111,10 @@ export function blankView() {
     /* Setup guide */
     /** Whether the step's tab shows all its panels rather than the step's own. */
     wizardAll: false,
+
+    /* Actions tab builder state */
+    act2Selected: null,
+    act2Filter: '',
+    act2Format: null,
   };
 }

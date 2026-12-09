@@ -12,16 +12,18 @@ import { actionFeatures } from './action-features.js';
 import { clampTracker, endCombatBuffs, endedText, tickBuffRounds } from './trackers.js';
 import { applyDamage, applyHealing, grantTempHp } from './stats/defenses.js';
 import { reachedClassFeatures } from './progression.js';
+import { hasBlockModel, evaluateActionBlocks } from './action-blocks.js';
 
 export const ACTION_TYPES = [['standard', 'Standard'], ['move', 'Movement'], ['swift', 'Swift'],
   ['immediate', 'Immediate'], ['aoo', 'Attacks of opportunity'], ['full', 'Full round'], ['free', 'Free']];
 export const ACTION_POOLS = ACTION_TYPES.slice(0, 5);
+const UNLIMITED_MAX = /^(unlimited|uncapped|infinite|inf|∞)$/i;
 const count = v => Math.max(0, Math.floor(Number(v) || 0));
 
 export function sessionState(model) {
   const raw = model.data.session || {};
-  return { turn: 1, onTurn: true, spent: {}, maxima: {}, cards: [], folded: {}, pendingSwift: 0,
-    ...raw, spent: { ...raw.spent }, maxima: { ...raw.maxima },
+  return { turn: 1, onTurn: true, spent: {}, maxima: {}, unlimited: {}, cards: [], folded: {}, pendingSwift: 0,
+    ...raw, spent: { ...raw.spent }, maxima: { ...raw.maxima }, unlimited: { ...raw.unlimited },
     cards: Array.isArray(raw.cards) ? raw.cards : [], folded: { ...raw.folded } };
 }
 
@@ -29,13 +31,18 @@ export function actionBudget(model, state = sessionState(model)) {
   const out = {};
   const scope = model.scope();
   for (const [key] of ACTION_POOLS) {
+    const raw = String(state.maxima[key] ?? '1').trim();
+    if (state.unlimited?.[key] || UNLIMITED_MAX.test(raw)) {
+      out[key] = { max: Infinity, remaining: Infinity, unlimited: true, error: '' };
+      continue;
+    }
     let max = 0, error = '';
     try {
-      const result = Number(evaluateFormula(String(state.maxima[key] ?? '1'), scope));
+      const result = Number(evaluateFormula(raw || '1', scope));
       if (!Number.isFinite(result)) throw new Error('Enter a finite number or formula');
       max = count(result + forwarded(model, `actions.${key}`));
     } catch (e) { error = e.message; }
-    out[key] = { max, remaining: Math.max(0, max - count(state.spent[key])), error };
+    out[key] = { max, remaining: Math.max(0, max - count(state.spent[key])), unlimited: false, error };
   }
   if (state.onTurn) out.immediate.remaining = Math.min(out.immediate.remaining, out.swift.remaining);
   return out;
@@ -126,7 +133,7 @@ export function planAction(model, card, state = sessionState(model), budget = ac
   const type = card.type;
   const take = key => {
     if (budget[key].error) throw new Error(`${key}: ${budget[key].error}`);
-    if (!budget[key].remaining) throw new Error(`No ${ACTION_TYPES.find(x => x[0] === key)[1].toLowerCase()} remaining`);
+    if (!budget[key].unlimited && !budget[key].remaining) throw new Error(`No ${ACTION_TYPES.find(x => x[0] === key)[1].toLowerCase()} remaining`);
     next.spent[key] = count(next.spent[key]) + 1;
   };
   try {
@@ -147,29 +154,42 @@ export function planAction(model, card, state = sessionState(model), budget = ac
     }
     // One sum per resource, so two steps that each fit cannot overdraw it together.
     const costs = [];
-    for (const one of [card, ...steps]) {
-      const cost = resourceCost(model, one);
-      if (!cost) continue;
+    const gains = { resources: [], heal: 0, temps: [] };
+    const buffs = [];
+    const addCost = (cost) => {
+      if (!cost || cost.amount <= 0) return;
       const same = costs.find(c => c.tracker === cost.tracker);
-      if (same) same.amount += cost.amount; else costs.push(cost);
+      if (same) same.amount += cost.amount; else costs.push({ tracker: cost.tracker, amount: cost.amount });
+    };
+    const addGainRes = (res) => {
+      if (!res || res.amount <= 0) return;
+      const same = gains.resources.find(g => g.tracker === res.tracker);
+      if (same) same.amount += res.amount; else gains.resources.push({ tracker: res.tracker, amount: res.amount });
+    };
+    for (const one of [card, ...steps]) {
+      if (hasBlockModel(one)) {
+        const ev = evaluateActionBlocks(model, one);
+        const effErr = ev.errors.find(e => /^(Cost|Gain|Healing|Temporary hit points|Buff )/.test(e));
+        if (effErr) throw new Error(effErr);
+        for (const c of ev.effects.costs) addCost(c);
+        for (const g of ev.effects.gains) addGainRes(g);
+        gains.heal += ev.effects.heal;
+        if (ev.effects.tempHp) gains.temps.push({ source: `card:${one.id || one.title || ''}`, amount: ev.effects.tempHp });
+        for (const bf of ev.effects.buffs) buffs.push(bf);
+      } else {
+        addCost(resourceCost(model, one));
+        const gain = cardGains(model, one);
+        addGainRes(gain.resource);
+        gains.heal += gain.heal;
+        if (gain.temp) gains.temps.push({ source: `card:${one.id || one.title || ''}`, amount: gain.temp });
+      }
     }
     for (const { tracker, amount } of costs) {
       // Only a range that does not work blocks a spend; a zone that does not is
       // a matter of how the tracker looks, and + and − spend through it too.
       if (tracker.rangeError || Number(tracker.current) + amount > Number(tracker.max)) throw new Error(`Not enough ${tracker.name}`);
     }
-    // What the Use gives, worked out here so a broken amount stops it whole.
-    const gains = { resources: [], heal: 0, temps: [] };
-    for (const one of [card, ...steps]) {
-      const gain = cardGains(model, one);
-      if (gain.resource) {
-        const same = gains.resources.find(g => g.tracker === gain.resource.tracker);
-        if (same) same.amount += gain.resource.amount; else gains.resources.push(gain.resource);
-      }
-      gains.heal += gain.heal;
-      if (gain.temp) gains.temps.push({ source: `card:${one.id || one.title || ''}`, amount: gain.temp });
-    }
-    return { next, costs, gains, error: '' };
+    return { next, costs, gains, buffs, error: '' };
   } catch (e) { return { error: e.message }; }
 }
 

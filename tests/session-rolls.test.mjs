@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { Character } from '../app/js/model.js';
 import { blankDocument } from '../app/js/convert.js';
 import { sessionRolls, sessionRollSpec } from '../app/js/model/session-rolls.js';
-import { weaponRollSpec } from '../app/js/roll20.js';
+import { weaponRollSpec, rollText } from '../app/js/roll20.js';
 import { renderSessionBoard } from '../app/js/ui/panels/session.js';
+import { renderActionsPanel } from '../app/js/ui/panels/actions.js';
 const doc = blankDocument({ name: 'Action rolls', level: 10 });
 doc.equipment.weapons = [{ name: 'Sword', attackType: 'Melee', dice: '2d6', damageAbility: 'Str', abilityMult: 1, range: 'Melee' }];
 const m = new Character(doc);
@@ -96,4 +97,60 @@ assert.ok(html.includes('session-roll-values'));
 assert.ok(html.includes('5d6'));
 m.set('session.cards.0.targets', '<img src=x onerror=alert(1)>');
 assert.ok(!renderSessionBoard(m).includes('<img src=x'));
-console.log('Session rolls: linked values, conditions, custom formulas, validation, separate rolls and persistence passed');
+
+// Weapon-like custom actions: crit range/mult, damage type, Roll20 queries, and Save/details in Roll20 posts.
+{
+  const blast = {
+    id: 'kb',
+    title: 'Kinetic Blast',
+    type: 'standard',
+    attackFormula: '10 + {?Point-Blank Shot | No, 0 | Yes, 1}',
+    damageFormula: '{floor(level / 2)}d6 + 4 + {?Point-Blank Shot | No, 0 | Yes, 1}',
+    damageType: 'fire',
+    critRange: '19',
+    critMult: 'x3',
+    extraDamage: '{?Burn | None, 0 | +2d6, 2d6}',
+    save: 'Reflex DC {= 10 + level} half',
+    range: '30 ft.',
+    targets: 'One creature',
+    duration: 'Instantaneous',
+    note: 'Deals fire damage.',
+  };
+  m.set('session.cards', [blast]);
+  const r = sessionRolls(m, blast);
+  assert.equal(r.errors.length, 0);
+  assert.equal(r.attack, '+10', 'card face shows first answer');
+  assert.equal(r.damage, '5d6+4', 'card damage shows first answer');
+  assert.equal(r.damageType, 'fire');
+  assert.equal(r.critText, '19-20/x3');
+  assert.equal(r.spec.rolls[0].formula, '1d20cs>19+10+?{Point-Blank Shot|No, 0|Yes, 1}');
+  assert.equal(r.spec.rolls[1].formula, '5d6+4+?{Point-Blank Shot|No, 0|Yes, 1}+?{Burn|None, 0|+2d6, 2d6}');
+  assert.equal(r.spec.rolls[2].label, 'Crit confirm');
+  assert.equal(r.spec.rolls[2].formula, '1d20cs>19+10+?{Point-Blank Shot|No, 0|Yes, 1}');
+  assert.equal(r.spec.rolls[3].label, 'Crit damage (x3)');
+  assert.equal(r.spec.rolls[3].formula, '15d6+12+(?{Point-Blank Shot|No, 0|Yes, 1})*3+?{Burn|None, 0|+2d6, 2d6}');
+  assert.deepEqual(r.spec.queries.map(q => q.label), ['Point-Blank Shot', 'Burn'], 'queries are deduplicated');
+  assert.ok(r.spec.notes.some(n => n.label === 'Damage type' && n.text === 'fire'));
+  assert.ok(r.spec.notes.some(n => n.label === 'Save' && n.text === 'Reflex DC 20 half'));
+  assert.ok(r.spec.notes.some(n => n.label === 'Range' && n.text === '30 ft.'));
+  assert.ok(r.spec.notes.some(n => n.label === 'Notes' && n.text === 'Deals fire damage.'));
+  const pf = rollText(sessionRollSpec(m, '0:all', { 'Point-Blank Shot': '1', Burn: '2d6' }), 'pf');
+  assert.ok(pf.includes('{{attack=[[1d20cs>19+11]]}}'), 'answered query folds into attack bonus');
+  assert.ok(pf.includes('{{damage=[[5d6+5+2d6]]}}'), 'answered damage and extra damage combine cleanly');
+  assert.ok(pf.includes('{{type=fire}}'), 'damage type populates Pathfinder template type');
+  assert.ok(pf.includes('{{crit_damage=[[10d6+10]]}}'), 'crit extra subtracts damage cleanly with unmultiplied rider');
+  assert.ok(pf.includes('Save: Reflex DC 20 half'), 'save/DC travels in Roll20 description');
+  assert.ok(sessionRolls(m, { ...blast, critRange: '25' }).errors.some(e => e.startsWith('Crit range:')), 'invalid crit range reports error');
+  assert.ok(sessionRolls(m, { ...blast, critMult: 'x1' }).errors.some(e => e.startsWith('Crit multiplier:')), 'invalid crit mult reports error');
+
+  // Save-only actions (no attack or damage roll) still produce a Roll20 post and Copy button.
+  const saveOnly = { id: 'so', title: 'Entangling Infusion', type: 'standard', save: 'Reflex DC {= 10 + level}', duration: '1 minute', note: 'Target is entangled.' };
+  m.set('session.cards', [saveOnly]);
+  const spec = sessionRollSpec(m, '0:all');
+  assert.ok(spec && spec.rolls.length === 0 && spec.notes.length === 3, 'save-only action produces a notes-only roll spec');
+  const post = rollText(spec, 'template');
+  assert.ok(post.includes('{{Save=Reflex DC 20}}') && post.includes('{{Notes=Target is entangled.}}'));
+  assert.ok(renderActionsPanel(m).includes('Copy for Roll20'), 'actions tab shows Copy for Roll20 for save-only actions');
+  assert.ok(renderSessionBoard(m).includes('Copy for Roll20'), 'session board shows Copy for Roll20 for save-only actions');
+}
+console.log('Session rolls: linked values, conditions, custom formulas, crit, queries, save posts, validation, separate rolls and persistence passed');

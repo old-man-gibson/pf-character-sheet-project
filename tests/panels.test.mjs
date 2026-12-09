@@ -31,6 +31,7 @@ import { blankDocument } from '../app/js/convert.js';
 import { Character, setOptionCatalogues } from '../app/js/model.js';
 import { hasFixtures, fixtureIds, loadCharacter } from './fixtures.mjs';
 import * as overview from '../app/js/ui/panels/overview.js';
+import * as actions from '../app/js/ui/panels/actions.js';
 import * as combat from '../app/js/ui/panels/combat.js';
 import * as guile from '../app/js/ui/panels/guile.js';
 import * as subsystems from '../app/js/ui/panels/subsystems.js';
@@ -154,6 +155,7 @@ const panelsWith = (CTX) => [
   ['Formulas', (m) => admin.renderFormulaPanel(m, CTX)],
   ['Formula Audit', (m) => admin.renderAuditPanel(m, CTX)],
   ['Feats & Mythic', (m) => feats.renderFeaturesPanel(m, CTX)],
+  ['Actions', (m) => actions.renderActionsPanel(m, CTX)],
   ['Technique List', (m) => techniques.renderTechniqueListPanel(m, CTX)],
   ['AutoTechnique', (m) => techniques.renderAutoTechniquePanel(m, CTX)],
   ['Auto-Cooking', (m) => techniques.renderCookingPanel(m, CTX)],

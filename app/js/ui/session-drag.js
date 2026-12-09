@@ -8,7 +8,7 @@ import { bindDrag, half } from './drag.js';
  * what is here is only where a card may land.
  */
 export function bindSessionDrag(root, model, render) {
-  const board = root.querySelector('.session-board');
+  const board = root.querySelector('.session-board, .actions-builder');
   if (!board) return;
   bindDrag({
     handles: board.querySelectorAll('[data-session-drag]'),

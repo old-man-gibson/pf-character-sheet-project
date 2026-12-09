@@ -68,7 +68,7 @@ export { SCHEMA_VERSION };
  * workbook worksheet is `sys:<its name>`.
  */
 export const DEFAULT_TAB_ORDER = [
-  'overview', 'stats', 'lore', 'skills', 'progression', 'features', 'altTraining', 'trackers', 'gear',
+  'overview', 'stats', 'lore', 'skills', 'progression', 'features', 'actions', 'altTraining', 'trackers', 'gear',
 ];
 
 export const PROFICIENCY_LISTS = {

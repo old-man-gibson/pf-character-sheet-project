@@ -92,25 +92,27 @@ export function renderSystemManagerPanel(model, ctx) {
         data-tabcolor-label="${esc(e.label)}"${hex ? ` style="background:${hex}"` : ''}
         title="${esc(hex ? `Color: ${hex}` : 'Set this tab’s color')}" aria-label="Color ${esc(e.label)}"></button>`;
     };
-    const barRow = (e, i) => `<div class="item statline tabrow" data-tabkey="${esc(e.key)}">
-      <span class="label pair" style="flex:1">
-        <span class="grip" data-tabdrag title="Drag to reorder" aria-hidden="true">⋮⋮</span>
-        ${name(e)} ${badges(e)}
-      </span>
-      <span class="value pair">
-        ${colorBtn(e)}
-        <button data-action="tab-move" data-key="${esc(e.key)}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(e.label)} left" title="Move left">↑</button>
-        <button data-action="tab-move" data-key="${esc(e.key)}" data-dir="1" ${i === bar.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(e.label)} right" title="Move right">↓</button>
-        <button data-action="tab-hide" data-key="${esc(e.key)}" ${bar.length === 1 ? 'disabled' : ''}>Hide</button>
-        ${del(e)}
-      </span>
+    const barRow = (e, i) => `<div class="item tabrow tabcard" data-tabkey="${esc(e.key)}">
+      <div class="tabcard-top">
+        <span class="tabcard-name"><span class="grip" data-tabdrag title="Drag to reorder" aria-hidden="true">⋮⋮</span>${name(e)}</span>
+        <span class="tabcard-actions">${colorBtn(e)}<button data-action="tab-hide" data-key="${esc(e.key)}" ${bar.length === 1 ? 'disabled' : ''}>Hide</button>${del(e)}</span>
+      </div>
+      <div class="tabcard-sub">
+        <span class="tabcard-status">${badges(e)}</span>
+        <span class="tabcard-pos">
+          <button data-action="tab-move" data-key="${esc(e.key)}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(e.label)} left" title="Move left">←</button>
+          <button data-action="tab-move" data-key="${esc(e.key)}" data-dir="1" ${i === bar.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(e.label)} right" title="Move right">→</button>
+        </span>
+      </div>
     </div>`;
-    const offRow = (e) => `<div class="item statline">
-      <span class="label pair" style="flex:1">${name(e)} ${badges(e)}</span>
-      <span class="value pair">
-        <button data-action="tab-show" data-key="${esc(e.key)}">Show</button>
-        ${del(e)}
-      </span>
+    const offRow = (e) => `<div class="item tabcard">
+      <div class="tabcard-top">
+        <span class="tabcard-name">${name(e)}</span>
+        <span class="tabcard-actions">${colorBtn(e)}<button data-action="tab-show" data-key="${esc(e.key)}">Show</button>${del(e)}</span>
+      </div>
+      <div class="tabcard-sub">
+        <span class="tabcard-status">${badges(e)}</span>
+      </div>
     </div>`;
 
     const mode = model.viewMode();
@@ -121,13 +123,13 @@ export function renderSystemManagerPanel(model, ctx) {
           Switch to ${mode === 'session' ? 'build' : 'session'} view</button>
       </h3>
       <p class="hint">
-        The tabs on the bar, in order. Drag a row, or a tab on the bar, to reorder.
-        <strong>Hide</strong> moves a tab to the lists below and keeps its data. The swatch on
-        each row sets that tab's color and name; right-clicking the tab does the same. The color
-        and name show on both bars. Each view has its own bar. The <em>build</em> view starts
-        with Overview, Stats, Lore, Skills, Progression, Feats &amp; Mythic, Alternate Training,
-        Trackers and Equipment, <em>plus every sub-system this character uses</em>. The
-        <em>session</em> view starts with only those sub-systems.
+        The tabs on the bar, in order. Drag a tab here or on the bar to reorder.
+        <strong>Hide</strong> moves a tab to the lists below and keeps its data. The swatch sets
+        that tab's color and name; right-clicking the tab does the same. Each view has its own
+        bar. The <em>build</em> view starts with Overview, Stats, Lore, Skills, Progression,
+        Feats &amp; Mythic, Actions, Alternate Training, Trackers, and Equipment, plus any
+        sub-system this character uses. The <em>session</em> view starts with only those
+        sub-systems.
         <button data-action="tab-reset">Reset this view's bar</button>
       </p>
       <div class="rowlist tabbar-list">
@@ -142,7 +144,7 @@ export function renderSystemManagerPanel(model, ctx) {
         worksheets. <em>In use</em> means the sub-system has data for this character.
         <em>Marked</em> means a class on the Overview uses the system but its tab is still empty.
       </p>
-      <div class="rowlist">
+      <div class="rowlist tabbar-list">
         ${hidden.map(offRow).join('') || '<p class="empty">Every tab is on the bar.</p>'}
       </div>
     </section>
@@ -153,7 +155,7 @@ export function renderSystemManagerPanel(model, ctx) {
         Uncommon systems: Cardcasting, Technique List and AutoTechnique. These stay off the bar
         unless the character uses them.
       </p>
-      <div class="rowlist">
+      <div class="rowlist tabbar-list">
         ${weird.map(offRow).join('') || '<p class="empty">All of these are on the bar.</p>'}
       </div>
     </section>
