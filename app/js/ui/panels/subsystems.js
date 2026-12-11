@@ -2693,10 +2693,8 @@ function companionTemplatesPanel(model, cc) {
     const { p, b, sn, ctx } = cc;
     const list = `${p}.templates`;
     const rows = b.templates || [];
-    const kindOf = (at, tp) => `<div class="fieldgrid two">
-      ${field('Kind', select(`${at}.type`, tp.type || '', [[SIMPLE_TEMPLATE, 'Simple class template']], 'Template'))}
-      ${tp.type === SIMPLE_TEMPLATE ? field('+4 to', abilitySelect(`${at}.abilityBonus`, tp.abilityBonus)) : ''}
-    </div>`;
+    const plusFour = (at, tp) => (tp.type === SIMPLE_TEMPLATE
+      ? field('+4 to', abilitySelect(`${at}.abilityBonus`, tp.abilityBonus)) : '');
     return `<section class="panel span2">
       <h3>Templates <span class="badge">${rows.length}</span></h3>
       <div>${addButton(list, 'Add template', { ...BLANK_TEMPLATE, name: '' })}</div>
@@ -2704,7 +2702,7 @@ function companionTemplatesPanel(model, cc) {
         A simple class template’s level is <code>${esc(sn)}.template.level</code>.</p>
     </section>
     ${rows.map((tp, ti) => templateSection(model, ctx, `${list}.${ti}`, tp, {
-    list, index: ti, extra: kindOf(`${list}.${ti}`, tp),
+    list, index: ti, kinds: [[SIMPLE_TEMPLATE, 'Simple class template']], extra: plusFour(`${list}.${ti}`, tp),
   })).join('')}`;
   }
 

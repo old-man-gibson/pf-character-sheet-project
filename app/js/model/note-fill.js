@@ -16,14 +16,18 @@
  * The rule is the talents' and is the same everywhere: only a note that is
  * empty, only from a name a pack knows. Each list is filled on its own, so
  * filling one never touches another. A template has no note: one with no
- * abilities takes the pack's text as its first ability.
+ * abilities takes the pack's text as its first ability, its Rebuild Rules
+ * written out as bonuses (withRebuildFormulas in model/templates.js).
  */
-import { abilityTextKey, addedAbilitiesOf, companionAbilityText, takesArchetypes } from '../companions.js';
+import {
+  SIMPLE_TEMPLATE, abilityTextKey, addedAbilitiesOf, companionAbilityText, takesArchetypes,
+} from '../companions.js';
 import { isAntihero, occupationFeatInPlay, specialtyInPlay, vmcTakesSlot } from './campaign.js';
 import { emit } from './events.js';
 import { featLevel } from './feats.js';
 import { blankTalentNotes, fillTalentNotes } from './spheres.js';
 import { featDetails, packTemplate, packTrait } from './subsystems/catalogues.js';
+import { TEMPLATE_KINDS, withRebuildFormulas } from './templates.js';
 import { markUndo } from './undo.js';
 
 const TALENT_SCOPES = new Set(['combat', 'magic', 'guile', 'altTraining']);
@@ -79,16 +83,35 @@ function traitRow(row, id, field) {
   };
 }
 
-/** A template as a fillable row: empty while it has no abilities. */
-function templateRow(row, id) {
+/**
+ * A template as a fillable row: empty while it has no abilities. The pack's
+ * Rebuild Rules are written out as bonuses on `prefix`, the companion's name
+ * with its dot or '' for the character, and a template the pack calls simple
+ * is marked as one where the row has no kind yet.
+ */
+function templateRow(row, id, prefix) {
   if (!row || typeof row !== 'object' || blank(row.name)) return null;
   const has = Array.isArray(row.features) && row.features.length > 0;
+  const entry = packTemplate(row.name);
   return {
     id,
     note: has ? 'abilities' : '',
-    text: String(packTemplate(row.name)?.text ?? '').trim(),
-    write: (text) => { row.features = [{ name: String(row.name).trim(), type: null, text, tables: [], children: [] }]; },
+    text: String(entry?.text ?? '').trim(),
+    write: (text) => {
+      // A simple class template's +4 is the one picked on the row.
+      const body = withRebuildFormulas(text, { prefix, scores: row.type !== SIMPLE_TEMPLATE });
+      row.features = [{ name: String(row.name).trim(), type: null, text: body, tables: [], children: [] }];
+      if (!row.type && entry?.simple) row.type = TEMPLATE_KINDS[0][0];
+    },
   };
+}
+
+/** What a template list's bonuses are aimed at: a companion's id, or the character. */
+function templatePrefix(d, path) {
+  const [kind, index, rest] = String(path).split('.');
+  if (rest !== 'templates') return '';
+  const b = d[kind]?.[Number(index)];
+  return b && typeof b === 'object' ? `${b.id || kind}.` : '';
 }
 
 /** What a scope's Fill step is called in the undo list. */
@@ -112,7 +135,10 @@ function noteRows(model, scope) {
     return (model.list(path) || []).map((row, i) => (taken(row) ? null : featRow(row, i, field))).filter(Boolean);
   }
   if (kind === 'traits') return (model.list(path) || []).map((row, i) => traitRow(row, i, field)).filter(Boolean);
-  if (kind === 'templates') return (model.list(path) || []).map((row, i) => templateRow(row, i)).filter(Boolean);
+  if (kind === 'templates') {
+    const prefix = templatePrefix(d, path);
+    return (model.list(path) || []).map((row, i) => templateRow(row, i, prefix)).filter(Boolean);
+  }
   if (kind === 'abilities') {
     const [list, index] = path.split('.');
     const b = d[list]?.[Number(index)];

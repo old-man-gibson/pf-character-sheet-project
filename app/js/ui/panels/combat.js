@@ -24,7 +24,7 @@ import { countsTowardLine } from '../counts-toward.js';
 import { fillNotesButton, noteField, noteFillAttrs, talentCell, talentLegend } from '../talents.js';
 import { rollButton } from '../roll.js';
 import {
-  TEMPLATE_TYPES, getPath, templatesAvailable, sphereForwardKey, sphereNames, trackSphereNames, trackTalentSide, TRAINING_SIDES, sideSphereNames,
+  TEMPLATE_KINDS, TEMPLATE_TYPES, getPath, templatesAvailable, sphereForwardKey, sphereNames, trackSphereNames, trackTalentSide, TRAINING_SIDES, sideSphereNames,
 } from '../../model.js';
 import {
   COMBAT_SPHERES, MAGIC_BONUS_BOXES, SP_PER_TEMP_ESSENCE, TALENT_RATE_OPTIONS, TRACK_SPHERE_LABELS, TRACK_SPHERE_NOUNS, TRACK_SPHERE_SIDES, fmt, mergeLayout, parseLadderRule,
@@ -693,12 +693,12 @@ const tpath = (ti) => (typeof ti === 'number' ? `templates.${ti}` : String(ti));
 
 /**
  * One template as a panel: its name, links and abilities. `list` and `index`
- * say which list its remove button takes it from; `extra` is markup drawn
- * under the heading. The name box suggests the packs' creature templates,
+ * say which list its remove button takes it from. Every template has a Kind;
+ * `kinds` adds to the ones it can be and `extra` is a field drawn beside it. The name box suggests the packs' creature templates,
  * and a template with no abilities takes the text of the one it is named
  * (the `templates` scope in model/note-fill.js).
  */
-export function templateSection(model, ctx, ti, tp, { list = 'templates', index = ti, extra = '' } = {}) {
+export function templateSection(model, ctx, ti, tp, { list = 'templates', index = ti, kinds = [], extra = '' } = {}) {
     const at = tpath(ti);
     const features = tp.features || [];
     const names = templatesAvailable().length ? `templates:${at}` : '';
@@ -709,7 +709,10 @@ export function templateSection(model, ctx, ti, tp, { list = 'templates', index 
           ${tp.tab ? `<span class="badge">from “${esc(tp.tab)}”</span>` : ''}
           ${removeButton(list, index, { what: 'template' })}
         </h3>
-        ${extra}
+        <div class="fieldgrid two">
+          ${field('Kind', select(`${at}.type`, tp.type || '', [...TEMPLATE_KINDS, ...kinds], 'Template'))}
+          ${extra}
+        </div>
         <div class="fieldgrid two">
           ${field('Template link', linkField(text(`${at}.link`, tp.link, 'https://…'), tp.link))}
           ${field('Approval link', linkField(text(`${at}.approvalLink`, tp.approvalLink, 'https://…'), tp.approvalLink))}

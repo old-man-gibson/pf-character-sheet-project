@@ -397,3 +397,78 @@ export function removeTemplateTableColumn(model, path, index) {
   emit(model, { type: 'set', path: `${path}.columns`, value: table.columns });
   return model;
 }
+
+/* ------------------------------------------------------------------ *
+ * A pack template's rules as formulas.
+ *
+ * A creature template's page ends in a "Rebuild Rules:" line written in the
+ * stat block's own shorthand: "AC increase natural armor by +2; Ability
+ * Scores +4 Str, -2 Dex". The numbers it states plainly are written out as
+ * the bonuses a player would type, beside the words that state them, so the
+ * template applies itself and every bonus is there to read and change.
+ * ------------------------------------------------------------------ */
+
+/** What a template can be marked as. Blank is a template of neither kind. */
+export const TEMPLATE_KINDS = [['simple', 'Simple template'], ['greater', 'Greater template']];
+
+const ABILITY_WORDS = {
+  str: 'str', strength: 'str', dex: 'dex', dexterity: 'dex', con: 'con', constitution: 'con',
+  int: 'int', intelligence: 'int', wis: 'wis', wisdom: 'wis', cha: 'cha', charisma: 'cha',
+};
+
+/** A number as the books print it: a hyphen, an en dash or a minus sign. */
+const SIGNED = '[+\\-–−]';
+const signed = (s) => Number(String(s).replace(/[–−]/, '-').replace('+', ''));
+
+const bonus = (dest, n, type = '') => `{${dest} ${n < 0 ? '-=' : '+='} ${Math.abs(n)}${type}}`;
+
+/**
+ * A natural armor bonus. The character's AC takes it by its type; a
+ * companion's goes on its armor class and its flat-footed one, not touch.
+ */
+const naturalBonus = (n, prefix) => (prefix
+  ? `${bonus(`${prefix}ac.total`, n)} ${bonus(`${prefix}ac.flatFooted`, n)}`
+  : bonus('ac.natural', n));
+
+/** "natural armor bonus increases by 1", "reduce natural armor by -2". */
+const NATURAL = new RegExp(`(increase|reduce)?\\s*natural armou?r(?: bonus)?(?: (increases|decreases))? by (${SIGNED}?\\d+)`, 'gi');
+
+/** One term of the Ability Scores clause, as its bonuses; '' where it states a choice. */
+function scoreBonuses(term, prefix) {
+  const m = new RegExp(`^\\s*(?:and\\s+)?(${SIGNED}\\d+)\\s+(?:(\\w+) bonus to\\s+|to\\s+)?(.+?)\\s*$`, 'i').exec(term);
+  if (!m) return '';
+  const n = signed(m[1]);
+  const what = m[3].replace(/\(.*$/, '').trim();
+  if (/^natural armou?r/i.test(what)) return naturalBonus(n, prefix);
+  if (/\bor\b/i.test(what)) return '';
+  const keys = /^all ability scores/i.test(what) ? ['str', 'dex', 'con', 'int', 'wis', 'cha']
+    : what.split(/\s*,\s*|\s+and\s+/).map((w) => ABILITY_WORDS[w.toLowerCase()]);
+  if (!keys.length || keys.some((k) => !k)) return '';
+  // A typed bonus keeps its type on the character, where types stack by rule.
+  const type = !prefix && m[2] ? ` as ${m[2].toLowerCase()}` : '';
+  return keys.map((k) => bonus(`${prefix}${k}.score`, n, type)).join(' ');
+}
+
+/**
+ * A template's text with its Rebuild Rules written out as bonuses.
+ *
+ * `prefix` is a companion's name with its dot (`eidolon.`), or '' for the
+ * character. `scores: false` leaves the ability scores alone, for a simple
+ * class template whose +4 is picked on the row. Text with no Rebuild Rules
+ * line comes back as it was.
+ */
+export function withRebuildFormulas(text, { prefix = '', scores = true } = {}) {
+  const src = String(text ?? '');
+  const m = /Rebuild Rules:[^\n]*/i.exec(src);
+  if (!m) return src;
+  let line = m[0];
+  if (scores) {
+    line = line.replace(/(Ability Scores\s+)([^;.\n]*)/i, (hit, head, body) => head + body.split(',')
+      .map((term) => { const f = scoreBonuses(term, prefix); return f ? `${term} ${f}` : term; }).join(','));
+  }
+  line = line.replace(NATURAL, (hit, verb, verbs, n) => {
+    const down = /reduce/i.test(verb || '') || /decreases/i.test(verbs || '');
+    return `${hit} ${naturalBonus(down ? -Math.abs(signed(n)) : signed(n), prefix)}`;
+  });
+  return src.slice(0, m.index) + line + src.slice(m.index + m[0].length);
+}
