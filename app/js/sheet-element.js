@@ -6587,6 +6587,14 @@ export class CharacterSheetElement extends HTMLElement {
       });
     });
 
+    root.querySelectorAll('select[data-defcol-add]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        if (!sel.value) return;
+        this.#model.addDefenceColumn(sel.dataset.defcolAdd, sel.value);
+        this.#render();
+      });
+    });
+
     // The picker beside a card's Dice field, or its damage types: what it
     // picked joins the field -- as a roll, or as one more word in a list.
     root.querySelectorAll('select[data-append]').forEach((sel) => {
@@ -9243,6 +9251,13 @@ export class CharacterSheetElement extends HTMLElement {
         break;
       case 'remove-ability-column':
         this.#model.removeAbilityColumn(button?.dataset.table, Number(button?.dataset.col));
+        this.#render();
+        break;
+      case 'remove-defence-column':
+        this.#model.removeDefenceColumn(
+          button?.dataset.table,
+          button?.dataset.key ? { key: button.dataset.key } : { index: Number(button?.dataset.col) },
+        );
         this.#render();
         break;
       case 'add-track':

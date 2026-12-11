@@ -3425,12 +3425,19 @@ p.hint.repeatrule {
 p.hint.repeatrule strong { color: var(--cs-muted); }
 
 /* ---------- typed save / AC bonuses ---------- */
-/* Sixteen columns of small numbers: the headers set the width, so they are the
-   thing to keep tight. The reconciling Sheet column is banded off the rest. */
+/* Compact by default; players add bonus-type columns as needed. Without
+   `min-width: 0`, the general `table.build` 26rem floor stretches a two-column
+   table and inflates the read-only ABP column. */
+.tablewrap > table.build.bonusgrid { min-width: 0; }
+table.build.bonusgrid { width: auto; }
+table.build.bonusgrid th.owncol, table.build.bonusgrid td.owncol { width: 4.4rem; min-width: 4.4rem; }
 table.bonusgrid th { font-size: 0.6rem; letter-spacing: 0.02em; }
 table.bonusgrid td { padding: 2px 3px; }
-table.bonusgrid .xf input { font-size: 0.76rem; text-align: center; }
-table.bonusgrid .xf-view { text-align: center; }
+table.bonusgrid .xf input,
+table.bonusgrid .xf-view,
+table.bonusgrid input.ro { font-size: 0.76rem; text-align: center; }
+table.bonusgrid input.ro { display: block; width: 4.4rem; min-width: 0; box-sizing: border-box; }
+table.colsized.bonusgrid td > input.ro:only-child { width: 100%; }
 table.bonusgrid td.total { font-size: 0.95rem; }
 
 /* ---------- skill names and their variants ---------- */

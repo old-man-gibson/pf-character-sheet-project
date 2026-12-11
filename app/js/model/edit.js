@@ -8,7 +8,10 @@
  * for that domain instead.
  */
 
-import { GAME_SYSTEMS, cleanSkillVariant } from '../rules.js';
+import {
+  GAME_SYSTEMS, bonusColumnName, cleanSkillVariant, defenceColumnKey, defenceColumns,
+  holdsBonusValue, isCoreDefenceColumn,
+} from '../rules.js';
 import { emptiesTrialTier } from './campaign.js';
 import { DEFAULT_TAB_ORDER, PROFICIENCY_LISTS, blankProficiencies, buildDefaultTabs } from './document.js';
 import { normalizeHex } from '../tracker-style.js';
@@ -21,6 +24,31 @@ import { markUndo, rowLabel } from './undo.js';
 import { walletEntry } from './stats/wealth.js';
 import { getPath, setPath, skillKey } from './util.js';
 
+const SAVE_BONUS_PATH = /^saves\.(?:fortitude|reflex|will)\.bonuses\.([a-zA-Z0-9_]+)$/;
+const AC_BONUS_PATH = /^defenses\.acBonuses\.([a-zA-Z0-9_]+)$/;
+
+/**
+ * Keep a non-core save or AC bonus column visible after the player edits one of
+ * its cells (including setting a previously filled cell to 0), so an existing
+ * sheet's column never vanishes while being edited. Removing it with × clears it.
+ */
+function keepEditedDefenceColumn(data, path, value) {
+  const sm = SAVE_BONUS_PATH.exec(path);
+  const am = sm ? null : AC_BONUS_PATH.exec(path);
+  if (!sm && !am) return;
+  const table = sm ? 'saves' : 'ac';
+  const key = (sm || am)[1];
+  if (defenceColumnKey(table, key) !== key || isCoreDefenceColumn(table, key)) return;
+  const had = table === 'saves'
+    ? ['fortitude', 'reflex', 'will'].some((sk) => holdsBonusValue(data.saves?.[sk]?.bonuses?.[key]))
+    : holdsBonusValue(data.defenses?.acBonuses?.[key]);
+  if (!had && !holdsBonusValue(value)) return;
+  const existing = defenceColumns(data, table);
+  if (existing.some((col) => defenceColumnKey(table, col) === key)) return;
+  const all = data.defenceColumns || (data.defenceColumns = {});
+  (Array.isArray(all[table]) ? all[table] : (all[table] = [])).push({ type: bonusColumnName(key) });
+}
+
 /**
  * Update any field by path and recompute.
  * Used by every input in the UI, so it is the single write entry point.
@@ -32,6 +60,7 @@ export function setValue(model, path, value) {
   // taken stays what it was -- and healing them gives the points back.
   const conHarm = /^abilities\.con\.(damage|drain)$/.test(path) && !!model.data.hp;
   const maxBefore = conHarm ? (void model.hpState, model.hpMax) : 0;
+  keepEditedDefenceColumn(model.data, path, value);
   setPath(model.data, path, path === 'wealth.current' ? walletEntry(model.data, value) : value);
   model.recompute();
   if (conHarm) {

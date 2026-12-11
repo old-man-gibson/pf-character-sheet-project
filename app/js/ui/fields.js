@@ -60,7 +60,7 @@ export function autoNum(binding, value, {
 
 /** A value that is read, not typed: same box as a field, but shown as derived. */
 export function roField(value, title = '', extra = '') {
-  return `<input type="text" class="ro" value="${esc(value ?? '')}" readonly tabindex="-1"
+  return `<input type="text" size="1" class="ro" value="${esc(value ?? '')}" readonly tabindex="-1"
       ${title ? `title="${esc(title)}"` : ''} ${extra}>`;
 }
 

@@ -13,7 +13,7 @@ import {
   FORWARD_STATS, MANEUVER_FIELDS, SAVE_BONUS_TYPES, SHEET_ALIASES, armorParts, gearBonusToken, skillLabel,
   ABP_DEFENCE_CAP, abpPair, abpPairReason, buildColumnsByType, columnTypes, isClassSkill, statMod, withOwnColumns,
   ABILITY_COLUMN_TABLES, AC_PART_TYPES, BONUS_TYPES, abilityColumns, acPartReach, acReachOf, acTypeReachesCmd,
-  baseType, bonusColumnName, bonusTypeKey,
+  baseType, bonusColumnName, bonusTypeKey, customDefenceColumns,
 } from '../rules.js';
 import { deathThreshold, effectiveMythicTier, fmt, mythicPowerUses, surgeDie } from '../rules.js';
 import {
@@ -116,9 +116,21 @@ function partScope(parts, family, best) {
  * `saves.will` go on being the number it has always been (see carriesTotal in
  * formula.js) rather than becoming an object the day it grew parts.
  */
+function customDefenceScope(c, table, rowKey) {
+  const out = {};
+  for (const { col, key } of customDefenceColumns(c, table)) {
+    if (!key || !/^[a-z]\w*$/.test(key)) continue;
+    const v = Number(col.resolved?.[rowKey]) || 0;
+    if (key in out) out[key] = Math.max(out[key], v);
+    else out[key] = v;
+  }
+  return out;
+}
+
 function saveScope(c, key) {
   const sv = c.saves?.[key] || {};
   return {
+    ...customDefenceScope(c, 'saves', key),
     ...bonusColumns(sv.bonusesResolved, SAVE_BONUS_TYPES),
     base: Number(sv.base) || 0,
     ability: statMod(c, sv.stat1, sv.stat2),
@@ -239,6 +251,7 @@ export function characterScope(model) {
     // `ac.maxDex` is the lowest cap of what is worn, 99 when nothing caps it;
     // `ac.acp` the armour check penalty of all of it, as the skills take it.
     ac: {
+      ...customDefenceScope(c, 'ac', 'value'),
       ...bonusColumns(c.defenses.acBonusesResolved, AC_BONUS_TYPES),
       ...Object.fromEntries(worn.shields.map((v, i) => [`shield${i + 1}`, v])),
       armor: {
@@ -1413,10 +1426,18 @@ export function typedColumns(model, key) {
     return out;
   };
   const save = /^saves\.(fortitude|reflex|will)$/.exec(key);
-  if (save) return row(c.saves?.[save[1]]?.bonusesResolved, SAVE_COLUMN_TYPES, SAVE_BONUS_TYPES);
+  if (save) {
+    const base = row(c.saves?.[save[1]]?.bonusesResolved, SAVE_COLUMN_TYPES, SAVE_BONUS_TYPES);
+    const own = customDefenceColumns(c, 'saves').map(({ col, key: type }) => ({ type, value: col.resolved?.[save[1]] }));
+    return withOwnColumns(base, own);
+  }
   const ac = { 'ac.total': null, 'ac.touch': 'touch', 'ac.flatFooted': 'flatFooted', 'ac.cmd': 'cmd' };
   if (key in ac) {
-    const out = row(c.defenses?.acBonusesResolved, AC_COLUMN_TYPES, AC_BONUS_TYPES, ac[key]);
+    let out = row(c.defenses?.acBonusesResolved, AC_COLUMN_TYPES, AC_BONUS_TYPES, ac[key]);
+    if (key !== 'ac.cmd') {
+      const own = customDefenceColumns(c, 'ac').map(({ col, key: type }) => ({ type, value: col.resolved?.value }));
+      out = withOwnColumns(out, own);
+    }
     // A gear row's "Natural Armor" arrives as `natural` now (bonusTypeKey);
     // `natural_armor` is what it used to arrive as, kept for text written so.
     if ('natural' in out) out.natural_armor = out.natural;

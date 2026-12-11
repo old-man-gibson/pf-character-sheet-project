@@ -1641,6 +1641,119 @@ export const AC_BONUS_TYPES = bonusRow([
   'circumstance', 'insight', 'luck', 'morale', 'sacred', 'profane', 'untyped', 'size', 'template', 'sheet',
 ], 'ac');
 
+/** The two defence tables a player can add bonus type columns to on the Stats tab. */
+export const DEFENCE_COLUMN_TABLES = ['saves', 'ac'];
+
+/** Always-shown columns on the Save and AC bonus tables (ABP columns hide when ABP is off). */
+export const SAVE_CORE_COLUMNS = ['abpResistance', 'resistance', 'insight', 'luck', 'trait', 'racial'];
+export const AC_CORE_COLUMNS = [
+  'abpDeflection', 'deflection', 'abpNatural', 'enhancedNatural', 'natural', 'enhancement', 'dodge', 'insight', 'luck',
+];
+
+const SAVE_KNOWN_KEYS = new Set(SAVE_BONUS_TYPES.map(([k]) => k));
+const AC_KNOWN_KEYS = new Set(AC_BONUS_TYPES.map(([k]) => k));
+const SAVE_CORE_SET = new Set([...SAVE_CORE_COLUMNS, 'sheet']);
+const AC_CORE_SET = new Set([...AC_CORE_COLUMNS, 'sheet']);
+
+/** The bonus-type columns added to the Save or AC table, as saved (empty list when none). */
+export function defenceColumns(data, table) {
+  const list = data?.defenceColumns?.[table];
+  return Array.isArray(list) ? list : [];
+}
+
+/**
+ * The built-in column key a defence column names, or '' when it is a custom
+ * bonus type. Core/ABP/sheet keys return their key too so callers can avoid
+ * duplicating an always-shown column.
+ */
+export function defenceColumnKey(table, colOrType) {
+  const raw = typeof colOrType === 'string' ? colOrType : colOrType?.type;
+  const key = bonusTypeKey(raw);
+  if (!key) return '';
+  const known = table === 'ac' ? AC_KNOWN_KEYS : SAVE_KNOWN_KEYS;
+  return known.has(key) ? key : '';
+}
+
+/** Whether a built-in column key is always shown (core or reconciling Sheet) and cannot be removed. */
+export const isCoreDefenceColumn = (table, key) => (table === 'ac' ? AC_CORE_SET : SAVE_CORE_SET).has(key);
+
+/**
+ * Whether a save or AC bonus cell holds something: a number other than 0, or
+ * any formula text (even one that currently resolves to 0). Blank and 0 are
+ * what an empty or cleared cell holds.
+ */
+export function holdsBonusValue(v) {
+  if (typeof v === 'string') {
+    const s = v.trim();
+    return s !== '' && Number(s) !== 0;
+  }
+  if (v === null || v === undefined) return false;
+  const n = Number(v);
+  return !Number.isNaN(n) && n !== 0;
+}
+
+/**
+ * The bonus types offered by "+ Bonus type" on the Save or AC table: every
+ * built-in bonus type on that table, minus core columns and any already shown.
+ * As `[key, name, short]`, in BONUS_TYPES' order.
+ */
+export function defenceColumnChoices(table, taken = []) {
+  const known = table === 'ac' ? AC_KNOWN_KEYS : SAVE_KNOWN_KEYS;
+  const core = table === 'ac' ? AC_CORE_SET : SAVE_CORE_SET;
+  const have = new Set(taken.map((k) => bonusTypeKey(k)));
+  return Object.entries(BONUS_TYPES)
+    .filter(([key]) => known.has(key) && !core.has(key) && !have.has(key))
+    .map(([key, t]) => [key, t.name, t.short]);
+}
+
+/** Custom (non-built-in) columns on a Save or AC table, with their index in `defenceColumns[table]`. */
+export function customDefenceColumns(data, table) {
+  const out = [];
+  defenceColumns(data, table).forEach((col, index) => {
+    if (!col || typeof col !== 'object') return;
+    if (defenceColumnKey(table, col)) return;
+    const name = abilityColumnName(col);
+    const key = bonusTypeKey(col.type);
+    out.push({ col, index, key, name });
+  });
+  return out;
+}
+
+/**
+ * Recipe parts from custom (non-built-in) columns on the Save or AC table.
+ * Non-stacking custom types of the same name take only their highest positive
+ * bonus; penalties always stack. On CMD, positive custom AC bonuses do not
+ * apply (CMD's AC bonus list is closed), while penalties do.
+ */
+export function customDefenceParts(data, table, rowKey, { cmdOnlyPenalties = false } = {}) {
+  const custom = customDefenceColumns(data, table);
+  if (!custom.length) return [];
+  const entries = custom.map(({ col, index, key, name }) => ({
+    index,
+    type: key,
+    name,
+    value: Number(col.resolved?.[rowKey]) || 0,
+  }));
+  if (cmdOnlyPenalties) {
+    return entries
+      .filter((e) => e.value < 0)
+      .map((e) => recipePart(`${e.name} penalty`, e.value, 'a penalty to AC applies to CMD whatever type it is', `defenceCell:ac:${e.index}:value`));
+  }
+  const bestByType = new Map();
+  for (const e of entries) {
+    if (e.value <= 0 || !e.type || stacksWithItself(e.type)) continue;
+    const prev = bestByType.get(e.type);
+    if (!prev || e.value > prev.value) bestByType.set(e.type, e);
+  }
+  const out = [];
+  for (const e of entries) {
+    if (!e.value) continue;
+    if (e.value > 0 && e.type && !stacksWithItself(e.type) && bestByType.get(e.type) !== e) continue;
+    out.push(recipePart(e.name, e.value, '', `defenceCell:${table}:${e.index}:${rowKey}`));
+  }
+  return out;
+}
+
 /**
  * Automatic Bonus Progression's defence ladder, from the workbook's `dataSheet`
  * ABP column: the resistance, deflection and toughening (natural armour)
@@ -4073,6 +4186,7 @@ export function saveParts(c, key) {
     recipePlain('Base', sv.base, 'from the Classes table'),
     abilityPart(c, sv.stat1, sv.stat2),
     ...bonusParts(sv.bonusesResolved, SAVE_BONUS_TYPES),
+    ...customDefenceParts(c, 'saves', key),
   ];
 }
 
@@ -4098,6 +4212,7 @@ export function acParts(c, which = 'ac') {
     parts.push(recipePart('shield', worn.shield, '', 'shield'));
   }
   parts.push(...bonusParts(d.acBonusesResolved, AC_BONUS_TYPES, filter));
+  parts.push(...customDefenceParts(c, 'ac', 'value'));
   return parts;
 }
 
@@ -4121,6 +4236,7 @@ export function cmdParts(c) {
       `${label} penalty`, Math.min(0, Number(d.acBonusesResolved?.[key]) || 0),
       'a penalty to AC applies to CMD whatever type it is', key,
     )),
+    ...customDefenceParts(c, 'ac', 'value', { cmdOnlyPenalties: true }),
     recipePart('misc AC penalty', Math.min(0, Number(d.miscAC) || 0),
       'a penalty to AC applies to CMD whatever column it was typed in', 'miscAC'),
   ];

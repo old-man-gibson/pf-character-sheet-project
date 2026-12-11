@@ -1149,7 +1149,7 @@ console.log('\nThe Sheet column on Stats stays only while it holds something');
   // The two typed-bonus tables, saves first, as the panel draws them.
   const tables = () => {
     const html = renderStatsPanel(c, {});
-    const at = html.indexOf('Save &amp; AC bonuses');
+    const at = html.indexOf('Save bonuses');
     return html.slice(at).split('<table').slice(1, 3).map((t) => t.split('</table>')[0].includes('>Sht<'));
   };
   check('a character built here has no Sheet column', tables(), [false, false]);

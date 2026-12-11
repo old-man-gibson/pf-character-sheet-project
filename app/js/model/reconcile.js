@@ -10,7 +10,7 @@
  */
 
 import {
-  ABILITIES, ABILITY_COLUMN_TABLES, ABILITY_LABELS, AC_BONUS_TYPES, BUFF_MOD_KEYS, BUFF_TURN_KEYS, abilityColumnName, abilityColumns, DERIVED, ESSENCE_SOURCES, FORWARD_BY_DERIVED, SAVE_BONUS_TYPES, bonusColumnName, diceString,
+  ABILITIES, ABILITY_COLUMN_TABLES, ABILITY_LABELS, AC_BONUS_TYPES, BUFF_MOD_KEYS, BUFF_TURN_KEYS, abilityColumnName, abilityColumns, customDefenceColumns, DERIVED, ESSENCE_SOURCES, FORWARD_BY_DERIVED, SAVE_BONUS_TYPES, bonusColumnName, diceString,
   MAGIC_BONUS_BOXES, flatFootedLoss, skillLabel,
 } from '../rules.js';
 import {
@@ -460,20 +460,32 @@ export const FORMULA_FIELDS = [
     key: 'saveCell', source: 'player', where: 'the Stats tab',
     collect: (model) => Object.entries(SAVE_NAMES).flatMap(([k, label]) => {
       const save = model.data.saves?.[k];
-      return SAVE_BONUS_TYPES.flatMap(([key]) => (stringFormula(save?.bonuses?.[key]) ? [{
-        id: `save-${k}-${key}`, place: `statCell:saves.${k}.bonuses.${key}`, name: `${label}: ${bonusColumnName(key)}`,
-        formula: save.bonuses[key], value: save.bonusesResolved?.[key], error: save.bonusErrors?.[key],
-      }] : []));
+      return [
+        ...SAVE_BONUS_TYPES.flatMap(([key]) => (stringFormula(save?.bonuses?.[key]) ? [{
+          id: `save-${k}-${key}`, place: `statCell:saves.${k}.bonuses.${key}`, name: `${label}: ${bonusColumnName(key)}`,
+          formula: save.bonuses[key], value: save.bonusesResolved?.[key], error: save.bonusErrors?.[key],
+        }] : [])),
+        ...customDefenceColumns(model.data, 'saves').flatMap(({ col, index, name }) => (stringFormula(col?.[k]) ? [{
+          id: `save-${k}-own-${index}`, place: `defenceCell:saves:${index}:${k}`, name: `${label}: ${name}`,
+          formula: col[k], value: col.resolved?.[k], error: col.errors?.[k],
+        }] : [])),
+      ];
     }),
   },
   {
     key: 'acCell', source: 'player', where: 'the Stats tab',
     collect: (model) => {
       const d = model.data.defenses;
-      return AC_BONUS_TYPES.flatMap(([key]) => (stringFormula(d?.acBonuses?.[key]) ? [{
-        id: `ac-${key}`, place: `statCell:defenses.acBonuses.${key}`, name: `AC: ${bonusColumnName(key)}`,
-        formula: d.acBonuses[key], value: d.acBonusesResolved?.[key], error: d.acBonusErrors?.[key],
-      }] : []));
+      return [
+        ...AC_BONUS_TYPES.flatMap(([key]) => (stringFormula(d?.acBonuses?.[key]) ? [{
+          id: `ac-${key}`, place: `statCell:defenses.acBonuses.${key}`, name: `AC: ${bonusColumnName(key)}`,
+          formula: d.acBonuses[key], value: d.acBonusesResolved?.[key], error: d.acBonusErrors?.[key],
+        }] : [])),
+        ...customDefenceColumns(model.data, 'ac').flatMap(({ col, index, name }) => (stringFormula(col?.value) ? [{
+          id: `ac-own-${index}`, place: `defenceCell:ac:${index}:value`, name: `AC: ${name}`,
+          formula: col.value, value: col.resolved?.value, error: col.errors?.value,
+        }] : [])),
+      ];
     },
   },
   {
