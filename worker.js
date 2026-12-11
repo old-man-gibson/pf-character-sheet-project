@@ -10,7 +10,7 @@
  * the Pages Functions calling convention -- `{ request, env, params }` -- so
  * this only has to build that.
  */
-import { onRequestGet, onRequestOptions, onRequestPost, onRequestPut, opensLink, validId } from './functions/api/c/[[path]].js';
+import { onRequestDelete, onRequestGet, onRequestOptions, onRequestPost, onRequestPut, opensLink, validId } from './functions/api/c/[[path]].js';
 import { RELAY_ROUTES, relayOptions, relayRequest } from './functions/api/c/relay.js';
 import { authRequest, sessionFrom } from './functions/api/auth.js';
 import { savesRequest } from './functions/api/saves.js';
@@ -20,7 +20,7 @@ export { Relay } from './functions/api/c/relay.js';
 // A signed-in account's server saves, one Durable Object per account (bound as ACCOUNTS).
 export { Account } from './functions/api/saves.js';
 
-const HANDLERS = { GET: onRequestGet, POST: onRequestPost, PUT: onRequestPut, OPTIONS: onRequestOptions };
+const HANDLERS = { GET: onRequestGet, POST: onRequestPost, PUT: onRequestPut, DELETE: onRequestDelete, OPTIONS: onRequestOptions };
 
 export default {
   async fetch(request, env) {
@@ -52,7 +52,7 @@ export default {
       if (!handler) return new Response(JSON.stringify({ error: `${request.method} is not something the store does.` }), {
         status: 405, headers: { 'content-type': 'application/json; charset=utf-8', allow: Object.keys(HANDLERS).join(', ') },
       });
-      const session = request.method === 'POST' || request.method === 'PUT' ? await account() : null;
+      const session = request.method === 'POST' || request.method === 'PUT' || request.method === 'DELETE' ? await account() : null;
       return handler({ request, env, params: { path: parts.slice(2) }, session });
     }
     return env.ASSETS.fetch(request);

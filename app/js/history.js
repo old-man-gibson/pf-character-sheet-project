@@ -37,6 +37,7 @@
  */
 
 import { SCHEMA_VERSION } from './model.js';
+import { migrateDocument, readableSchema } from './model/migrations.js';
 import { isComputedPath } from './model/computed-paths.js';
 import { databaseOpener, finished, result } from './idb.js';
 import { undoKey } from './undo-store.js';
@@ -260,10 +261,14 @@ export function historyFor(id, { storageKey = null } = {}) {
   const recoveryKey = `${wKey}:recovery`;
   const stamp = () => new Date().toISOString();
 
+  // Readable means this build can open it: its schema has a way up, and the
+  // steps up do not fail on it. Anything else is archived before it is replaced.
   const readableWorking = (raw) => {
     try {
       const saved = JSON.parse(raw);
-      return saved?.data?.schemaVersion === SCHEMA_VERSION ? saved : null;
+      if (!readableSchema(saved?.data?.schemaVersion)) return null;
+      migrateDocument(saved.data);
+      return saved;
     } catch { return null; }
   };
 
@@ -307,7 +312,9 @@ export function historyFor(id, { storageKey = null } = {}) {
       if (!saved?.data) return null;
       // Preserve unsupported versions in place until a later write archives
       // them. A future app version's document must not be normalized by this one.
-      if (saved.data.schemaVersion !== SCHEMA_VERSION) return null;
+      // An older one is brought up to this build's schema (model/migrations.js).
+      if (!readableSchema(saved.data.schemaVersion)) return null;
+      migrateDocument(saved.data);
       return saved;
     } catch {
       return null;                       // corrupt entry: fall back to source
@@ -350,7 +357,7 @@ export function historyFor(id, { storageKey = null } = {}) {
     ...rest,
     size: bytes ? bytes.length : (rest.size || 0),
     onServer: !bytes,
-    stale: rest.schemaVersion !== SCHEMA_VERSION,
+    stale: !readableSchema(rest.schemaVersion),
   });
   // Newest first by when each state was saved, which is the order they were
   // made in except for checkpoints that arrived from another device.
@@ -370,8 +377,10 @@ export function historyFor(id, { storageKey = null } = {}) {
       const row = await result(store.get(recordKey('saved')));
       if (!row) return null;
       // includeStale is for downloading the original, never for adopting it.
-      if (row.schemaVersion !== SCHEMA_VERSION && !includeStale) return { ...meta(row), data: null };
-      return { ...meta(row), data: await unpack(row.bytes) };
+      if (!readableSchema(row.schemaVersion) && !includeStale) return { ...meta(row), data: null };
+      const data = await unpack(row.bytes);
+      if (!includeStale) migrateDocument(data);
+      return { ...meta(row), data };
     } catch {
       return null;
     }
@@ -410,7 +419,7 @@ export function historyFor(id, { storageKey = null } = {}) {
     // A new save must not destroy the only copy from another app version.
     // Keep it as a named checkpoint in the same transaction as replacement.
     const previousSaved = kind === 'saved' && mine.find((row) => row.kind === 'saved');
-    if (previousSaved && previousSaved.schemaVersion !== SCHEMA_VERSION) {
+    if (previousSaved && !readableSchema(previousSaved.schemaVersion)) {
       const recoverySeq = Math.max(0, ...mine.map((row) => row.seq || 0)) + 1;
       store.put({ ...previousSaved, kind: 'checkpoint', seq: recoverySeq,
         key: recordKey('checkpoint', recoverySeq), label: 'Saved version before app update' });
@@ -455,11 +464,15 @@ export function historyFor(id, { storageKey = null } = {}) {
       const store = db.transaction(STORE, 'readonly').objectStore(STORE);
       const row = await result(store.get(key));
       if (!row) throw new Error('that snapshot is no longer stored');
-      if (row.schemaVersion !== SCHEMA_VERSION && !includeStale) {
+      if (!readableSchema(row.schemaVersion) && !includeStale) {
         throw new Error(`that snapshot was written for schema ${row.schemaVersion},`
           + ` and this app reads schema ${SCHEMA_VERSION}`);
       }
-      if (row.bytes) return unpack(row.bytes);
+      if (row.bytes) {
+        const doc = await unpack(row.bytes);
+        if (!includeStale) migrateDocument(doc);
+        return doc;
+      }
       let bytes = null;
       try { bytes = row.uid && checkpointSource ? await checkpointSource(id, row.uid) : null; } catch { /* said below */ }
       if (!bytes) throw new Error('that checkpoint is on the server and could not be downloaded');
@@ -467,6 +480,7 @@ export function historyFor(id, { storageKey = null } = {}) {
       const tx = db.transaction(STORE, 'readwrite');
       tx.objectStore(STORE).put({ ...row, bytes });
       await finished(tx);
+      if (!includeStale) migrateDocument(doc);
       return doc;
     },
 

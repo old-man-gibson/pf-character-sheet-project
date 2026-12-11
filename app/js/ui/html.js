@@ -71,8 +71,18 @@ export function portraitCss(frame) {
   return `object-position: ${x}% ${y}%; transform-origin: ${x}% ${y}%;${zoom !== 100 ? ` transform: scale(${zoom / 100});` : ''}`;
 }
 
+/** An image address the page may load: http(s), a non-SVG data/blob image, or a path on this site; '' for anything else. */
+export function imageSrc(value) {
+  const s = String(value ?? '').replace(/[\x00-\x1f\x7f]/g, '').trim();
+  if (!s) return '';
+  if (/^https?:\/\/\S/i.test(s) || /^blob:/i.test(s)) return s;
+  if (/^data:image\/(?!svg)/i.test(s)) return s;
+  return /^[a-z][a-z0-9+.-]*:/i.test(s) || s.startsWith('//') ? '' : s;
+}
+
 /** A portrait in its square box, framed by `frame` (see portraitFrame); an empty box without a picture. */
-export function portraitHtml(src, frame = null) {
+export function portraitHtml(value, frame = null) {
+  const src = imageSrc(value);
   if (!src) return '<div class="portrait"></div>';
   const css = portraitCss(frame);
   return `<div class="portrait"><img src="${esc(src)}" alt="" loading="lazy"${css ? ` style="${esc(css)}"` : ''}></div>`;

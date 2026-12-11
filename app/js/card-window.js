@@ -37,8 +37,39 @@ import { castPickArg, castPickCopy, followCastPick } from './ui/cast-pick.js';
 const params = new URLSearchParams(location.search);
 const view = params.get('view') === 'hand' ? 'hand' : params.get('view') === 'control' ? 'control' : 'table';
 const channelName = params.get('ch') || '';
-// The control view's address: the published id, the member, the grant.
-const control = view === 'control' ? { id: params.get('s') || '', member: params.get('m') || '', grant: params.get('t') || '' } : null;
+// The control view's address: the published id, the member, the grant. The
+// grant rides in the fragment, which is never sent to a server; links made
+// before that carry it in the query.
+const grant = new URLSearchParams(location.hash.slice(1)).get('t') || params.get('t') || '';
+const control = view === 'control' ? { id: params.get('s') || '', member: params.get('m') || '', grant } : null;
+
+/*
+ * Markup from the relay was written by another person's sheet, so it goes in
+ * cleaned: no scripts, frames, styles, forms or embedded objects, no on*
+ * handlers, and no address but http(s), a non-SVG image, or a path on this
+ * site. The pop-out windows on the player's own sheet are this origin's and
+ * take their markup as it is.
+ */
+const DROPPED = 'script, iframe, frame, frameset, object, embed, applet, meta, base, link, form, portal, style, foreignobject, use, animate, set, animatemotion, animatetransform';
+const URL_ATTRS = new Set(['href', 'src', 'srcset', 'action', 'formaction', 'xlink:href', 'poster', 'data', 'ping', 'background']);
+function allowedUrl(value) {
+  const s = String(value ?? '').replace(/[\x00-\x1f\x7f]/g, '').trim();
+  if (!s) return true;
+  if (/^https?:\/\/\S/i.test(s) || /^blob:/i.test(s) || /^data:image\/(?!svg)/i.test(s)) return true;
+  return !/^[a-z][a-z0-9+.-]*:/i.test(s) && !s.startsWith('//');
+}
+function cleaned(html) {
+  const t = document.createElement('template');
+  t.innerHTML = String(html || '');
+  for (const el of t.content.querySelectorAll(DROPPED)) el.remove();
+  for (const el of t.content.querySelectorAll('*')) {
+    for (const { name, value } of [...el.attributes]) {
+      const low = name.toLowerCase();
+      if (low.startsWith('on') || (URL_ATTRS.has(low) && !allowedUrl(value))) el.removeAttribute(name);
+    }
+  }
+  return t.innerHTML;
+}
 
 const host = document.getElementById('cards');
 const root = host.attachShadow({ mode: 'open' });
@@ -151,8 +182,8 @@ function draw(msg) {
   title.textContent = heading;
   status(view === 'table' ? 'the table, visible to everyone' : view === 'hand' ? 'your hand, not for a shared screen' : 'the GM’s hand; actions run on the player’s sheet');
   empty.hidden = true;
-  const html = `${SHEET_LINK}<div class="cardwin ${view}">${msg.html || ''}</div>`;
-  const features = control ? `${SHEET_LINK}<div class="cardwin features">${msg.features || '<p class="empty">No features to show.</p>'}</div>` : null;
+  const html = `${SHEET_LINK}<div class="cardwin ${view}">${control ? cleaned(msg.html) : msg.html || ''}</div>`;
+  const features = control ? `${SHEET_LINK}<div class="cardwin features">${cleaned(msg.features) || '<p class="empty">No features to show.</p>'}</div>` : null;
   // The sheet posts a render on every change of its own, most of them to
   // things this window does not show. Markup that has not changed is left
   // standing: a redraw reset the scroll and dropped the focus, so every

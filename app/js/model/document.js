@@ -57,6 +57,7 @@ const MAGIC_DERIVED = ['sphereRows', 'clForwarded', 'dcForwarded', 'msbForwarded
 // The document shape this build understands: one number for the model and
 // the converter, kept in schema.js.
 import { SCHEMA_VERSION } from '../schema.js';
+import { readableSchema } from './migrations.js';
 
 export { SCHEMA_VERSION };
 
@@ -288,7 +289,7 @@ export function inspectDocument(doc) {
   if (doc.schemaVersion === undefined) {
     return fail('No schemaVersion. This does not look like a sheet export.');
   }
-  if (doc.schemaVersion !== SCHEMA_VERSION) {
+  if (!readableSchema(doc.schemaVersion)) {
     return fail(`Built for schema ${doc.schemaVersion}, but this app reads schema ${SCHEMA_VERSION}.`
       + ' Re-run tools/convert.py on the workbook to bring it up to date.');
   }

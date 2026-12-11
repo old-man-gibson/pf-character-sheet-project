@@ -43,9 +43,10 @@ node tools/serve.mjs
 ```
 
 Then open <http://localhost:8777/app/index.html>. Pass a port to use another one
-(`node tools/serve.mjs 8778`). `tools/serve.mjs` is a small dependency-free static
-server — Node only, nothing to install. If you have Python instead, `python -m
-http.server 8777` from the repository root does the same job for the sheet.
+(`node tools/serve.mjs 8778`). `tools/serve.mjs` listens on `127.0.0.1` and answers
+localhost requests only (pass `--host 0.0.0.0` to expose it on the network). If you
+have Python instead, `python -m http.server 8777 --bind 127.0.0.1` from the repository
+root does the same job for the sheet.
 
 The sheet's **GM tools** button opens the tools in `gm-module/` (the session
 planner and its player view). On this computer the Node server also mounts their
@@ -90,8 +91,10 @@ no relay.
 
 **Publish**, on a sheet's ⋯ menu, puts the character on the site and gives a link
 (`published.html?s=<id>`) that anyone can open: the read-only view that **Preview
-published** shows, carrying only the pack entries the character has. Publishing again
-keeps the link and adds a revision (`&r=<n>` opens an earlier one). The store behind it
+published** shows, carrying only the pack entries the character has. Publishing again keeps the link and adds a revision (`&r=<n>` opens an earlier one),
+and **Unpublish** deletes every revision and revokes active GM control links
+(`DELETE /api/c/<id>`). Writes are limited to 10 per minute per address when
+`PUBLISH_LIMIT` is bound in `wrangler.jsonc`. The store behind it
 is one Workers KV namespace: create it (Storage & Databases → KV), put its id in
 `wrangler.jsonc` under `kv_namespaces` as the `SHEETS` binding, and push. Bindings come
 from that file, not the dashboard. Without one the button says this copy of the app has

@@ -44,6 +44,7 @@ import {
 import { breakdown } from './breakdown.js';
 import { shapeLevelUpFeats } from './feats.js';
 import { normalise, toDocument } from './document.js';
+import { migrateDocument } from './migrations.js';
 import {
   addSystemTab, addSystemTabColumn, hideTab, listAdd, listAt, listMove, listMoveInto, listMoveTo, listRemove, sortCastingList,
   moveTab, removeSystemTab, removeSystemTabColumn, renameSkill, renameSystemTab, resetTabOrder, sessionDefaultTabs,
@@ -167,7 +168,7 @@ const PLAY_MODES = {
 export class Character {
   /** @param {object} data  a document produced by tools/convert.py */
   constructor(data) {
-    this.data = structuredClone(data);
+    this.data = migrateDocument(structuredClone(data));
     this.listeners = new Set();
 
     // Values as the Google Sheet had them, kept for reconciliation and for the

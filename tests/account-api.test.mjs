@@ -233,7 +233,7 @@ const accounts = new Map();
 const kv = new Map();
 const wenv = {
   ...env,
-  SHEETS: { async get(k, o) { const v = kv.get(k); return v === undefined ? null : (o?.type === 'json' ? JSON.parse(v) : v); }, async put(k, v) { kv.set(k, v); } },
+  SHEETS: { async get(k, o) { const v = kv.get(k); return v === undefined ? null : (o?.type === 'json' ? JSON.parse(v) : v); }, async put(k, v) { kv.set(k, v); }, async delete(k) { kv.delete(k); } },
   ACCOUNTS: {
     idFromName: (name) => name,
     get: (name) => {
@@ -313,7 +313,7 @@ check('config: a missing page still gets the 404 page', config.assets.not_found_
 check('config: everything under /api/ runs the Worker first', config.assets.run_worker_first, ['/api/*']);
 
 // A published link follows its author's account.
-const doc = { id: 'vesna', identity: { name: 'Vesna' } };
+const doc = { schemaVersion: 9, id: 'vesna', identity: { name: 'Vesna' } };
 res = await wfetch('POST', '/api/c', { session: alice, body: { doc } });
 const link = await res.json();
 check('worker: publishing signed in records the owner', JSON.parse(kv.get(`c:${link.id}`)).owner, 'discord:111');
@@ -329,6 +329,9 @@ await wfetch('PUT', `/api/c/${anon.id}`, { session: bob, token: anon.token, body
 check('worker: publishing with the token while signed in joins the link to the account', JSON.parse(kv.get(`c:${anon.id}`)).owner, 'discord:222');
 check('worker: …which then needs no token', (await wfetch('PUT', `/api/c/${anon.id}`, { session: bob, body: { doc } })).status, 200);
 check('worker: reading a link sends no owner', 'owner' in (await (await wfetch('GET', `/api/c/${link.id}`)).json()), false);
+check('worker: another account cannot unpublish', (await wfetch('DELETE', `/api/c/${link.id}`, { session: bob })).status, 403);
+check('worker: the owner can unpublish without the token', (await wfetch('DELETE', `/api/c/${link.id}`, { session: alice })).status, 200);
+check('worker: unpublished link is gone', (await wfetch('GET', `/api/c/${link.id}`)).status, 404);
 
 // The app's own calls (app/js/account.js), through the Worker: what a browser
 // sends is what another browser gets back.

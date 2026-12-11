@@ -35,22 +35,24 @@ function fakeKv() {
       return opts?.type === 'json' ? JSON.parse(v) : v;
     },
     async put(key, value) { store.set(key, value); },
+    async delete(key) { store.delete(key); },
   };
 }
 
 const env = { SHEETS: fakeKv() };
-const call = (method, path, { body, token } = {}) => {
+const call = (method, path, { body, token, env: useEnv = env, ip = '' } = {}) => {
   const parts = path.split('/').filter(Boolean);
   const headers = { 'content-type': 'application/json' };
   if (token) headers.authorization = `Bearer ${token}`;
+  if (ip) headers['cf-connecting-ip'] = ip;
   const request = new Request(`https://sheets.example/api/c/${path}`, {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body),
   });
   const handler = api[`onRequest${method[0]}${method.slice(1).toLowerCase()}`];
-  return handler({ request, env, params: { path: parts } });
+  return handler({ request, env: useEnv, params: { path: parts } });
 };
 
-const doc = { id: 'vesna', identity: { name: 'Vesna' }, abilities: { str: { score: 14 } } };
+const doc = { schemaVersion: 9, id: 'vesna', identity: { name: 'Vesna' }, abilities: { str: { score: 14 } } };
 
 // Publish.
 let res = await call('POST', '', { body: { doc, summary: '3 entries carried' } });
@@ -95,6 +97,10 @@ check('an unknown id is 404', (await call('GET', 'zzzzzzzzzz')).status, 404);
 check('a malformed id is 404', (await call('GET', 'not-an-id')).status, 404);
 check('an unknown id cannot be republished', (await call('PUT', 'zzzzzzzzzz', { body: { doc }, token: 'x' })).status, 404);
 check('a body without a doc is 400', (await call('POST', '', { body: { nope: 1 } })).status, 400);
+check('a doc without schemaVersion or identity.name is 400', [
+  (await call('POST', '', { body: { doc: { id: 'x', identity: { name: 'A' } } } })).status,
+  (await call('POST', '', { body: { doc: { schemaVersion: 9, id: 'x' } } })).status,
+], [400, 400]);
 check('a non-JSON body is 400', (await api.onRequestPost({
   request: new Request('https://sheets.example/api/c', { method: 'POST', body: 'not json' }), env, params: {},
 })).status, 400);
@@ -102,6 +108,28 @@ check('POST to an id is 405', (await call('POST', made.id, { body: { doc } })).s
 check('no store is 503', (await api.onRequestGet({ env: {}, params: { path: [made.id] } })).status, 503);
 check('preflight is 204', (await api.onRequestOptions()).status, 204);
 check('a wrong token left the store alone', got.rev, 2);
+
+// Rate limiting on writes when PUBLISH_LIMIT is bound.
+{
+  let hits = 0;
+  const limEnv = {
+    SHEETS: env.SHEETS,
+    PUBLISH_LIMIT: { async limit() { hits++; return { success: hits <= 1 }; } },
+  };
+  check('first write under rate limit succeeds', (await call('PUT', made.id, { body: { doc: doc2 }, token: made.token, env: limEnv, ip: '203.0.113.5' })).status, 200);
+  check('second write past rate limit is 429', (await call('PUT', made.id, { body: { doc: doc2 }, token: made.token, env: limEnv, ip: '203.0.113.5' })).status, 429);
+}
+
+// Unpublish (DELETE) removes all revisions and the link.
+check('DELETE without token is 403', (await call('DELETE', made.id)).status, 403);
+check('DELETE with wrong token is 403', (await call('DELETE', made.id, { token: 'nope' })).status, 403);
+res = await call('DELETE', made.id, { token: made.token });
+check('DELETE with publish token is 200', [res.status, (await res.json()).deleted], [200, true]);
+check('after DELETE, link and revisions are gone', [
+  (await call('GET', made.id)).status,
+  (await call('GET', `${made.id}/1`)).status,
+  (await call('GET', `${made.id}/2`)).status,
+], [404, 404, 404]);
 
 // The Worker that fronts the same handlers on a Workers deployment.
 const worker = (await import(pathToFileURL(resolve('worker.js')).href)).default;
@@ -117,7 +145,9 @@ check('worker: latest comes back', (await res.json()).summary, 'via worker');
 res = await wfetch('PUT', `/api/c/${viaWorker.id}`, { doc: doc2 }, { authorization: `Bearer ${viaWorker.token}` });
 check('worker: republish is revision 2', (await res.json()).rev, 2);
 check('worker: revision 1 is served', (await wfetch('GET', `/api/c/${viaWorker.id}/1`)).status, 200);
-check('worker: a verb the store lacks is 405', (await wfetch('DELETE', `/api/c/${viaWorker.id}`)).status, 405);
+check('worker: DELETE without token is 403', (await wfetch('DELETE', `/api/c/${viaWorker.id}`)).status, 403);
+check('worker: DELETE with token removes the link', (await wfetch('DELETE', `/api/c/${viaWorker.id}`, undefined, { authorization: `Bearer ${viaWorker.token}` })).status, 200);
+check('worker: a verb the store lacks is 405', (await wfetch('PATCH', `/api/c/${viaWorker.id}`)).status, 405);
 check('worker: everything else is an asset', await (await wfetch('GET', '/app/published.html')).text(), 'asset /app/published.html');
 check('worker: /api alone is an asset miss', await (await wfetch('GET', '/api')).text(), 'asset /api');
 

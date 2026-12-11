@@ -26,10 +26,10 @@ import { Character } from '../../app/js/model.js';
 import { rollSpec } from '../../app/js/roll20.js';
 import { skillLabel } from '../../app/js/rules.js';
 import { normalizeName } from '../../app/js/model/util.js';
+import { documentStore } from '../../app/js/doc-store.js';
+import { LIBRARY_KEY } from '../../app/js/roster.js';
 import { buildIndex, kindLabel } from '../../app/js/ui/palette.js';
 
-const LIBRARY_KEY = 'character-sheet:library';
-const docKey = id => `character-sheet:doc:${id}`;
 const bundled = file => new URL(`../../data/characters/${file}`, import.meta.url);
 
 export async function roster() {
@@ -66,7 +66,10 @@ export async function loadCharacter(entry) {
   try { doc = (await history.readSaved())?.data ?? null; } catch { /* no saved version */ }
   doc ??= history.readWorking()?.data ?? null;
   if (!doc) {
-    try { doc = JSON.parse(localStorage.getItem(docKey(entry.id)) ?? 'null'); } catch { /* unreadable */ }
+    try {
+      const raw = await documentStore().read(entry.id);
+      doc = raw ? JSON.parse(raw) : null;
+    } catch { /* unreadable */ }
   }
   if (!doc && entry.file) {
     const res = await fetch(bundled(entry.file));
