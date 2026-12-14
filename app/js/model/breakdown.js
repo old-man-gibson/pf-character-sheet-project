@@ -95,6 +95,7 @@ function recipePlace(model, family, p) {
     }
     case 'base': return kind === 'save' ? classPlace(c, GOOD_SAVE[save]) : null;
     default: {
+      if (typeof p.key === 'string' && p.key.startsWith('defenceCell:')) return p.key;
       const col = TYPED_PARTNER[p.key] || p.key;
       if (kind === 'save' && SAVE_COLUMNS.has(col)) return `statCell:saves.${save}.bonuses.${col}`;
       if ((kind === 'ac' || kind === 'cmd') && AC_COLUMNS.has(col)) return `statCell:defenses.acBonuses.${col}`;

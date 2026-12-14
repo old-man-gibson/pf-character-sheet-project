@@ -9,8 +9,9 @@
  */
 
 import {
-  ABILITIES, AC_BONUS_TYPES, AC_PENALTY_KEYS, BUFF_MOD_KEYS, CONDITIONS, CONDITION_CHANNELS, SIZE_MODIFIERS,
-  abilityMod, abpDefence, armorParts, conditionCount, conditionInfo, conditionTotals, statMod, statModDelta,
+  ABILITIES, AC_BONUS_TYPES, AC_PENALTY_KEYS, BUFF_MOD_KEYS, CONDITIONS, CONDITION_CHANNELS, DEFENCE_COLUMN_TABLES,
+  SIZE_MODIFIERS, abilityColumnName, abilityMod, abpDefence, armorParts, bonusColumnName, conditionCount,
+  conditionInfo, conditionTotals, defenceColumnKey, defenceColumns, isCoreDefenceColumn, statMod, statModDelta,
 } from '../../rules.js';
 import { deathThreshold, effectiveMythicTier } from '../../rules.js';
 import { MYTHIC_POWER_ID, stepTracker, trackerDrains, trackerShown } from '../trackers.js';
@@ -28,7 +29,8 @@ import { mythicHpPerTier } from '../progression.js';
 import { abpAttuneOf, campaignRules } from '../campaign.js';
 import { trackerFacts } from '../trackers.js';
 import { resolveSaveBonuses } from './saves.js';
-import { resolveBonusBlock, resolveNumberField } from '../util.js';
+import { evaluateAmount, resolveBonusBlock, resolveNumberField } from '../util.js';
+import { markUndo } from '../undo.js';
 import { settleTypedBuffs, spreadTypedAc, stackingSummary } from './buff-stacking.js';
 
 /**
@@ -44,14 +46,21 @@ import { settleTypedBuffs, spreadTypedAc, stackingSummary } from './buff-stackin
  * The saves and the AC resolve the same way but live in different files, so
  * the one scope and the one ABP reading are taken here and handed to both.
  */
+const SAVE_KEYS = ['fortitude', 'reflex', 'will'];
+
 export function resolveDefenceBonuses(model) {
   // Ability modifiers and BAB are current by now; skills are not, and are
   // deliberately out of reach here -- a skill's own bonus can read AC. Built
   // only when a cell holds a formula (each block written feeds the next).
   const d = model.data;
+  const customCells = [
+    ...defenceColumns(d, 'saves').flatMap((col) => SAVE_KEYS.map((k) => col?.[k])),
+    ...defenceColumns(d, 'ac').map((col) => col?.value),
+  ];
   const scope = scopeIfFormulas(model, [
-    ...['fortitude', 'reflex', 'will'].flatMap((k) => Object.values(d.saves?.[k]?.bonuses || {})),
+    ...SAVE_KEYS.flatMap((k) => Object.values(d.saves?.[k]?.bonuses || {})),
     ...Object.values(d.defenses?.acBonuses || {}),
+    ...customCells,
   ]);
   // The three ABP defence bonuses follow the character's level along the
   // progression's own ladder; they are read, not typed. A monster is outside
@@ -62,6 +71,7 @@ export function resolveDefenceBonuses(model) {
   const abp = (monster && !monster.abp) || !campaignRules(model.data).abp
     ? { abpResistance: 0, abpDeflection: 0, abpNatural: 0 }
     : abpDefence(model.data.identity?.level);
+  resolveDefenceColumns(model, scope);
   resolveSaveBonuses(model, scope, abp);
   resolveAcBonuses(model, scope, abp);
   // Core ABP's armour and weapon attunement, read by the armour's parts and
@@ -69,6 +79,109 @@ export function resolveDefenceBonuses(model) {
   const attune = monster ? null : abpAttuneOf(model.data);
   if (attune) model.data.abpAttune = attune;
   else delete model.data.abpAttune;
+}
+
+/**
+ * Resolve player-added columns on the Save and AC tables.
+ * If a custom column was renamed to a built-in bonus key, move any values it
+ * held onto the built-in row so each standard bonus type has one source of truth.
+ */
+function resolveDefenceColumns(model, scope) {
+  const c = model.data;
+  const all = c.defenceColumns;
+  if (!all || typeof all !== 'object') return;
+  for (const table of DEFENCE_COLUMN_TABLES) {
+    const list = defenceColumns(c, table);
+    const seen = new Set();
+    const cleaned = [];
+    for (const col of list) {
+      if (!col || typeof col !== 'object') continue;
+      const key = defenceColumnKey(table, col);
+      if (key) {
+        // Move any cells typed while the column was "Custom" onto the built-in block.
+        if (table === 'saves') {
+          for (const sk of SAVE_KEYS) {
+            if (col[sk] !== undefined && col[sk] !== '' && col[sk] !== 0) {
+              const bonuses = c.saves?.[sk]?.bonuses;
+              if (bonuses && (!bonuses[key] || bonuses[key] === 0)) bonuses[key] = col[sk];
+            }
+            delete col[sk];
+          }
+        } else {
+          if (col.value !== undefined && col.value !== '' && col.value !== 0) {
+            const bonuses = c.defenses?.acBonuses;
+            if (bonuses && (!bonuses[key] || bonuses[key] === 0)) bonuses[key] = col.value;
+          }
+          delete col.value;
+        }
+        delete col.resolved;
+        delete col.errors;
+        if (isCoreDefenceColumn(table, key) || seen.has(key)) continue;
+        seen.add(key);
+        cleaned.push(col);
+        continue;
+      }
+      col.resolved = {};
+      delete col.errors;
+      const rows = table === 'saves' ? SAVE_KEYS : ['value'];
+      for (const rk of rows) {
+        const { value, error } = evaluateAmount(col[rk], scope);
+        col.resolved[rk] = value;
+        if (error) (col.errors ||= {})[rk] = error;
+      }
+      cleaned.push(col);
+    }
+    if (cleaned.length) all[table] = cleaned;
+    else delete all[table];
+  }
+  if (!Object.keys(all).length) delete c.defenceColumns;
+}
+
+/** Add a bonus-type column to the Save or AC bonus table. */
+export function addDefenceColumn(model, table, type = '') {
+  if (!DEFENCE_COLUMN_TABLES.includes(table)) return null;
+  const trimmed = String(type ?? '').trim();
+  const key = defenceColumnKey(table, trimmed);
+  if (key && isCoreDefenceColumn(table, key)) return null;
+  const existing = defenceColumns(model.data, table);
+  if (key && existing.some((col) => defenceColumnKey(table, col) === key)) return null;
+  const col = { type: trimmed };
+  const label = key ? bonusColumnName(key) : abilityColumnName(col);
+  markUndo(model, `Added ${label} column`);
+  const all = model.data.defenceColumns || (model.data.defenceColumns = {});
+  (Array.isArray(all[table]) ? all[table] : (all[table] = [])).push(col);
+  model.recompute();
+  return col;
+}
+
+/** Remove an added bonus-type column from the Save or AC table and clear its cells. */
+export function removeDefenceColumn(model, table, { key = '', index = -1 } = {}) {
+  if (!DEFENCE_COLUMN_TABLES.includes(table)) return model;
+  if (key) {
+    if (isCoreDefenceColumn(table, key)) return model;
+    markUndo(model, `Removed ${bonusColumnName(key)} column`);
+    const list = defenceColumns(model.data, table);
+    if (list.length) {
+      model.data.defenceColumns[table] = list.filter((col) => defenceColumnKey(table, col) !== key);
+    }
+    if (table === 'saves') {
+      for (const sk of SAVE_KEYS) {
+        if (model.data.saves?.[sk]?.bonuses && key in model.data.saves[sk].bonuses) {
+          model.data.saves[sk].bonuses[key] = 0;
+        }
+      }
+    } else if (model.data.defenses?.acBonuses && key in model.data.defenses.acBonuses) {
+      model.data.defenses.acBonuses[key] = 0;
+    }
+    model.recompute();
+    return model;
+  }
+  const list = defenceColumns(model.data, table);
+  if (!list[index]) return model;
+  markUndo(model, `Removed ${abilityColumnName(list[index])} column`);
+  list.splice(index, 1);
+  model.recompute();
+  return model;
 }
 
 /** The AC's typed bonuses, ABP deflection and natural armour included. */

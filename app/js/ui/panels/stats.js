@@ -19,13 +19,14 @@ import { abilityHarm } from '../../model/abilities.js';
 import { minus } from '../format.js';
 import {
   fmt, ABILITIES, ABILITY_LABELS, ABP_DEFENCE_CAP, ABP_DEFENCE_GROUPS, ABP_LEVELS,
-  AC_BONUS_TYPES, ARRAY_LEVELS, ARRAY_MAX_SLOTS, ARRAY_SLOTS, arraySourceLevel,
+  AC_BONUS_TYPES, AC_CORE_COLUMNS, ARRAY_LEVELS, ARRAY_MAX_SLOTS, ARRAY_SLOTS, arraySourceLevel,
   ATTUNEMENT_BONUS, ATTUNEMENT_MIN_LEVEL,
   BUILD_DERIVED_KEYS, BUILD_OPTIONAL_KEYS, BUILD_PERMANENT_GROUPS, BUILD_TEMPORARY,
   CORE_PROWESS_LEVELS, LEGENDARY_GIFTS, MENTAL_PROWESS_LEVELS, abpAttunement,
-  PHYSICAL_PROWESS_LEVELS, PROWESS_TRACKS, SAVE_BONUS_TYPES, abilityColumnChoices, abilityColumnName, abilityColumns,
-  abpGroupTotal, abpSourceLevel, bonusColumnName, bonusTypeKey, enhancementCapNote, stacksWithItself,
-  tempEnhancementNote,
+  PHYSICAL_PROWESS_LEVELS, PROWESS_TRACKS, SAVE_BONUS_TYPES, SAVE_CORE_COLUMNS, abilityColumnChoices,
+  abilityColumnName, abilityColumns, abpGroupTotal, abpSourceLevel, bonusColumnName, bonusTypeKey,
+  customDefenceColumns, defenceColumnChoices, defenceColumnKey, defenceColumns, enhancementCapNote,
+  holdsBonusValue, isCoreDefenceColumn, stacksWithItself, tempEnhancementNote,
 } from '../../rules.js';
 
 
@@ -319,43 +320,61 @@ function showOptionalBuildColumns(model, build) {
  * Every cell takes a number or a formula, so a conditional bonus can be
  * written as the rule it is rather than a number that goes stale.
  */
-/**
- * Whether a Sheet cell still holds something: a number other than 0, or a
- * formula. Blank and 0 are what clearing it leaves.
- */
-const holdsSheet = (v) => (typeof v === 'string'
-  ? v.trim() !== '' && Number(v.trim()) !== 0
-  : v !== null && v !== undefined && Number(v) !== 0);
-
 function defenceBonusPanel(model) {
   const c = model.data;
-  // The Sheet column is what an imported workbook's total held beyond the
-  // columns the export could read. It is there to be moved into the right
-  // columns, and goes once a table's Sheet cells are all cleared; a
-  // character built here never has one.
   const saveKeys = ['fortitude', 'reflex', 'will'];
-  const savesSheet = saveKeys.some((k) => holdsSheet(c.saves?.[k]?.bonuses?.sheet));
-  const acSheet = holdsSheet(c.defenses?.acBonuses?.sheet);
-  // The ABP columns are read off the level, and each sits beside the typed
-  // bonus of the same kind: the pair sums to the cap, and a typed value past
-  // the cap stands alone. The group styling says so. Without ABP (a campaign
-  // rule) the columns go, and a typed bonus stands on its own.
+  const savesSheet = saveKeys.some((k) => holdsBonusValue(c.saves?.[k]?.bonuses?.sheet));
+  const acSheet = holdsBonusValue(c.defenses?.acBonuses?.sheet);
   const abpOn = campaignRules(c).abp;
   const abpOf = Object.fromEntries(ABP_DEFENCE_GROUPS);
   const typedOf = abpOn ? Object.fromEntries(ABP_DEFENCE_GROUPS.map(([a, t]) => [t, a])) : {};
-  const shown = (sheetShown) => ([key]) => (key !== 'sheet' || sheetShown) && (abpOn || !abpOf[key]);
-  const saveTypes = SAVE_BONUS_TYPES.filter(shown(savesSheet));
-  const acTypes = AC_BONUS_TYPES.filter(shown(acSheet));
   const groupClass = (key) => (key === 'sheet' || abpOf[key] ? ' grouped groupstart'
     : typedOf[key] ? ' grouped groupend' : '');
-  const cells = (block, resolved, errors, types, bind) => types.map(([key, , flags]) => {
+
+  const visibleBuiltIn = (table, allTypes, coreKeys, sheetShown, holdsKey) => {
+    const core = new Set(coreKeys);
+    const added = new Set(defenceColumns(c, table).map((col) => defenceColumnKey(table, col)).filter(Boolean));
+    return allTypes.filter(([key]) => {
+      if (abpOf[key]) return abpOn;
+      if (key === 'sheet') return sheetShown;
+      if (core.has(key)) return true;
+      return added.has(key) || holdsKey(key);
+    });
+  };
+
+  const saveTypes = visibleBuiltIn('saves', SAVE_BONUS_TYPES, SAVE_CORE_COLUMNS, savesSheet,
+    (key) => saveKeys.some((k) => holdsBonusValue(c.saves?.[k]?.bonuses?.[key])));
+  const acTypes = visibleBuiltIn('ac', AC_BONUS_TYPES, AC_CORE_COLUMNS, acSheet,
+    (key) => holdsBonusValue(c.defenses?.acBonuses?.[key]));
+
+  const saveCustom = customDefenceColumns(c, 'saves');
+  const acCustom = customDefenceColumns(c, 'ac');
+
+  const choicesFor = (table, shownTypes, extraCustom, skipIndex = -1) => {
+    const taken = [
+      ...shownTypes.map(([k]) => k),
+      ...extraCustom.filter((x) => x.index !== skipIndex).map((x) => x.col.type),
+    ];
+    return defenceColumnChoices(table, taken).map(([, name, short]) => [name, short, name]);
+  };
+
+  const saveAdd = bonusTypePicker(
+    'class="addcol" data-defcol-add="saves" aria-label="Add a save bonus type column" title="Add a column for a bonus type."',
+    choicesFor('saves', saveTypes, saveCustom),
+    '+ Bonus type',
+  );
+  const acAdd = bonusTypePicker(
+    'class="addcol" data-defcol-add="ac" aria-label="Add an AC bonus type column" title="Add a column for a bonus type."',
+    choicesFor('ac', acTypes, acCustom),
+    '+ Bonus type',
+  );
+
+  const builtInCells = (block, resolved, errors, types, bind) => types.map(([key, , flags]) => {
     const off = flags && (flags.touch === false || flags.flatFooted === false);
     const title = off ? `title="${flags.touch === false ? 'Touch AC ignores it.' : 'Lost when flat-footed.'}"` : '';
     if (abpOf[key]) {
       return `<td class="num${groupClass(key)}" ${title}>
-          ${roField(resolved?.[key] ?? 0, `From the ABP ladder at level ${c.identity.level}. With the typed bonus beside it, the pair stops at +${ABP_DEFENCE_CAP}.`,
-    // As wide as the typed cells beside it, so every column is one width.
-    'style="width:100%;min-width:4.4rem;box-sizing:border-box"')}</td>`;
+          ${roField(resolved?.[key] ?? 0, `From the ABP ladder at level ${c.identity.level}. With the typed bonus beside it, the pair stops at +${ABP_DEFENCE_CAP}.`)}</td>`;
     }
     const pairTitle = typedOf[key]
       ? ` Together with the ABP bonus beside it, at most +${ABP_DEFENCE_CAP}. A value above +${ABP_DEFENCE_CAP} applies alone.` : '';
@@ -369,56 +388,85 @@ function defenceBonusPanel(model) {
       })}</td>`;
   }).join('');
 
-  // A short label over each column, its full name and what it does not reach
-  // on hover -- and, for a typed bonus paired with an ABP one, the cap.
-  const head = (types) => types.map(([key, label, flags]) => {
+  const customCells = (table, custom, rowKey, rowLabel) => custom.map(({ col, index, name }) => `<td class="num owncol">${
+    exprField(`data-item="defenceColumns.${table}|${index}|${rowKey}" aria-label="${esc(`${rowLabel}: ${name}`)}"`, col[rowKey] ?? '', {
+      kind: 'expr-or-null',
+      width: '4.4rem',
+      value: col.resolved?.[rowKey],
+      error: col.errors?.[rowKey],
+      title: 'A number or a formula, e.g. min(str.mod - dex.mod, 3 + floor(bab / 2)).',
+    })}</td>`).join('');
+
+  const removeRow = (table, types, custom) => {
+    const hasRemovable = types.some(([key]) => !isCoreDefenceColumn(table, key)) || custom.length > 0;
+    if (!hasRemovable) return '';
+    return `<tr class="groups">
+      <th colspan="2"></th>
+      ${types.map(([key]) => (!isCoreDefenceColumn(table, key)
+        ? `<th class="num owncol">${removeAction('remove-defence-column', { table, key }, { what: `the ${bonusColumnName(key)} column`, tiny: true })}</th>`
+        : '<th></th>')).join('')}
+      ${custom.map(({ index, name }) => `<th class="num owncol">${removeAction('remove-defence-column', { table, col: index }, { what: `the ${name} column`, tiny: true })}</th>`).join('')}
+    </tr>`;
+  };
+
+  const head = (table, types, custom) => `${types.map(([key, label, flags]) => {
     const said = [bonusColumnName(key)];
     if (flags?.touch === false) said.push('does not apply to touch AC');
     else if (flags?.flatFooted === false) said.push('lost while flat-footed');
     if (typedOf[key]) said.push(`at most +${ABP_DEFENCE_CAP} together with the ABP bonus beside it`);
     return `<th class="num${groupClass(key)}" title="${esc(`${said[0]}${said.length > 1 ? `: ${said.slice(1).join('; ')}` : ''}`)}">${esc(label)}</th>`;
-  }).join('');
+  }).join('')}${custom.map(({ col, index, name }) => `<th class="num owncol" title="${esc(name)}">${
+    bonusTypeCell(`defenceColumns.${table}`, index, 'type', col.type ?? '',
+      choicesFor(table, types, custom, index), '—', `aria-label="Bonus type of column ${index + 1}"`)}</th>`).join('')}`;
 
-  return `<section class="panel span2">
-      <h3>Save &amp; AC bonuses</h3>
-      <div class="tablewrap"><table class="build bonusgrid">
-        <thead><tr><th></th><th class="num">Total</th>${head(saveTypes)}</tr></thead>
-        <tbody>${[['fortitude', 'Fortitude'], ['reflex', 'Reflex'], ['will', 'Will']].map(([k, label]) => {
-        const s = c.saves[k];
-        return `<tr>
-            <th scope="row">${label}</th>
-            <td class="num total" title="Base ${s.base} + ability + these">${fmt(s.total)}</td>
-            ${cells(s.bonuses, s.bonusesResolved, s.bonusErrors, saveTypes,
-            (key) => `data-set="saves.${k}.bonuses.${key}"`)}
-          </tr>`;
-      }).join('')}</tbody>
-      </table></div>
-      <div class="tablewrap" style="margin-top:10px"><table class="build bonusgrid">
-        <thead><tr><th></th><th class="num">Total</th>${head(acTypes)}</tr></thead>
-        <tbody><tr>
-          <th scope="row">AC</th>
-          <td class="num total" title="Touch ${c.defenses.touch} · flat-footed ${c.defenses.flatFooted}">${c.defenses.ac}</td>
-          ${cells(c.defenses.acBonuses, c.defenses.acBonusesResolved, c.defenses.acBonusErrors,
-          acTypes, (key) => `data-set="defenses.acBonuses.${key}"`)}
-        </tr></tbody>
-      </table></div>
-      <p class="hint">
-        Each cell accepts a number or a formula, such as
-        <code>min(str.mod - dex.mod, 3 + floor(bab / 2))</code>, which updates when BAB changes.
-        Formulas can read abilities, level, BAB and any name defined in text, and show in the
-        GM's Formula Audit.
-      </p>
-      <p class="hint">
-        Natural armor and enhancement bonuses do not apply to <strong>touch</strong> AC, and
-        dodge is lost while <strong>flat-footed</strong>. The three <strong>ABP</strong> columns
-        follow the character's level and cannot be typed. Each is paired with the typed bonus of
-        the same kind (resistance, deflection, enhanced natural armor), and the pair adds up to at
-        most +${ABP_DEFENCE_CAP}. A typed bonus above +${ABP_DEFENCE_CAP} applies alone.${savesSheet || acSheet ? `
-        <strong>Sheet</strong> is the part of the imported total that the export could not place
-        in a column. Move it into the right columns; the Sheet column disappears once its cells
-        are cleared.` : ''}
-      </p>
-    </section>`;
+  return `<div class="band">
+      <section class="panel fit">
+        <h3>Save bonuses ${saveAdd}</h3>
+        <div class="tablewrap"><table class="build bonusgrid">
+          <thead>
+            ${removeRow('saves', saveTypes, saveCustom)}
+            <tr><th></th><th class="num">Total</th>${head('saves', saveTypes, saveCustom)}</tr>
+          </thead>
+          <tbody>${[['fortitude', 'Fortitude'], ['reflex', 'Reflex'], ['will', 'Will']].map(([k, label]) => {
+          const s = c.saves[k];
+          return `<tr>
+              <th scope="row">${label}</th>
+              <td class="num total" title="Base ${s.base} + ability + these">${fmt(s.total)}</td>
+              ${builtInCells(s.bonuses, s.bonusesResolved, s.bonusErrors, saveTypes,
+              (key) => `data-set="saves.${k}.bonuses.${key}"`)}
+              ${customCells('saves', saveCustom, k, label)}
+            </tr>`;
+        }).join('')}</tbody>
+        </table></div>
+        <p class="hint">
+          Each cell accepts a number or a formula. Use <strong>+ Bonus type</strong> to add another
+          bonus type column.${abpOn ? ` <strong>ABP</strong> resistance and typed resistance stack
+          up to +${ABP_DEFENCE_CAP}; a typed bonus above +${ABP_DEFENCE_CAP} applies alone.` : ''}${savesSheet ? ' <strong>Sheet</strong> holds the imported remainder and disappears once cleared.' : ''}
+        </p>
+      </section>
+      <section class="panel fit">
+        <h3>AC bonuses ${acAdd}</h3>
+        <div class="tablewrap"><table class="build bonusgrid">
+          <thead>
+            ${removeRow('ac', acTypes, acCustom)}
+            <tr><th></th><th class="num">Total</th>${head('ac', acTypes, acCustom)}</tr>
+          </thead>
+          <tbody><tr>
+            <th scope="row">AC</th>
+            <td class="num total" title="Touch ${c.defenses.touch} · flat-footed ${c.defenses.flatFooted}">${c.defenses.ac}</td>
+            ${builtInCells(c.defenses.acBonuses, c.defenses.acBonusesResolved, c.defenses.acBonusErrors,
+            acTypes, (key) => `data-set="defenses.acBonuses.${key}"`)}
+            ${customCells('ac', acCustom, 'value', 'AC')}
+          </tr></tbody>
+        </table></div>
+        <p class="hint">
+          Natural armor and enhancement bonuses do not apply to <strong>touch</strong> AC, and dodge
+          is lost while <strong>flat-footed</strong>. Use <strong>+ Bonus type</strong> to add
+          another bonus type column.${abpOn ? ` <strong>ABP</strong> pairs stack up to
+          +${ABP_DEFENCE_CAP}; a typed bonus above +${ABP_DEFENCE_CAP} applies alone.` : ''}${acSheet ? ' <strong>Sheet</strong> holds the imported remainder and disappears once cleared.' : ''}
+        </p>
+      </section>
+    </div>`;
 }
 
 /**
