@@ -1,0 +1,396 @@
+/** Simple class templates across Vancian, Maneuvers, Akashic, Spheres and scope.
+ *
+ *  Run: node tests/simple-class-templates.test.mjs */
+import { blankDocument } from '../app/js/convert.js';
+import {
+  Character, SIMPLE_AKASHIC_TEMPLATE, SIMPLE_MARTIAL_TEMPLATE, SIMPLE_PSIONIC_TABLES, SIMPLE_VANCIAN_TABLES,
+  blankCastingClass, classEssenceTable, monsterManeuverProgression,
+  setClassEssenceTables, setInitiatorClasses, setPowerCatalogue, setPsionicTables,
+  setSpellCatalogue, setVancianTables, setVeilCatalogue,
+  simplePsionicPowers, simpleVancianRow, spellsAvailable, veilsAvailable,
+} from '../app/js/model.js';
+import { akashicPanel, maneuversPanel, psionicsPanel, vancianPanel } from '../app/js/ui/panels/subsystems.js';
+import { renderMartialPanel, renderMagicPanel } from '../app/js/ui/panels/combat.js';
+import { formulaPlace } from '../app/js/ui/formula-places.js';
+import { publishDocument } from '../app/js/publish.js';
+
+let pass = 0;
+let fail = 0;
+const check = (label, actual, expected) => {
+  if (JSON.stringify(actual) === JSON.stringify(expected)) pass++;
+  else {
+    fail++;
+    console.log(`  FAIL ${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  }
+};
+const reopen = (m) => new Character(JSON.parse(JSON.stringify(m.toJSON())));
+const ctx = { view: { collapsed: {}, openCell: null, fold: {} } };
+
+// Clean pack fixtures with made-up class names.
+const nineRow = Array.from({ length: 20 }, (_, i) => [4, 2, i >= 2 ? 1 : null, i >= 4 ? 1 : null, i >= 6 ? 1 : null, i >= 8 ? 1 : null, i >= 10 ? 1 : null, i >= 12 ? 1 : null, i >= 14 ? 1 : null, i >= 16 ? 1 : null]);
+const sixRow = Array.from({ length: 20 }, (_, i) => [4, 2, i >= 3 ? 1 : null, i >= 6 ? 1 : null, i >= 9 ? 1 : null, i >= 12 ? 1 : null, i >= 15 ? 1 : null, null, null, null]);
+
+setVancianTables({
+  classes: [
+    { name: 'Runecaster', perDay: nineRow, known: null, bonus: null },
+    { name: 'Spellblade', perDay: sixRow, known: null, bonus: null },
+    { name: 'Channeler', perDay: nineRow, known: nineRow, bonus: null },
+    { name: 'Cantor', perDay: sixRow, known: sixRow, bonus: null },
+  ],
+});
+setSpellCatalogue({
+  spells: [
+    { name: 'Spark', classes: [{ name: 'Runecaster', level: 1 }] },
+    { name: 'Chime', classes: [{ name: 'Cantor', level: 1 }] },
+  ],
+});
+setInitiatorClasses([
+  { name: 'Lancer', stat: 'Int', table: { known: [4, 5], readied: [3, 3], stances: [1, 2] } },
+]);
+setClassEssenceTables([
+  { name: 'Weaver', essence: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
+]);
+
+console.log('Vancian simple class templates');
+{
+  // Prepared 9th table: every HD tier from 1 to 26.
+  check('prepared 9th HD 1', simpleVancianRow('Simple prepared (9th)', 1).perDay, [2, 1, null, null, null, null, null, null, null, null]);
+  check('prepared 9th HD 4', simpleVancianRow('Simple prepared (9th)', 4).perDay, [2, 2, 1, null, null, null, null, null, null, null]);
+  check('prepared 9th HD 7', simpleVancianRow('Simple prepared (9th)', 7).perDay, [null, 2, 2, 1, null, null, null, null, null, null]);
+  check('prepared 9th HD 13', simpleVancianRow('Simple prepared (9th)', 13).perDay, [null, null, null, 2, 2, 1, null, null, null, null]);
+  check('prepared 9th HD 25', simpleVancianRow('Simple prepared (9th)', 25).perDay, [null, null, null, null, null, null, null, 2, 2, 1]);
+
+  // Prepared 6th table.
+  check('prepared 6th HD 4', simpleVancianRow('Simple prepared (6th)', 4).perDay, [2, 1, null, null, null, null, null, null, null, null]);
+  check('prepared 6th HD 5', simpleVancianRow('Simple prepared (6th)', 5).perDay, [2, 2, 1, null, null, null, null, null, null, null]);
+  check('prepared 6th HD 9', simpleVancianRow('Simple prepared (6th)', 9).perDay, [null, 2, 2, 1, null, null, null, null, null, null]);
+  check('prepared 6th HD 21', simpleVancianRow('Simple prepared (6th)', 21).perDay, [null, null, null, null, 2, 2, 1, null, null, null]);
+
+  // Spontaneous 9th table.
+  check('spontaneous 9th HD 4', simpleVancianRow('Simple spontaneous (9th)', 4).known, [2, 1, null, null, null, null, null, null, null, null]);
+  check('spontaneous 9th HD 5', simpleVancianRow('Simple spontaneous (9th)', 5).known, [2, 2, 1, null, null, null, null, null, null, null]);
+  check('spontaneous 9th HD 8', simpleVancianRow('Simple spontaneous (9th)', 8).known, [null, 2, 2, 1, null, null, null, null, null, null]);
+  check('spontaneous 9th HD 26', simpleVancianRow('Simple spontaneous (9th)', 26).known, [null, null, null, null, null, null, null, 2, 2, 1]);
+
+  // Spontaneous 6th table.
+  check('spontaneous 6th HD 4', simpleVancianRow('Simple spontaneous (6th)', 4).known, [2, 1, null, null, null, null, null, null, null, null]);
+  check('spontaneous 6th HD 5', simpleVancianRow('Simple spontaneous (6th)', 5).known, [2, 2, 1, null, null, null, null, null, null, null]);
+  check('spontaneous 6th HD 9', simpleVancianRow('Simple spontaneous (6th)', 9).known, [null, 2, 2, 1, null, null, null, null, null, null]);
+  check('spontaneous 6th HD 21', simpleVancianRow('Simple spontaneous (6th)', 21).known, [null, null, null, null, 2, 2, 1, null, null, null]);
+
+  // Auto-fill and recompute for prepared 9th.
+  const c = new Character(blankDocument({ name: 'Vancian Template', level: 10 }));
+  c.set('statsBuild.int.untyped', 16); // Int 26 (+8 mod): must NOT add bonus spell slots.
+  c.listAdd('vancian.classes', blankCastingClass());
+  c.setItem('vancian.classes', 0, 'name', 'Runecaster (simple template)');
+  c.set('vancian.classes.0.stat', 'Int');
+  const vc = c.data.vancian.classes[0];
+  check('prepared template fills CL, slotTable and prep',
+    [vc.casterLevelOverride, vc.slotType, vc.prep, vc.casterLevel, vc.slotTypeUnknown],
+    ['level', 'Simple prepared (9th)', 'prepared', 10, false]);
+  check('prepared HD 10 slots: top 3 levels only, no ability bonus',
+    vc.spells.map((s) => s.slots),
+    [null, null, 2, 2, 1, null, null, null, null, null]);
+  check('prepared HD 10 abilityBonus is 0',
+    vc.spells.every((s) => s.abilityBonus === 0), true);
+
+  // Player can type optional lower-level (double dagger) slots.
+  c.set('vancian.classes.0.spells.1.perDay', 2);
+  check('manual lower-level slot works', c.data.vancian.classes[0].spells[1].slots, 2);
+
+  // Spontaneous 6th auto-fill and 2 slots per known spell level.
+  c.listAdd('vancian.classes', blankCastingClass());
+  c.setItem('vancian.classes', 1, 'name', 'Cantor (simple template)');
+  c.set('statsBuild.cha.untyped', 14); // Cha 24 (+7 mod)
+  c.set('vancian.classes.1.stat', 'Cha');
+  const sc = c.data.vancian.classes[1];
+  check('spontaneous 6th fills slotTable and prep',
+    [sc.slotType, sc.prep, sc.casterLevel],
+    ['Simple spontaneous (6th)', 'spontaneous', 10]);
+  check('spontaneous 6th HD 10 known',
+    sc.spells.map((s) => s.knownCount),
+    [null, 2, 2, 1, null, null, null, null, null, null]);
+  check('spontaneous 6th HD 10 gets 2 slots per known level (no ability bonus)',
+    sc.spells.map((s) => s.slots),
+    [null, 2, 2, 2, null, null, null, null, null, null]);
+  // Typing a lower-level known spell grants 2 slots at that level (or at-will for 0th).
+  c.set('vancian.classes.1.spells.0.known', 2);
+  check('typing level-0 known makes cantrips at-will', c.data.vancian.classes[1].spells[0].atWill, true);
+
+  // Spontaneous 9th auto-fill.
+  c.listAdd('vancian.classes', blankCastingClass());
+  c.setItem('vancian.classes', 2, 'name', 'Channeler (simple template)');
+  check('spontaneous 9th inferred', [c.data.vancian.classes[2].slotType, c.data.vancian.classes[2].prep],
+    ['Simple spontaneous (9th)', 'spontaneous']);
+
+  // Prepared 6th auto-fill and slots (top 3 levels only, no ability bonus).
+  c.listAdd('vancian.classes', blankCastingClass());
+  c.setItem('vancian.classes', 3, 'name', 'Spellblade (simple template)');
+  c.set('vancian.classes.3.stat', 'Int');
+  const p6 = c.data.vancian.classes[3];
+  check('prepared 6th inferred', [p6.slotType, p6.prep, p6.casterLevel], ['Simple prepared (6th)', 'prepared', 10]);
+  check('prepared 6th HD 10 slots', p6.spells.map((s) => s.slots), [null, 2, 2, 1, null, null, null, null, null, null]);
+
+  // Spell list filtering recognizes simple template suffix.
+  check('spellsAvailable strips simple template suffix',
+    spellsAvailable({ classes: ['Runecaster (simple template)'] }).map((s) => s.name),
+    ['Spark']);
+
+  // UI renders optgroups and slot tables; reopen preserves state.
+  c.listAdd('templates', { name: 'Feybound', features: [] });
+  const html = vancianPanel(c, ctx);
+  check('vancian panel renders simple class template optgroup', html.includes('Runecaster (simple template)'), true);
+  check('vancian panel renders Templates optgroup', html.includes('Feybound'), true);
+  check('vancian panel renders simple slot tables', SIMPLE_VANCIAN_TABLES.every((t) => html.includes(t)), true);
+  const again = reopen(c);
+  check('vancian simple template survives round-trip',
+    [again.data.vancian.classes[0].casterLevel, again.data.vancian.classes[0].spells[4].slots, again.data.vancian.classes[1].spells[3].slots],
+    [10, 1, 2]);
+}
+
+console.log('\nMartial (Path of War) simple class templates');
+{
+  const expected = [
+    [0, { known: 0, readied: 0, stances: 0 }],
+    [1, { known: 2, readied: 2, stances: 1 }],
+    [3, { known: 2, readied: 2, stances: 1 }],
+    [4, { known: 3, readied: 2, stances: 1 }],
+    [7, { known: 4, readied: 3, stances: 2 }],
+    [10, { known: 5, readied: 4, stances: 2 }],
+    [13, { known: 6, readied: 4, stances: 3 }],
+    [16, { known: 7, readied: 5, stances: 3 }],
+    [19, { known: 8, readied: 6, stances: 4 }],
+    [22, { known: 9, readied: 6, stances: 4 }],
+    [25, { known: 10, readied: 7, stances: 5 }],
+    [30, { known: 10, readied: 7, stances: 5 }],
+  ];
+  for (const [hd, want] of expected) {
+    check(`Monster Maneuver Progression HD ${hd}`, monsterManeuverProgression(hd), want);
+  }
+
+  const c = new Character(blankDocument({ name: 'Martial Template', level: 11 }));
+  c.set('statsBuild.int.untyped', 8); // Int 18 (+4)
+  c.listAdd('maneuvers.sources', { name: 'Lancer (simple template)', known: '', readied: '', stances: '' });
+  const k = c.data.maneuvers.calc;
+  check('martial simple template fills counts from HD',
+    [k.possibleManeuvers, k.possibleReadied, k.possibleStances],
+    [5, 4, 2]);
+  check('martial simple template sets initiator level to HD and inherits stat',
+    [k.initiator.level, k.initiator.stat, k.initiator.mod],
+    [11, 'Int', 4]);
+
+  // Scaling up updates counts and IL live.
+  c.set('identity.level', 17);
+  check('leveling up updates counts and IL',
+    [c.data.maneuvers.calc.possibleManeuvers, c.data.maneuvers.calc.possibleReadied,
+      c.data.maneuvers.calc.possibleStances, c.data.maneuvers.calc.initiator.level],
+    [7, 5, 3, 17]);
+
+  // Manual override on one column wins over table.
+  c.setItem('maneuvers.sources', 0, 'known', 'level');
+  check('formula override replaces table column', c.data.maneuvers.calc.possibleManeuvers, 17);
+
+  // Generic simple martial template works with no pack class name.
+  const g = new Character(blankDocument({ name: 'Generic Martial', level: 8 }));
+  g.listAdd('maneuvers.sources', { name: SIMPLE_MARTIAL_TEMPLATE, known: '', readied: '', stances: '' });
+  check('generic martial template counts and IL',
+    [g.data.maneuvers.calc.possibleManeuvers, g.data.maneuvers.calc.possibleReadied,
+      g.data.maneuvers.calc.possibleStances, g.data.maneuvers.calc.initiator.level],
+    [4, 3, 2, 8]);
+
+  const html = maneuversPanel(c, ctx);
+  check('maneuvers panel lists simple class template options',
+    html.includes('Lancer (simple template)') && html.includes(SIMPLE_MARTIAL_TEMPLATE), true);
+}
+
+console.log('\nAkashic simple class templates');
+{
+  check('classEssenceTable strips simple template suffix', classEssenceTable('Weaver (simple template)')?.name, 'Weaver');
+  setVeilCatalogue({
+    veils: [
+      { name: 'Woven Cloak', slot: 'Shoulders', classes: ['Weaver'] },
+      { name: 'Storm Crown', slot: 'Storm', classes: ['Tempest'] },
+    ],
+  });
+  check('veilsAvailable strips simple template suffix',
+    veilsAvailable({ classes: ['Weaver (simple template)'] }).map((v) => v.name), ['Woven Cloak']);
+  check('Simple akashic template unlocks any veil list',
+    veilsAvailable({ classes: [SIMPLE_AKASHIC_TEMPLATE] }).map((v) => v.name), ['Storm Crown', 'Woven Cloak']);
+
+  const c = new Character(blankDocument({ name: 'Akashic Template', level: 10 }));
+  c.listAdd('akashic.classes', { name: '', mod: 'Wis', levelOverride: null, essence: null, essenceCap: 0, bonusCap: 0, added: true });
+  c.setItem('akashic.classes', 0, 'name', 'Weaver (simple template)');
+  const row = c.data.akashic.classes[0];
+  check('akashic simple template fills level (HD)', row.levelOverride, 'level');
+  check('akashic level and essence follow HD at 10', [row.level, row.essenceLevel, row.essenceNum], [10, 10, 10]);
+  check('veilweaving level tracks template level', c.data.akashic.veilweaving.level, 10);
+
+  // Custom formula override (e.g. max(1, level - 3) for martial veilweaving) works and clamps.
+  c.setItem('akashic.classes', 0, 'levelOverride', 'max(1, level - 3)');
+  check('custom level formula evaluates at HD 10', [c.data.akashic.classes[0].level, c.data.akashic.classes[0].essenceNum], [7, 7]);
+  c.set('identity.level', 2);
+  check('akashic level formula clamps to 1 at HD 2', [c.data.akashic.classes[0].level, c.data.akashic.classes[0].essenceNum], [1, 1]);
+
+  // Generic Simple akashic template fills both Lvl and Essence with level.
+  c.set('identity.level', 12);
+  c.listAdd('akashic.classes', { name: '', mod: 'Cha', levelOverride: null, essence: null, essenceCap: 0, bonusCap: 0, added: true });
+  c.setItem('akashic.classes', 1, 'name', SIMPLE_AKASHIC_TEMPLATE);
+  check('generic akashic template fills level for Lvl and Essence',
+    [c.data.akashic.classes[1].levelOverride, c.data.akashic.classes[1].essence,
+      c.data.akashic.classes[1].level, c.data.akashic.classes[1].essenceNum],
+    ['level', 'level', 12, 12]);
+
+  // Formula audit and go-to place.
+  const audit = c.audit().find((x) => x.place === 'akashicLevel:0');
+  check('akashic level formula is audited', [audit?.formula, audit?.value, audit?.status], ['max(1, level - 3)', 9, 'ok']);
+  check('akashic level go-to place resolves', formulaPlace(c, 'akashicLevel:0')?.tab, 'akashic');
+
+  const html = akashicPanel(c, ctx);
+  check('akashic panel renders simple template options',
+    html.includes('Weaver (simple template)') && html.includes(SIMPLE_AKASHIC_TEMPLATE), true);
+  check('akashic round-trip keeps formula', reopen(c).data.akashic.classes[0].levelOverride, 'max(1, level - 3)');
+  const pub = publishDocument(c.toJSON());
+  check('published akashic simple template cites base class essence',
+    Array.isArray(pub.doc.akashic.classes[0].cited?.essence), true);
+  setVeilCatalogue(null);
+}
+
+console.log('\nSpheres training, customized weapons and template.level scope');
+{
+  const c = new Character(blankDocument({ name: 'Spheres Template', level: 12 }));
+  c.listAdd('templates', {
+    name: 'Bladesmith Creature',
+    features: [{ name: 'Scale', type: 'Ex', text: 'Effective level {= max(1, template.level - 6)}' }],
+  });
+  check('template.level equals character level', c.scope().template.level, 12);
+
+  // Training class block with formula classLevelsOverride.
+  c.listAdd('training.combat.classes', {
+    name: 'Bladesmith Creature', type: null, talentsPerLevel: '3/4', mod1: null, mod2: null,
+    classLevelsOverride: 'max(1, level - 6)',
+    levels: Array.from({ length: 20 }, (_, i) => ({ level: i + 1, talent: null, sphere: null, notes: null })),
+  });
+  const cls = c.data.training.combat.classes[0];
+  check('training classLevelsOverride evaluates formula', [cls.classLevels, cls.classLevelsCurrent], [6, 6]);
+  const tAudit = c.audit().find((x) => x.place === 'trainingLevels:combat:0');
+  check('training level formula is audited', [tAudit?.formula, tAudit?.value, tAudit?.status], ['max(1, level - 6)', 6, 'ok']);
+  check('training level go-to place resolves', formulaPlace(c, 'trainingLevels:combat:0')?.tab, 'martial');
+
+  // Customized weapons block attached to a template.
+  c.listAdd('training.combat.customizations', {
+    className: '', active: 0, sets: [],
+    spec: { unit: 'weapon', sets: { start: 1, gainsAt: '10' }, talents: { start: 0, gainsAt: '5, +5' }, spheres: 'combat' },
+  });
+  c.setItem('training.combat.customizations', 0, 'className', 'Bladesmith Creature');
+  const cust = c.data.training.combat.customizations[0];
+  check('customization attached to template fills level formula',
+    [cust.levelOverride, cust.classLevels, cust.setCount, cust.talentCount],
+    ['level', 12, 2, 2]);
+  const cAudit = c.audit().find((x) => x.place === 'customizationLevel:0');
+  check('customization level formula is audited', [cAudit?.formula, cAudit?.value], ['level', 12]);
+  check('customization level go-to place resolves', formulaPlace(c, 'customizationLevel:0')?.tab, 'martial');
+
+  // Panels include Templates optgroup; saved JSON strips derived fields.
+  c.listAdd('training.magic.classes', {
+    name: '', type: null, talentsPerLevel: null, mod1: null, mod2: null,
+    classLevelsOverride: null, levels: [],
+  });
+  check('combat panel lists template in class pickers', renderMartialPanel(c, ctx).includes('Bladesmith Creature'), true);
+  check('magic panel lists template in class pickers', renderMagicPanel(c, ctx).includes('Bladesmith Creature'), true);
+  const saved = c.toJSON();
+  check('saved customization strips levelAuto and levelError',
+    [saved.training.combat.customizations[0].levelAuto, saved.training.combat.customizations[0].levelError],
+    [undefined, undefined]);
+}
+
+console.log('\nPsionic simple class templates');
+{
+  // 9th-level (2/2/1, 2/2/2 at 28+).
+  check('psionic 9th HD 1', simplePsionicPowers('9th', 1), [2, 1, null, null, null, null, null, null, null, null]);
+  check('psionic 9th HD 7', simplePsionicPowers('9th', 7), [null, 2, 2, 1, null, null, null, null, null, null]);
+  check('psionic 9th HD 25', simplePsionicPowers('9th', 25), [null, null, null, null, null, null, null, 2, 2, 1]);
+  check('psionic 9th HD 28', simplePsionicPowers('9th', 28), [null, null, null, null, null, null, null, 2, 2, 2]);
+
+  // 9th-level reduced (1/1/1).
+  check('psionic 9th-reduced HD 1', simplePsionicPowers('9th-reduced', 1), [1, 1, null, null, null, null, null, null, null, null]);
+  check('psionic 9th-reduced HD 10', simplePsionicPowers('9th-reduced', 10), [null, null, 1, 1, 1, null, null, null, null, null]);
+  check('psionic 9th-reduced HD 28', simplePsionicPowers('9th-reduced', 28), [null, null, null, null, null, null, null, 1, 1, 1]);
+
+  // 6th-level (2/2/1, 2/2/2 at 25+).
+  check('psionic 6th HD 4', simplePsionicPowers('6th', 4), [2, 1, null, null, null, null, null, null, null, null]);
+  check('psionic 6th HD 9', simplePsionicPowers('6th', 9), [null, 2, 2, 1, null, null, null, null, null, null]);
+  check('psionic 6th HD 21', simplePsionicPowers('6th', 21), [null, null, null, null, 2, 2, 1, null, null, null]);
+  check('psionic 6th HD 25', simplePsionicPowers('6th', 25), [null, null, null, null, 2, 2, 2, null, null, null]);
+
+  // Power points only.
+  check('psionic none HD 10', simplePsionicPowers('none', 10), [null, null, null, null, null, null, null, null, null, null]);
+
+  // Curves and powers catalogue inference (made-up class names).
+  setPsionicTables({
+    curves: [
+      { total: 343, points: Array.from({ length: 20 }, (_, i) => (i + 1) * 10) },
+      { total: 127, points: Array.from({ length: 20 }, (_, i) => (i + 1) * 5) },
+      { total: 20, points: Array.from({ length: 20 }, (_, i) => i + 1) },
+    ],
+    classes: [
+      { name: 'Mindbender', total: 343 },
+      { name: 'Thoughtblade', total: 127 },
+      { name: 'Shellguard', total: 20 },
+    ],
+  });
+  setPowerCatalogue({
+    powers: [
+      { name: 'Mind Bolt', kind: 'power', classes: [{ name: 'Mindbender', level: 9 }] },
+      { name: 'Blade Pulse', kind: 'power', classes: [{ name: 'Thoughtblade', level: 6 }] },
+    ],
+  });
+
+  const c = new Character(blankDocument({ name: 'Psionic Templates', level: 10 }));
+  c.set('statsBuild.int.untyped', 8); // Int 18 (+4)
+
+  // 9th-level manifesting template.
+  c.listAdd('psionics.classes', { name: '', stat: 'Int', stat2: '', curveTotal: 0, manifesterLevelOverride: null, pointsLevelOverride: null, powers: [] });
+  c.setItem('psionics.classes', 0, 'name', 'Mindbender (simple template)');
+  const m9 = c.data.psionics.classes[0];
+  check('9th-level psionic template fills curve, ML, PP level and powers kind',
+    [m9.curveTotal, m9.manifesterLevelOverride, m9.pointsLevelOverride, m9.simplePowers, m9.manifesterLevel, m9.pointsLevel],
+    [343, 'level', 'floor(level / 2)', '9th', 10, 5]);
+  check('9th-level simplePowersRow at HD 10', m9.simplePowersRow, [null, null, 2, 2, 1, null, null, null, null, null]);
+
+  // 6th-level manifesting template.
+  c.listAdd('psionics.classes', { name: '', stat: 'Int', stat2: '', curveTotal: 0, manifesterLevelOverride: null, pointsLevelOverride: null, powers: [] });
+  c.setItem('psionics.classes', 1, 'name', 'Thoughtblade (simple template)');
+  check('6th-level psionic template inferred',
+    [c.data.psionics.classes[1].simplePowers, c.data.psionics.classes[1].simplePowersRow],
+    ['6th', [null, 2, 2, 1, null, null, null, null, null, null]]);
+
+  // Power-points-only template (no manifester level, still gains PP at half HD).
+  c.listAdd('psionics.classes', { name: '', stat: 'Int', stat2: '', curveTotal: 0, manifesterLevelOverride: null, pointsLevelOverride: null, powers: [] });
+  c.setItem('psionics.classes', 2, 'name', 'Shellguard (simple template)');
+  const ppOnly = c.data.psionics.classes[2];
+  check('power-points-only template sets ML 0 and still earns PP at half HD',
+    [ppOnly.simplePowers, ppOnly.manifesterLevelOverride, ppOnly.manifesterLevel, ppOnly.pointsLevel, ppOnly.basePoints],
+    ['none', 0, 0, 5, 5]);
+
+  // Switching to reduced 9th (1/1/1) updates powers known and persists.
+  c.set('psionics.classes.0.simplePowers', '9th-reduced');
+  check('reduced 9th updates simplePowersRow', c.data.psionics.classes[0].simplePowersRow,
+    [null, null, 1, 1, 1, null, null, null, null, null]);
+
+  const html = psionicsPanel(c, ctx);
+  check('psionics panel renders Template powers dropdown and Powers known lines',
+    SIMPLE_PSIONIC_TABLES.every(([, label]) => html.includes(label))
+    && html.includes('2nd: 1, 3rd: 1, 4th: 1 (3 total)')
+    && html.includes('None (power points only)'),
+    true);
+
+  const saved = c.toJSON();
+  check('simplePowersRow is stripped on save', 'simplePowersRow' in saved.psionics.classes[0], false);
+  check('reopening preserves simplePowers', reopen(c).data.psionics.classes[0].simplePowers, '9th-reduced');
+
+  setPsionicTables(null);
+  setPowerCatalogue(null);
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+if (fail > 0) process.exit(1);

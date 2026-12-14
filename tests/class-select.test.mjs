@@ -54,7 +54,8 @@ console.log('every class cell offers the same list');
   check('a sphere training block', optionsOf(combat.renderMagicPanel(c), 'data-item="training.magic.classes|0|name"'), want);
 
   c.listAdd('akashic.classes', { name: '', added: true });
-  check('a veilweaving class row', optionsOf(subsystems.akashicPanel(c, {}), 'data-item="akashic.classes|0|name"'), want);
+  check('a veilweaving class row, which can also name a template',
+    optionsOf(subsystems.akashicPanel(c, {}), 'data-item="akashic.classes|0|name"')?.slice(0, 3), want);
 
   c.listAdd('vancian.classes', { name: '', slotType: 'Wizard' });
   check('a casting block', optionsOf(subsystems.vancianPanel(c, {}), 'data-item="vancian.classes|0|name"'), want);

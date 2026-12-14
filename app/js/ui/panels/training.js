@@ -17,10 +17,10 @@ import { forwardedBadge } from '../badges.js';
 import {
   ABILITY_LABELS, EXPERTISE_TIERS, OPERATIVE_ABILITIES, EXPERTISE_CUSTOM, fmt, parseLadderRule, ABILITIES, CASTING_TYPES, PRACTITIONER_TYPES, TALENT_RATE_OPTIONS, statMod,
 } from '../../rules.js';
-import { autoNum, select, text, field } from '../fields.js';
-import { classSelect } from '../class-select.js';
+import { select, text, field } from '../fields.js';
+import { classSelect, templateGroups } from '../class-select.js';
 import {
-  addButton, itemCheck, itemSelect, itemText, removeButton, rowDrop, rowGrip, rowRemove, rowToolsDragged,
+  addButton, exprField, itemCheck, itemSelect, itemText, removeButton, rowDrop, rowGrip, rowRemove, rowToolsDragged,
 } from '../rows.js';
 
 const guileSphereList = () => sideSphereNames('guile');
@@ -54,7 +54,7 @@ export function guileClassBlock(model, g, cls, ci) {
     return `<div class="trainclass">
         <div class="trainhead">
           <label class="fld classpick"><span>Class</span>
-            ${classSelect(model, list, ci, 'name', cls.name)}</label>
+            ${classSelect(model, list, ci, 'name', cls.name, { more: templateGroups(model) })}</label>
           ${poolField(list, ci, cls, 'guile')}
           ${operativeField(model, g)}
           ${classLevelsField(model, list, ci, cls, `${cls.totalTalents ?? 0} any · ${cls.totalUtility ?? 0} utility`)}
@@ -397,8 +397,14 @@ export function blendedSection(model, wrap, tab) {
 export function classLevelsField(model, list, ci, cls, hint) {
   return `<label class="fld lvlpick"><span>Class levels ${cls.classLevelsOverride == null ? '(auto)' : '(override)'}</span>
             <span class="pair">
-              ${autoNum(`data-item="${list}|${ci}|classLevelsOverride"`, cls.classLevelsOverride,
-    { placeholder: cls.classLevels ?? 0, width: '3.6rem' })}
+              ${exprField(`data-item="${list}|${ci}|classLevelsOverride"`, cls.classLevelsOverride ?? '', {
+    kind: 'expr-or-null',
+    width: '4.2rem',
+    value: cls.classLevels,
+    error: cls.classLevelsError,
+    placeholder: String(cls.classLevels ?? 0),
+    title: 'Blank uses this class’s levels in the Planner. Or enter a number or a formula, e.g. level or max(1, level - 6).',
+  })}
               ${forwardedBadge(model, classForwardKey(cls.name))}
               <span class="hint">${hint}</span>
             </span></label>`;
@@ -586,7 +592,7 @@ export function blendedPanel(model, pairs) {
     return `<div class="trainclass">
         <div class="trainhead">
           <label class="fld classpick"><span>Class</span>
-            ${classSelect(model, list, owner.index, 'name', cls.name)}</label>
+            ${classSelect(model, list, owner.index, 'name', cls.name, { more: templateGroups(model) })}</label>
           ${/* The pool is one, sized the way the base class -- the block the
                 pair was made from -- grants talents, so the rates offered are
                 that side's and not both sides' at once. */''}

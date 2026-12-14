@@ -231,7 +231,8 @@ export function spellClasses() {
  * happens to name none stays on offer beside the ones that do.
  */
 export function spellsAvailable({ classes = [], level = null } = {}) {
-  const want = (Array.isArray(classes) ? classes : [classes]).map(lower).filter(Boolean);
+  const want = (Array.isArray(classes) ? classes : [classes])
+    .map((c) => lower(templateClass(c) || c)).filter(Boolean);
   const lvl = Number.isFinite(Number(level)) && level !== null && level !== '' ? Number(level) : null;
   const anyClassKnown = want.length > 0 && SPELLS.list().some((s) => s.classes.length);
   return SPELLS.list()

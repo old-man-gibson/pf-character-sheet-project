@@ -33,7 +33,7 @@ import { abilitySelect, check, field, linkField, roField, select, text } from '.
 import {
   abilityField, blendTicks, blendedSection, bonusTalentTable, classLevelsField, singleLadderTable, traditionTable,
 } from './training.js';
-import { classSelect } from '../class-select.js';
+import { classSelect, templateGroups } from '../class-select.js';
 import { campaignRules } from '../../model/campaign.js';
 import { EXTRA_TRADITIONS, blankTradition, idleTraditions, traditionFold } from '../../model/traditions.js';
 
@@ -138,7 +138,7 @@ function trainingSide(model, sideKey, side) {
         return `<div class="trainclass">
         <div class="trainhead">
           <label class="fld classpick"><span>Class</span>
-            ${classSelect(model, list, ci, 'name', cls.name)}</label>
+            ${classSelect(model, list, ci, 'name', cls.name, { more: templateGroups(model) })}</label>
           <label class="fld ratepick"><span>${about.typeLabel}</span>
             ${itemSelect(list, ci, 'type', cls.type, types)}</label>
           <label class="fld ratepick"><span>Talents / level</span>
@@ -217,7 +217,16 @@ function customizationPanel(model, blocks) {
     return `<div class="trainclass">
         <div class="trainhead">
           <label class="fld"><span>Class</span>
-            ${classSelect(model, 'training.combat.customizations', bi, 'className', block.className)}</label>
+            ${classSelect(model, 'training.combat.customizations', bi, 'className', block.className, { more: templateGroups(model) })}</label>
+          <label class="fld"><span>Level</span>
+            ${exprField(`data-item="training.combat.customizations|${bi}|levelOverride"`, block.levelOverride ?? '', {
+    kind: 'expr-or-null',
+    width: '4.2rem',
+    value: block.classLevels,
+    error: block.levelError,
+    placeholder: String(block.levelAuto ?? 0),
+    title: 'Blank uses this class’s levels. Or enter a number or a formula, e.g. level or max(1, level - 6).',
+  })}</label>
           ${rule('sets', `${Unit}s`)}
           ${rule('talents', 'Talents each')}
           <label class="fld"><span>Spheres</span>

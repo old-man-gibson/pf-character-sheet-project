@@ -183,6 +183,7 @@ export function characterScope(model) {
   };
   const s = {
     level: Number(c.identity.level) || 0,
+    template: { level: Number(c.identity.level) || 0 },
     bab: Number(c.attack.bab) || 0,
     hp: {
       total: model.hpMax,

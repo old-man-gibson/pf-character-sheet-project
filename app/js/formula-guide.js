@@ -66,7 +66,7 @@ const DEFENCE_KEYS = new Set(['hp', 'ac', 'saves', 'defenses', 'dr', 'resistance
   'weakness', 'immune']);
 // The unarmed strike is the character's, spheres or no spheres: a monk's
 // class ladder reads it as surely as a practitioner's talents do.
-const CHARACTER_KEYS = new Set(['level', 'size', 'initiative', 'mythic', 'bab', 'class', 'speed',
+const CHARACTER_KEYS = new Set(['level', 'template', 'size', 'initiative', 'mythic', 'bab', 'class', 'speed',
   'mana', 'actions', 'unarmed', 'tags']);
 
 /**

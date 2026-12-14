@@ -452,7 +452,19 @@ function placeOf(model, ref) {
     case 'vancianCasterLevel': return { tab: 'vancian', sel: [set(`vancian.classes.${a}.casterLevelOverride`)] };
     case 'manifesterLevel': return { tab: 'psionics', sel: [set(`psionics.classes.${a}.manifesterLevelOverride`)] };
     case 'psionicPointsLevel': return { tab: 'psionics', sel: [set(`psionics.classes.${a}.pointsLevelOverride`)] };
+    case 'akashicLevel': return { tab: 'akashic', sel: [item('akashic.classes', a, 'levelOverride')] };
     case 'essenceClass': return { tab: 'akashic', sel: [item('akashic.classes', a, 'essence')] };
+    case 'trainingLevels':
+      return SIDE_TABS[a]
+        ? trainingPlace(model, a, `training.${a}.classes`, b, 'classLevelsOverride', training)
+        : null;
+    case 'customizationLevel':
+      return {
+        tab: SIDE_TABS.combat,
+        sel: [item('training.combat.customizations', a, 'levelOverride')],
+        expand: 'customized-weapons',
+        open: [shutFold('customized-weapons')],
+      };
     case 'deckManipulations': return deckPlace(set('cardcasting.manipulationsAvailable'), ['deck-manipulations']);
     case 'essence': return { tab: 'akashic', sel: [set(`akashic.essence.${a}`)] };
     case 'maneuverCount': return { tab: 'maneuvers', sel: [a === 'other' ? set(`maneuvers.${b}`) : item('maneuvers.sources', a, b)] };

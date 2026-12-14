@@ -630,11 +630,18 @@ export const FORMULA_FIELDS = [
             id: `essence-${key}`, place: `essence:${key}`, name: /^essence/i.test(label) ? label : `${label} essence`,
             formula: a.essence[key], value: a.calc?.typed?.[key]?.value, error: a.calc?.typed?.[key]?.error,
           })),
-        ...(a?.classes || []).flatMap((c, i) => (c && stringFormula(c.essence) ? [{
-          id: `essence-class-${i}`, place: `essenceClass:${i}`,
-          name: `${String(c.name || 'Veilweaving class').trim()} essence`,
-          formula: c.essence, value: c.essenceNum, error: c.essenceError,
-        }] : [])),
+        ...(a?.classes || []).flatMap((c, i) => [
+          ...(c && stringFormula(c.levelOverride) ? [{
+            id: `akashic-level-${i}`, place: `akashicLevel:${i}`,
+            name: `${String(c.name || 'Veilweaving class').trim()} veilweaving level`,
+            formula: c.levelOverride, value: c.level, error: c.levelError,
+          }] : []),
+          ...(c && stringFormula(c.essence) ? [{
+            id: `essence-class-${i}`, place: `essenceClass:${i}`,
+            name: `${String(c.name || 'Veilweaving class').trim()} essence`,
+            formula: c.essence, value: c.essenceNum, error: c.essenceError,
+          }] : []),
+        ]),
       ];
     },
   },
@@ -732,6 +739,29 @@ export const FORMULA_FIELDS = [
         }] : []),
       ];
     }),
+  },
+  {
+    // Training class level overrides and customized weapons level formulas.
+    key: 'trainingLevels', source: 'player', where: 'the Spheres tabs',
+    collect: (model) => {
+      const t = model.data.training || {};
+      return [
+        ...['combat', 'magic', 'guile'].flatMap((side) => (t[side]?.classes || []).flatMap((c, i) => (
+          c && stringFormula(c.classLevelsOverride) ? [{
+            id: `training-level-${side}-${i}`, place: `trainingLevels:${side}:${i}`,
+            name: `${String(c.name || 'Training class').trim()} class levels`,
+            formula: c.classLevelsOverride, value: c.classLevels, error: c.classLevelsError || null,
+          }] : []
+        ))),
+        ...(t.combat?.customizations || []).flatMap((b, i) => (
+          b && stringFormula(b.levelOverride) ? [{
+            id: `customization-level-${i}`, place: `customizationLevel:${i}`,
+            name: `${String(b.className || 'Customized weapons').trim()} level`,
+            formula: b.levelOverride, value: b.classLevels, error: b.levelError || null,
+          }] : []
+        )),
+      ];
+    },
   },
   {
     // A buff's six dials and its extra bonuses, each a number or a rule.
