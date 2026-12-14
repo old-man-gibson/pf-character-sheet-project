@@ -13,9 +13,10 @@ import { akashicPanel, maneuversPanel, psionicsPanel, vancianPanel } from '../ap
 import { renderMartialPanel, renderMagicPanel, renderTemplatePanel } from '../app/js/ui/panels/combat.js';
 import { formulaPlace } from '../app/js/ui/formula-places.js';
 import {
-  applyBlock, normalizeBlock, psionicTablesFromTables, removeSimpleClassRow, sphereClassesFromTables,
-  syncSimpleClassPick, syncSimpleTemplateName, templateMissingSimpleClass,
+  applyBlock, grantsForSimpleClass, normalizeBlock, psionicTablesFromTables, removeSimpleClassRow, sphereClassesFromTables,
+  syncSimpleClassPick, syncSimpleTemplateName, templateGrantClasses, templateMissingSimpleClass,
 } from '../app/js/extensions.js';
+import { classNames } from '../app/js/ui/class-select.js';
 import { registerPacks } from '../app/js/extension-runtime.js';
 import { publishDocument } from '../app/js/publish.js';
 
@@ -699,6 +700,47 @@ console.log('\nBidirectional simple class template sync and orphan highlight');
   check('one undo reverts manual template rename and its granted systems',
     [c2.data.templates[0].name, c2.data.maneuvers.sources.length, c2.data.akashic.classes.length],
     ['Template', 0, 0]);
+
+  // Older template block without explicit grants still falls back to loaded catalog class tables.
+  setInitiatorClasses([{ name: 'Vanguard', stat: 'Cha' }]);
+  setClassEssenceTables([{ name: 'Vanguard', essence: Array(20).fill(1) }]);
+  setPsionicTables({
+    curves: [{ total: 128, points: Array.from({ length: 20 }, (_, i) => (i + 1) * 5) }],
+    classes: [{ name: 'Drifter', total: 128 }, { name: 'Bladeborn', total: 0 }],
+  });
+  const legacyBlock = normalizeBlock({
+    kind: 'template',
+    name: 'Vanguard Creature',
+    features: [{ name: 'Stance', text: 'Uses stances.' }],
+  });
+  check('grantsForSimpleClass falls back to catalog inference when pack block lacks grants',
+    grantsForSimpleClass('Vanguard', [legacyBlock]),
+    [{ system: 'maneuvers' }, { system: 'akashic' }]);
+  check('catalog psionic inference skips zero-PP non-manifesting psionic classes',
+    [grantsForSimpleClass('Drifter', []), grantsForSimpleClass('Bladeborn', [])],
+    [[{ system: 'psionics' }], []]);
+  const c3 = new Character(blankDocument({ name: 'Legacy Pack', level: 8 }));
+  applyBlock(c3, legacyBlock);
+  check('applyBlock falls back to catalog inference for legacy template block without grants',
+    [c3.data.templates[0]?.name, c3.data.maneuvers.sources[0]?.name, c3.data.akashic.classes[0]?.name,
+      c3.tabOrder().includes('maneuvers'), c3.tabOrder().includes('akashic')],
+    ['Vanguard (simple template)', 'Vanguard (simple template)', 'Vanguard (simple template)', true, true]);
+  setInitiatorClasses([]);
+  setClassEssenceTables([]);
+  setPsionicTables(null);
+
+  // templateGrantClasses extracts base classes per system from loaded template blocks.
+  check('templateGrantClasses returns base classes for each granted system',
+    [templateGrantClasses(blocks, 'maneuvers'), templateGrantClasses(blocks, 'akashic'), templateGrantClasses(blocks, 'psionics')],
+    [['Sovereign'], ['Sovereign'], []]);
+
+  // Simple class templates in Spheres training blocks do not leak into classNames(model).
+  const c4 = new Character(blankDocument({ name: 'No Leak', level: 6 }));
+  c4.listAdd('classes', { name: 'Warrior', hd: 10, bab: 1, goodFort: true, skillRanks: 2 });
+  c4.addGuileClass();
+  syncSimpleClassPick(c4, 'training.guile.classes', 0, 'name', 'Whisper (simple template)', []);
+  check('classNames excludes simple templates held in training blocks',
+    classNames(c4), ['Warrior']);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

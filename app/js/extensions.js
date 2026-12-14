@@ -39,9 +39,9 @@ export { normalizeFieldPairs };
 // from this file, so there is no cycle to think about.
 import { veilEntry, veilweavingClassNames, SIMPLE_AKASHIC_TEMPLATE } from './model/subsystems/akashic.js';
 import { blankCastingClass, castingTableNames } from './model/subsystems/vancian.js';
-import { psionicClassNames } from './model/subsystems/psionics.js';
+import { psionicTables } from './model/subsystems/psionics.js';
 import { initiatorClassNames } from './model/subsystems/maneuvers.js';
-import { TEMPLATE_CLASS_SUFFIX, templateClass } from './model/subsystems/catalogues.js';
+import { TEMPLATE_CLASS_SUFFIX, powerCatalogue, templateClass } from './model/subsystems/catalogues.js';
 import { talentKey, sphereClassNames } from './model/spheres.js';
 import { templateEntry } from './model/templates.js';
 import { asOneUndo } from './model/undo.js';
@@ -338,21 +338,54 @@ export function matchingTemplateBlock(baseOrName, blocks = []) {
   return hit;
 }
 
+/** True when a psionic class actually manifests powers or has a non-zero power point curve. */
+function isManifestingPsionicClass(key) {
+  if ((psionicTables().classes || []).some((c) => lower(c?.name) === key && (Number(c?.total) || 0) > 0)) return true;
+  return (powerCatalogue().powers || []).some((p) => p.kind === 'power'
+    && (p.classes || []).some((c) => lower(c?.name) === key));
+}
+
+/** Base class names granted for `system` (and optional Spheres `side`) across loaded template blocks. */
+export function templateGrantClasses(blocks = [], system = '', side = '') {
+  const want = lower(system);
+  if (!want) return [];
+  const wantSide = lower(side);
+  const byKey = new Map();
+  for (const b of arr(blocks)) {
+    if (lower(b?.kind) !== 'template') continue;
+    const grants = arr(b.grants).map(normalizeTemplateGrant).filter(Boolean);
+    const hits = grants.some((g) => {
+      if (want === 'training') {
+        if (g.system === 'training') return !wantSide || wantSide === 'all' || g.side === wantSide;
+        if (g.system === 'customization') return !wantSide || wantSide === 'all' || wantSide === 'combat';
+        return false;
+      }
+      return g.system === want;
+    });
+    if (!hits) continue;
+    const base = simpleTemplateBase(b.name);
+    const k = lower(base);
+    if (k && k !== 'akashic' && !byKey.has(k)) byKey.set(k, base);
+  }
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+}
+
 /**
  * Subsystem grants for a simple class template. When a matching pack template
- * block exists, its grants are authoritative (an empty list means the template
- * has no subsystem tab). Otherwise infer from loaded catalog class tables.
+ * block declares explicit grants, those are used; otherwise infer from loaded
+ * catalog class tables so older or hand-written template blocks still sync.
  */
 export function grantsForSimpleClass(baseOrName, blocks = []) {
   const base = simpleTemplateBase(baseOrName) || str(baseOrName).trim();
   const key = lower(base);
   if (!key) return [];
   const packBlock = matchingTemplateBlock(base, blocks);
-  if (packBlock) return arr(packBlock.grants).map(normalizeTemplateGrant).filter(Boolean);
+  const explicit = packBlock ? arr(packBlock.grants).map(normalizeTemplateGrant).filter(Boolean) : [];
+  if (explicit.length) return explicit;
   if (key === 'akashic') return [{ system: 'akashic' }];
   const out = [];
   if (castingTableNames().some((n) => lower(n) === key)) out.push({ system: 'vancian' });
-  if (psionicClassNames().some((n) => lower(n) === key)) out.push({ system: 'psionics' });
+  if (isManifestingPsionicClass(key)) out.push({ system: 'psionics' });
   if (initiatorClassNames().some((n) => lower(n) === key)) out.push({ system: 'maneuvers' });
   if (veilweavingClassNames().some((n) => lower(n) === key)) out.push({ system: 'akashic' });
   for (const side of ['combat', 'magic', 'guile']) {
@@ -2190,8 +2223,9 @@ export function applyBlock(model, rawBlock) {
       return `Added feature ${block.name} to the ${groupName} group on the Template tab.`;
     }
     case 'template': {
-      const grants = arr(block.grants);
       const base = simpleTemplateBase(block.name);
+      const explicit = arr(block.grants);
+      const grants = explicit.length ? explicit : (base ? grantsForSimpleClass(base, []) : []);
       const displayName = base && grants.length ? simpleTemplateName(base) : block.name;
       return asOneUndo(model, `Added ${displayName}`, () => {
         const entry = {

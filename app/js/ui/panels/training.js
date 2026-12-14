@@ -54,7 +54,7 @@ export function guileClassBlock(model, g, cls, ci) {
     return `<div class="trainclass">
         <div class="trainhead">
           <label class="fld classpick"><span>Class</span>
-            ${classSelect(model, list, ci, 'name', cls.name, { more: templateGroups(model, sphereClassNames('guile')) })}</label>
+            ${classSelect(model, list, ci, 'name', cls.name, { more: templateGroups(model, sphereClassNames('guile'), { system: 'training', side: 'guile' }) })}</label>
           ${poolField(list, ci, cls, 'guile')}
           ${operativeField(model, g)}
           ${classLevelsField(model, list, ci, cls, `${cls.totalTalents ?? 0} any · ${cls.totalUtility ?? 0} utility`)}
@@ -592,7 +592,7 @@ export function blendedPanel(model, pairs) {
     return `<div class="trainclass">
         <div class="trainhead">
           <label class="fld classpick"><span>Class</span>
-            ${classSelect(model, list, owner.index, 'name', cls.name, { more: templateGroups(model, sphereClassNames('all')) })}</label>
+            ${classSelect(model, list, owner.index, 'name', cls.name, { more: templateGroups(model, sphereClassNames('all'), { system: 'training', side: 'all' }) })}</label>
           ${/* The pool is one, sized the way the base class -- the block the
                 pair was made from -- grants talents, so the rates offered are
                 that side's and not both sides' at once. */''}

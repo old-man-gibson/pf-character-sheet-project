@@ -140,7 +140,7 @@ function trainingSide(model, sideKey, side) {
         return `<div class="trainclass">
         <div class="trainhead">
           <label class="fld classpick"><span>Class</span>
-            ${classSelect(model, list, ci, 'name', cls.name, { more: templateGroups(model, sphereClassNames(sideKey)) })}</label>
+            ${classSelect(model, list, ci, 'name', cls.name, { more: templateGroups(model, sphereClassNames(sideKey), { system: 'training', side: sideKey }) })}</label>
           <label class="fld ratepick"><span>${about.typeLabel}</span>
             ${itemSelect(list, ci, 'type', cls.type, types)}</label>
           <label class="fld ratepick"><span>Talents / level</span>
@@ -219,7 +219,7 @@ function customizationPanel(model, blocks) {
     return `<div class="trainclass">
         <div class="trainhead">
           <label class="fld"><span>Class</span>
-            ${classSelect(model, 'training.combat.customizations', bi, 'className', block.className, { more: templateGroups(model, sphereClassNames('combat')) })}</label>
+            ${classSelect(model, 'training.combat.customizations', bi, 'className', block.className, { more: templateGroups(model, sphereClassNames('combat'), { system: 'training', side: 'combat' }) })}</label>
           <label class="fld"><span>Level</span>
             ${exprField(`data-item="training.combat.customizations|${bi}|levelOverride"`, block.levelOverride ?? '', {
     kind: 'expr-or-null',

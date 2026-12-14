@@ -362,7 +362,7 @@ function akashicClassesPanel(model, a) {
           </tr></thead><tbody>
             ${rows.map(({ c, i }) => `<tr>
               <td>${classSelect(model, list, i, 'name', c.name, {
-    more: templateGroups(model, veilweavingClassNames(), { extraSimple: [SIMPLE_AKASHIC_TEMPLATE] }),
+    more: templateGroups(model, veilweavingClassNames(), { extraSimple: [SIMPLE_AKASHIC_TEMPLATE], system: 'akashic' }),
     attrs: 'aria-label="Veilweaving class"',
   })}</td>
               <td>${select(`${list}.${i}.mod`, c.mod, ABILITY_LABELS_LIST)}</td>
@@ -731,7 +731,7 @@ function sourceChoices(model) {
   const classes = new Set(classNames(model).map(normalizeName));
   const own = (names) => [...new Set(names.map((n) => String(n || '').trim()).filter((n) => n && !classes.has(normalizeName(n))))];
   return [
-    ...templateGroups(model, initiatorClassNames(), { extraSimple: [SIMPLE_MARTIAL_TEMPLATE] }),
+    ...templateGroups(model, initiatorClassNames(), { extraSimple: [SIMPLE_MARTIAL_TEMPLATE], system: 'maneuvers' }),
     { group: 'Feats', options: own(featNames(model.data)) },
   ];
 }
@@ -1144,7 +1144,7 @@ function castingClassPanel(model, c, i) {
 
     return `<section class="panel vclass">
       <h3>
-        ${classPick(model, 'vancian.classes', i, c.name, 'Casting class', templateGroups(model, castingTableNames()))}
+        ${classPick(model, 'vancian.classes', i, c.name, 'Casting class', templateGroups(model, castingTableNames(), { system: 'vancian' }))}
         <span class="badge">CL ${c.casterLevel ?? 0}</span>${
   forwardedBadge(model, vancianForwardKey(c) || '', { waiting: c.casterLevelWaiting
     ? 'this class has no levels yet, so the bonus is held until its first level' : '' })}
@@ -1717,7 +1717,7 @@ function manifestingClassPanel(model, c, i, ctx = {}) {
     return `<section class="panel span2">
       <h3>
         ${classPick(model, 'psionics.classes', i, c.name, 'Manifesting class',
-    templateGroups(model, psionicClassNames()))}
+    templateGroups(model, psionicClassNames(), { system: 'psionics' }))}
         <span class="badge">ML ${c.manifesterLevel ?? 0}</span>${
   forwardedBadge(model, manifesterForwardKey(c) || '', { waiting: c.manifesterLevelWaiting
     ? 'this class has no levels yet, so the bonus is held until its first level' : '' })}
