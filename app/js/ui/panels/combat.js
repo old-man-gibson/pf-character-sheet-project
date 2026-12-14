@@ -24,7 +24,7 @@ import { countsTowardLine } from '../counts-toward.js';
 import { fillNotesButton, noteField, noteFillAttrs, talentCell, talentLegend } from '../talents.js';
 import { rollButton } from '../roll.js';
 import {
-  TEMPLATE_TYPES, getPath, templatesAvailable, sphereForwardKey, sphereNames, trackSphereNames, trackTalentSide, TRAINING_SIDES, sideSphereNames,
+  TEMPLATE_TYPES, getPath, templatesAvailable, sphereClassNames, sphereForwardKey, sphereNames, trackSphereNames, trackTalentSide, TRAINING_SIDES, sideSphereNames,
 } from '../../model.js';
 import {
   COMBAT_SPHERES, MAGIC_BONUS_BOXES, SP_PER_TEMP_ESSENCE, TALENT_RATE_OPTIONS, TRACK_SPHERE_LABELS, TRACK_SPHERE_NOUNS, TRACK_SPHERE_SIDES, fmt, mergeLayout, parseLadderRule,
@@ -33,7 +33,9 @@ import { abilitySelect, check, field, linkField, roField, select, text } from '.
 import {
   abilityField, blendTicks, blendedSection, bonusTalentTable, classLevelsField, singleLadderTable, traditionTable,
 } from './training.js';
-import { classSelect } from '../class-select.js';
+import { classSelect, templateGroups } from '../class-select.js';
+import { runtime as extensionRuntime } from '../../extension-runtime.js';
+import { templateMissingSimpleClass } from '../../extensions.js';
 import { campaignRules } from '../../model/campaign.js';
 import { EXTRA_TRADITIONS, blankTradition, idleTraditions, traditionFold } from '../../model/traditions.js';
 
@@ -138,7 +140,7 @@ function trainingSide(model, sideKey, side) {
         return `<div class="trainclass">
         <div class="trainhead">
           <label class="fld classpick"><span>Class</span>
-            ${classSelect(model, list, ci, 'name', cls.name)}</label>
+            ${classSelect(model, list, ci, 'name', cls.name, { more: templateGroups(model, sphereClassNames(sideKey), { system: 'training', side: sideKey }) })}</label>
           <label class="fld ratepick"><span>${about.typeLabel}</span>
             ${itemSelect(list, ci, 'type', cls.type, types)}</label>
           <label class="fld ratepick"><span>Talents / level</span>
@@ -217,7 +219,16 @@ function customizationPanel(model, blocks) {
     return `<div class="trainclass">
         <div class="trainhead">
           <label class="fld"><span>Class</span>
-            ${classSelect(model, 'training.combat.customizations', bi, 'className', block.className)}</label>
+            ${classSelect(model, 'training.combat.customizations', bi, 'className', block.className, { more: templateGroups(model, sphereClassNames('combat'), { system: 'training', side: 'combat' }) })}</label>
+          <label class="fld"><span>Level</span>
+            ${exprField(`data-item="training.combat.customizations|${bi}|levelOverride"`, block.levelOverride ?? '', {
+    kind: 'expr-or-null',
+    width: '4.2rem',
+    value: block.classLevels,
+    error: block.levelError,
+    placeholder: String(block.levelAuto ?? 0),
+    title: 'Blank uses this class’s levels. Or enter a number or a formula, e.g. level or max(1, level - 6).',
+  })}</label>
           ${rule('sets', `${Unit}s`)}
           ${rule('talents', 'Talents each')}
           <label class="fld"><span>Spheres</span>
@@ -702,13 +713,15 @@ export function templateSection(model, ctx, ti, tp, { list = 'templates', index 
     const at = tpath(ti);
     const features = tp.features || [];
     const names = templatesAvailable().length ? `templates:${at}` : '';
-    return `<section class="panel span2">
+    const missingSimple = list === 'templates' && templateMissingSimpleClass(model, tp, extensionRuntime.blocks());
+    return `<section class="panel span2${missingSimple ? ' tmpl-orphan' : ''}">
         <h3>
           ${text(`${at}.name`, tp.name ?? tp.tab ?? 'Template', 'Template name', { list: names, attrs: noteFillAttrs(`templates|${list}`, index) })}${
   names ? nameDatalist(names, 'templates') : ''}
           ${tp.tab ? `<span class="badge">from “${esc(tp.tab)}”</span>` : ''}
           ${removeButton(list, index, { what: 'template' })}
         </h3>
+        ${missingSimple ? '<p class="hint warn tmpl-missing">No matching simple class applied.</p>' : ''}
         ${extra}
         <div class="fieldgrid two">
           ${field('Template link', linkField(text(`${at}.link`, tp.link, 'https://…'), tp.link))}
@@ -723,21 +736,40 @@ export function templateSection(model, ctx, ti, tp, { list = 'templates', index 
       </section>`;
   }
 
+/** Searchable picker of template blocks from enabled packs, or '' when none exist. */
+function packTemplatePicker() {
+  const blocks = extensionRuntime.blocks().filter((b) => b.kind === 'template');
+  if (!blocks.length) return '';
+  const groups = new Map();
+  for (const b of blocks) {
+    const label = String(b.group || b.extName || 'Pack templates').trim();
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label).push(b);
+  }
+  const opts = [...groups.entries()].map(([label, list]) => `<optgroup label="${esc(label)}">${
+    list.map((b) => `<option value="${esc(`${b.extId}|${b.index}`)}"${b.text ? ` title="${esc(b.text)}"` : ''}>${esc(b.name)}</option>`).join('')
+  }</optgroup>`).join('');
+  return `<select data-action="add-template-block" data-search aria-label="Add template from pack">
+    <option value="">Add template from pack…</option>${opts}
+  </select>`;
+}
+
 export function renderTemplatePanel(model, ctx) {
     const templates = model.data.templates || [];
     const blankTemplate = BLANK_TEMPLATE;
+    const picker = packTemplatePicker();
     if (!templates.length) {
       return `<div class="grid"><section class="panel span2">
         <h3>Template</h3>
         <p class="hint">A template's features live here. Each has a name, a type
           (extraordinary, supernatural or spell-like), its text, and any tables or
           sub-abilities it grants.</p>
-        <div style="margin-top:8px">${addButton('templates', 'Add template', blankTemplate)}</div>
+        <div class="pair" style="margin-top:8px">${addButton('templates', 'Add template', blankTemplate)}${picker}</div>
       </section></div>`;
     }
     return `<div class="grid">${templates.map((tp, ti) => templateSection(model, ctx, ti, tp)).join('')}
       ${/* A character may have more than one template. */''}
-      <div class="addgroup">${addButton('templates', 'Add template', blankTemplate)}</div>
+      <div class="addgroup pair">${addButton('templates', 'Add template', blankTemplate)}${picker}</div>
     </div>`;
   }
 

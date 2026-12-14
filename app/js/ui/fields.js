@@ -106,16 +106,22 @@ export function check(path, value, label = '', title = '', { tick = false } = {}
  * select carries (a label, a second binding), never document text.
  */
 export function select(path, value, options, blank = '—', { attrs = '' } = {}) {
-  const pairs = options.map((o) => (Array.isArray(o) ? o : [o, o]));
-  const ab = picksAbility(pairs.map(([v]) => v));
+  const pairOf = (o) => (Array.isArray(o) ? o : [o, o]);
+  const groups = options.filter((o) => o && typeof o === 'object' && !Array.isArray(o));
+  const pairs = options.filter((o) => !groups.includes(o)).map(pairOf);
+  const grouped = groups.map((g) => ({ label: String(g.group || ''), pairs: (g.options || []).map(pairOf) }))
+    .filter((g) => g.pairs.length);
+  const every = [...pairs, ...grouped.flatMap((g) => g.pairs)];
+  const ab = picksAbility(every.map(([v]) => v));
   // Keep a value the option list doesn't know (e.g. a magic sphere recorded
   // in a combat column) instead of silently blanking it.
-  if (value && !pairs.some(([v]) => String(v) === String(value))) {
+  if (value && !every.some(([v]) => String(v) === String(value))) {
     pairs.push([value, `${value} *`]);
   }
-  const opts = (blank === null ? pairs : [['', blank], ...pairs])
-    .map(([v, label]) => `<option value="${esc(v)}"${abAttr(ab, v)}${String(value ?? '') === String(v) ? ' selected' : ''}>${esc(label)}</option>`)
-    .join('');
+  const option = ([v, label, hint]) => `<option value="${esc(v)}"${hint ? ` title="${esc(hint)}"` : ''}${abAttr(ab, v)}${
+    String(value ?? '') === String(v) ? ' selected' : ''}>${esc(label)}</option>`;
+  const opts = (blank === null ? pairs : [['', blank], ...pairs]).map(option).join('')
+    + grouped.map((g) => `<optgroup label="${esc(g.label)}">${g.pairs.map(option).join('')}</optgroup>`).join('');
   return `<select data-set="${path}" data-kind="text"${abAttr(ab, value)}${attrs ? ` ${attrs}` : ''}>${opts}</select>`;
 }
 

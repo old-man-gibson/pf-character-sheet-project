@@ -231,7 +231,8 @@ export function spellClasses() {
  * happens to name none stays on offer beside the ones that do.
  */
 export function spellsAvailable({ classes = [], level = null } = {}) {
-  const want = (Array.isArray(classes) ? classes : [classes]).map(lower).filter(Boolean);
+  const want = (Array.isArray(classes) ? classes : [classes])
+    .map((c) => lower(templateClass(c) || c)).filter(Boolean);
   const lvl = Number.isFinite(Number(level)) && level !== null && level !== '' ? Number(level) : null;
   const anyClassKnown = want.length > 0 && SPELLS.list().some((s) => s.classes.length);
   return SPELLS.list()
@@ -322,16 +323,24 @@ export function powerListsFor(className) {
 }
 
 /**
- * What a manifesting block is called when it is a simple class template of a
- * class and not levels in it: the class's name with this after it.
+ * What a manifesting, casting, martial or veilweaving block is called when it
+ * is a simple class template of a class: `<Class> (simple template)` or
+ * `<Class> Creature`.
  */
 export const TEMPLATE_CLASS_SUFFIX = ' (simple template)';
+const CREATURE_TEMPLATE_SUFFIX = ' creature';
 
 /** The class a block named as a simple class template is a template of, or ''. */
 export function templateClass(name) {
   const text = String(name ?? '').trim();
-  return text.toLowerCase().endsWith(TEMPLATE_CLASS_SUFFIX)
-    ? text.slice(0, -TEMPLATE_CLASS_SUFFIX.length).trim() : '';
+  const lo = text.toLowerCase();
+  if (lo.endsWith(TEMPLATE_CLASS_SUFFIX)) {
+    return text.slice(0, -TEMPLATE_CLASS_SUFFIX.length).trim();
+  }
+  if (lo.endsWith(CREATURE_TEMPLATE_SUFFIX)) {
+    return text.slice(0, -CREATURE_TEMPLATE_SUFFIX.length).trim();
+  }
+  return '';
 }
 
 /** Narrowed the way spells are, and additionally by `kind` where one is asked for. */

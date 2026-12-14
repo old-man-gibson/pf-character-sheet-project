@@ -13,7 +13,8 @@ import { sheetReader } from '../document.js';
 import { classPresence, tableSpelling } from '../progression.js';
 import { forwarded, scopeIfFormulas } from '../scope.js';
 import { sameSphere, sphereTalent, sphereTalentKnowledge } from '../spheres.js';
-import { closestName, evaluateAmount, normalizeName, slug, splitTags } from '../util.js';
+import { templateClass } from './catalogues.js';
+import { closestName, evaluateAmount, isPinned, normalizeName, slug, splitTags } from '../util.js';
 
 // The level and the two DCs are worked out now; what a player pins is kept
 // in the `…Override` beside each (see applyVeilweaving).
@@ -21,7 +22,7 @@ export const AKASHIC_DERIVED = [
   'calc', 'veilweaving', 'baseDC', 'steadyVeilDC',
   {
     path: 'classes',
-    keys: ['totalCap', 'level', 'levelAuto', 'modAbility', 'modValue',
+    keys: ['totalCap', 'level', 'levelAuto', 'levelError', 'modAbility', 'modValue',
       'essenceLevel', 'essenceTable', 'essenceAuto', 'essenceNum', 'essenceError'],
   },
   { path: 'slots', list: 'veils', keys: ['dc'] },
@@ -50,7 +51,44 @@ export function setClassEssenceTables(list) {
 
 /** One class's essence table by name, however it is capitalized, or null. */
 export function classEssenceTable(name) {
-  return CLASS_ESSENCE.get(normalizeName(name)) || null;
+  return CLASS_ESSENCE.get(normalizeName(name))
+    || CLASS_ESSENCE.get(normalizeName(templateClass(name)))
+    || null;
+}
+
+/** Generic name for an akashic simple template (any veil list, 1 essence per HD). */
+export const SIMPLE_AKASHIC_TEMPLATE = 'Simple akashic template';
+
+const isGenericAkashicTemplate = (name) => {
+  const k = normalizeName(name);
+  return k === normalizeName(SIMPLE_AKASHIC_TEMPLATE) || k === 'akashic creature';
+};
+
+/** Veilweaving class names known from loaded packs (essence tables and veil lists). */
+export function veilweavingClassNames() {
+  const byKey = new Map();
+  const put = (n) => {
+    const text = String(n ?? '').trim();
+    const k = normalizeName(text);
+    if (k && !byKey.has(k)) byKey.set(k, text);
+  };
+  for (const t of CLASS_ESSENCE.values()) put(t.name);
+  for (const v of VEIL_CATALOGUE.veils || []) for (const c of v.classes || []) put(c);
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * A veilweaving class row named as a simple class template fills its empty
+ * level box with `level` (Hit Dice). The generic simple akashic template also
+ * fills its empty essence box with `level` (1 point of essence per HD).
+ */
+export function fillAkashicTemplate(row) {
+  if (!row) return;
+  const generic = isGenericAkashicTemplate(row.name);
+  if (!generic && !templateClass(row.name)) return;
+  const empty = (v) => v === null || v === undefined || v === 0 || String(v).trim() === '';
+  if (empty(row.levelOverride)) row.levelOverride = 'level';
+  if (generic && empty(row.essence)) row.essence = 'level';
 }
 
 /**
@@ -391,17 +429,27 @@ function applyVeilweaving(model, a) {
     return !meaningful || !n || n === auto ? null : n;
   };
 
+  const levelScope = scopeIfFormulas(model, (a.classes || []).map((c) => c?.levelOverride));
   for (const c of a.classes || []) {
     const named = !!String(c?.name ?? '').trim();
     const own = named ? levelsOf([tableClass(c.name)]) : 0;
     const auto = !named ? 0 : sphere ? combined : own;
     if (c.levelOverride === undefined) c.levelOverride = pin(c.level, auto, named);
     c.levelAuto = auto;
-    c.level = c.levelOverride == null ? auto : Number(c.levelOverride) || 0;
+    c.levelError = null;
+    if (!isPinned(c.levelOverride)) {
+      c.level = auto;
+    } else if (typeof c.levelOverride === 'string' && !Number.isFinite(Number(c.levelOverride))) {
+      const worked = evaluateAmount(c.levelOverride, levelScope);
+      c.levelError = worked.error;
+      c.level = worked.error ? auto : Math.max(0, Math.floor(worked.value));
+    } else {
+      c.level = Math.max(0, Math.floor(Number(c.levelOverride) || 0));
+    }
     // The class's essence is a class feature, read at the class's own levels:
     // the sphere's combined count is a veilweaving level, not a class level.
-    // A typed level pins this too.
-    c.essenceLevel = c.levelOverride == null ? own : c.level;
+    // A typed level or valid formula pins this too.
+    c.essenceLevel = isPinned(c.levelOverride) && !c.levelError ? c.level : own;
     const ability = c.mod || (sphere && named ? caster(c.name)?.mod1 : null) || null;
     c.modAbility = ability;
     c.modValue = ability ? statMod(d, ability, null) : 0;
@@ -882,9 +930,11 @@ export function veilSlots() {
  */
 export function veilsAvailable({ slot = null, classes = [] } = {}) {
   const chakra = chakraKey(slot);
-  const want = (Array.isArray(classes) ? classes : [classes])
-    .map((c) => String(c ?? '').trim().toLowerCase()).filter(Boolean);
-  const anyClassKnown = want.length > 0 && VEIL_CATALOGUE.veils.some((v) => v.classes.length);
+  const rawClasses = Array.isArray(classes) ? classes : [classes];
+  const anyVeil = rawClasses.some(isGenericAkashicTemplate);
+  const want = rawClasses
+    .map((c) => String(templateClass(c) || c || '').trim().toLowerCase()).filter(Boolean);
+  const anyClassKnown = !anyVeil && want.length > 0 && VEIL_CATALOGUE.veils.some((v) => v.classes.length);
   return VEIL_CATALOGUE.veils
     .filter((v) => (!chakra || v.slots.some((s) => chakraKey(s) === chakra)))
     // A veil no page has placed on a list stays on offer: the class lists are

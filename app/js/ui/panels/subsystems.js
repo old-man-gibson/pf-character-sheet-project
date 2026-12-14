@@ -51,16 +51,16 @@ const TYPE_ABBREV = {
 };
 import {
   CARD_COLORS, CARD_MODIFICATIONS, CARD_KEYWORDS, DECK_SORTS, LIFEBOUND_PILES, TABLE_DESTINATIONS, cardKeywordPattern, deckOrder, harrowFor,
-  hasManipulation, manipulationCount, redrawSize, castingTableNames, blankCastingClass, manipulationEntry, manipulationFoldKey, deckManipulationCatalogue, MANIPULATION_NEEDS,
+  hasManipulation, manipulationCount, redrawSize, castingTableNames, SIMPLE_VANCIAN_TABLES, blankCastingClass, manipulationEntry, manipulationFoldKey, deckManipulationCatalogue, MANIPULATION_NEEDS,
   maneuverCatalogue, maneuverDc, maneuverDetails, maneuverIsWritten, maneuverOwn, altTrainingLink,
-  SOURCE_COUNTS, countFromTable, initiatorPackClass, normalizeName,
-  altTrainingNames, altTrainingRepeatFrom, altTrainingTechniques, psionicCurveTotals, psionicTables, TEMPLATE_CLASS_SUFFIX,
-  spellCatalogue, spellDetails, powerCatalogue, powerDetails, traitsAvailable, veilsAvailable, veilDetails, veilOwn,
+  SOURCE_COUNTS, countFromTable, initiatorClassNames, initiatorPackClass, SIMPLE_MARTIAL_TEMPLATE, normalizeName,
+  altTrainingNames, altTrainingRepeatFrom, altTrainingTechniques, psionicClassNames, psionicCurveTotals, psionicTables, SIMPLE_PSIONIC_TABLES, templateClass,
+  spellCatalogue, spellDetails, powerCatalogue, powerDetails, traitsAvailable, veilsAvailable, veilDetails, veilOwn, veilweavingClassNames, SIMPLE_AKASHIC_TEMPLATE,
   slug, manifesterForwardKey, vancianForwardKey, poolTracker, essenceCellBlank,
 } from '../../model.js';
 import { ABILITY_LABELS_LIST, imageSrc, nameDatalist, noteCell, packText, portraitHtml } from '../html.js';
 import { webUrl } from '../links.js';
-import { classNames, classSelect, classSelectAt } from '../class-select.js';
+import { classNames, classSelect, classSelectAt, templateGroups } from '../class-select.js';
 import { featNames } from '../../model/feats.js';
 import {
   CARD_CASTING_TIMES, CARD_DAMAGE_TYPES, CARD_DURATIONS, CARD_RANGES, CARD_SAVES, CARD_STAT_FIELDS, CARD_TARGETS,
@@ -350,8 +350,8 @@ function akashicClassesPanel(model, a) {
         || (c.essence !== null && c.essence !== undefined && c.essence !== ''));
     const vw = a.veilweaving || {};
     const levelTitle = vw.sphere
-      ? 'Levels in casting and veilweaving classes, each level counted once (Veilweaving sphere). Type a number to override it.'
-      : 'Levels in this class, from the Planner or the Classes table. Type a number to override it.';
+      ? 'Levels in casting and veilweaving classes, each level counted once (Veilweaving sphere). Or enter a number or a formula.'
+      : 'Levels in this class, from the Planner or the Classes table. Or enter a number or a formula, e.g. level or max(1, level - 3).';
     return `<section class="panel span2">
       <h3>Veilweaving <span class="badge">${rows.length} class${rows.length === 1 ? '' : 'es'}</span></h3>
       <div class="akashic-head">
@@ -361,11 +361,14 @@ function akashicClassesPanel(model, a) {
             <th class="num">Ess. cap</th><th class="num">Bonus</th><th class="num">Cap</th><th></th>
           </tr></thead><tbody>
             ${rows.map(({ c, i }) => `<tr>
-              <td>${classSelect(model, list, i, 'name', c.name, { attrs: 'aria-label="Veilweaving class"' })}</td>
+              <td>${classSelect(model, list, i, 'name', c.name, {
+    more: templateGroups(model, veilweavingClassNames(), { extraSimple: [SIMPLE_AKASHIC_TEMPLATE], system: 'akashic' }),
+    attrs: 'aria-label="Veilweaving class"',
+  })}</td>
               <td>${select(`${list}.${i}.mod`, c.mod, ABILITY_LABELS_LIST)}</td>
-              <td class="num">${autoNum(`data-item="${list}|${i}|levelOverride"`, c.levelOverride, {
-    auto: true, placeholder: c.levelAuto ?? 0, width: '3.2rem', title: levelTitle,
-    label: `Veilweaving level of ${c.name || 'this class'}`,
+              <td class="num">${exprField(`data-item="${list}|${i}|levelOverride"`, c.levelOverride ?? '', {
+    kind: 'expr-or-null', width: '3.8rem', value: c.level, error: c.levelError,
+    placeholder: String(c.levelAuto ?? 0), title: levelTitle,
   })}</td>
               <td class="num">${exprField(`data-item="${list}|${i}|essence"`, c.essence ?? '', {
     kind: 'expr-or-null', width: '3.6rem', value: c.essenceNum, error: c.essenceError,
@@ -728,7 +731,7 @@ function sourceChoices(model) {
   const classes = new Set(classNames(model).map(normalizeName));
   const own = (names) => [...new Set(names.map((n) => String(n || '').trim()).filter((n) => n && !classes.has(normalizeName(n))))];
   return [
-    { group: 'Templates', options: own((model.data.templates || []).map((t) => t?.name)) },
+    ...templateGroups(model, initiatorClassNames(), { extraSimple: [SIMPLE_MARTIAL_TEMPLATE], system: 'maneuvers' }),
     { group: 'Feats', options: own(featNames(model.data)) },
   ];
 }
@@ -1141,7 +1144,7 @@ function castingClassPanel(model, c, i) {
 
     return `<section class="panel vclass">
       <h3>
-        ${classPick(model, 'vancian.classes', i, c.name, 'Casting class')}
+        ${classPick(model, 'vancian.classes', i, c.name, 'Casting class', templateGroups(model, castingTableNames(), { system: 'vancian' }))}
         <span class="badge">CL ${c.casterLevel ?? 0}</span>${
   forwardedBadge(model, vancianForwardKey(c) || '', { waiting: c.casterLevelWaiting
     ? 'this class has no levels yet, so the bonus is held until its first level' : '' })}
@@ -1161,7 +1164,10 @@ function castingClassPanel(model, c, i) {
     CASTING_SOURCES.map((s) => [s.key, s.label])))}
         </div>
         <div class="vcast-row">
-          ${field('Slot table', select(`${base}.slotType`, c.slotType, castingTableNames()), 'vtable')}
+          ${field('Slot table', select(`${base}.slotType`, c.slotType, [
+    ...castingTableNames(),
+    { group: 'Simple class template', options: SIMPLE_VANCIAN_TABLES },
+  ]), 'vtable')}
           ${field('Caster level', exprField(`data-set="${base}.casterLevelOverride"`, c.casterLevelOverride ?? '', {
     kind: 'expr-or-null',
     width: '4.2rem',
@@ -1688,6 +1694,20 @@ function curveOptions() {
     });
   }
 
+/** Summary line of powers known per level for a simple psionic class template. */
+function simplePsionicPowersLine(c, levels) {
+  if (!c.simplePowersRow) return '';
+  if (c.simplePowers === 'none') return line('Powers known', 'None (power points only)');
+  const parts = [];
+  let total = 0;
+  c.simplePowersRow.forEach((n, i) => {
+    if (n === null || n === undefined) return;
+    parts.push(`${levels[i] ?? i}: ${n}`);
+    total += n;
+  });
+  return parts.length ? line('Powers known', `${parts.join(', ')} (${total} total)`) : '';
+}
+
 
 function manifestingClassPanel(model, c, i, ctx = {}) {
     const base = `psionics.classes.${i}`;
@@ -1696,11 +1716,8 @@ function manifestingClassPanel(model, c, i, ctx = {}) {
 
     return `<section class="panel span2">
       <h3>
-        ${classPick(model, 'psionics.classes', i, c.name, 'Manifesting class', [{
-    // A simple class template of a manifesting class the tables list.
-    group: 'Simple class template',
-    options: (psionicTables().classes || []).map((x) => `${x.name}${TEMPLATE_CLASS_SUFFIX}`),
-  }])}
+        ${classPick(model, 'psionics.classes', i, c.name, 'Manifesting class',
+    templateGroups(model, psionicClassNames(), { system: 'psionics' }))}
         <span class="badge">ML ${c.manifesterLevel ?? 0}</span>${
   forwardedBadge(model, manifesterForwardKey(c) || '', { waiting: c.manifesterLevelWaiting
     ? 'this class has no levels yet, so the bonus is held until its first level' : '' })}
@@ -1732,9 +1749,11 @@ function manifestingClassPanel(model, c, i, ctx = {}) {
     placeholder: String(c.manifesterLevelBase ?? 0),
     title: 'Blank uses the manifester level. Or enter a number or a formula, e.g. floor(level / 2)',
   }))}
+        ${templateClass(c.name) || c.simplePowers ? field('Template powers', select(`${base}.simplePowers`, c.simplePowers || '', SIMPLE_PSIONIC_TABLES)) : ''}
       </div>
       ${line('From the curve', c.basePoints === null ? '—' : c.basePoints)}
       ${line('From abilities', fmt(c.abilityPoints ?? 0))}
+      ${simplePsionicPowersLine(c, levels)}
       ${levelPinHint(c.manifesterLevelOverride, c.manifesterLevelBase ?? c.manifesterLevel, c.plannerLevel)}
       ${countsTowardLine(model, manifesterForwardKey(c) || '')}
       ${powerDatalist(c)}

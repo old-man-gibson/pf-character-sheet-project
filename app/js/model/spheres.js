@@ -79,6 +79,30 @@ function dedupeTalents(talents) {
   return [...byName.values()];
 }
 
+let SPHERE_CLASSES = { combat: [], magic: [], guile: [] };
+
+/** Register the Spheres class names per side from loaded packs. */
+export function setSphereClasses(doc) {
+  const list = (v) => (Array.isArray(v) ? v.map((s) => String(s ?? '').trim()).filter(Boolean) : []);
+  SPHERE_CLASSES = {
+    combat: list(doc?.combat),
+    magic: list(doc?.magic),
+    guile: list(doc?.guile),
+  };
+}
+
+/** Spheres class names known from loaded packs for a side (`combat`, `magic`, `guile`, or `'all'`). */
+export function sphereClassNames(side = 'all') {
+  if (side === 'all') {
+    const byKey = new Map();
+    for (const k of ['combat', 'magic', 'guile']) {
+      for (const n of SPHERE_CLASSES[k]) if (!byKey.has(n.toLowerCase())) byKey.set(n.toLowerCase(), n);
+    }
+    return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+  }
+  return SPHERE_CLASSES[side] ? [...SPHERE_CLASSES[side]] : [];
+}
+
 /** Register the shared catalogue. Call before constructing a Character. */
 export function setSphereCatalogue(doc) {
   const list = packRows(doc?.spheres);
@@ -1078,6 +1102,29 @@ export function applyBudget(model) {
  * same reason -- counting as two levels higher says what the class can do,
  * not that it was handed two more levels to spend.
  */
+/**
+ * Resolve a training class block's `classLevelsOverride` (number or formula).
+ * Returns null when blank or invalid; writes `classLevelsError` only on error.
+ */
+function resolvedClassLevelsOverride(model, cls) {
+  const raw = cls?.classLevelsOverride;
+  if (!isPinned(raw)) {
+    if (cls) delete cls.classLevelsError;
+    return null;
+  }
+  if (typeof raw === 'string' && !Number.isFinite(Number(raw))) {
+    const worked = evaluateAmount(raw, lazyScope(model));
+    if (worked.error) {
+      cls.classLevelsError = worked.error;
+      return null;
+    }
+    delete cls.classLevelsError;
+    return Math.max(0, Math.floor(worked.value));
+  }
+  delete cls.classLevelsError;
+  return Math.max(0, Math.floor(Number(raw) || 0));
+}
+
 export function ownClassLevels(model, className) {
   // The training class's own override says how many levels it has, the way
   // the class's talent ladder reads it; otherwise the levels the Classes
@@ -1089,7 +1136,10 @@ export function ownClassLevels(model, className) {
   const cls = name && ['combat', 'magic', 'guile'].flatMap((k) => t[k]?.classes || [])
     .find((x) => String(x?.name || '').trim().toLowerCase() === name && isPinned(x.classLevelsOverride));
   const level = Number(model.data.identity?.level) || 20;
-  if (cls) return Math.max(0, Math.min(level, Math.floor(Number(cls.classLevelsOverride) || 0)));
+  if (cls) {
+    const pinned = resolvedClassLevelsOverride(model, cls);
+    if (pinned !== null) return Math.max(0, Math.min(level, pinned));
+  }
   return ownLevelCount(model, className).own;
 }
 
@@ -1123,10 +1173,29 @@ export function casterLevel(model) {
  */
 export function recomputeCustomizations(model, side) {
   if (!Array.isArray(side.customizations)) side.customizations = [];
+  const scope = lazyScope(model);
   for (const block of side.customizations) {
     const spec = normalizeTalentTracks(block.spec) || normalizeTalentTracks({});
     block.spec = spec;
-    block.classLevels = ownClassLevels(model, block.className);
+    const auto = ownClassLevels(model, block.className);
+    block.levelAuto = auto;
+    const raw = block.levelOverride;
+    if (!isPinned(raw)) {
+      delete block.levelError;
+      block.classLevels = auto;
+    } else if (typeof raw === 'string' && !Number.isFinite(Number(raw))) {
+      const worked = evaluateAmount(raw, scope);
+      if (worked.error) {
+        block.levelError = worked.error;
+        block.classLevels = auto;
+      } else {
+        delete block.levelError;
+        block.classLevels = Math.max(0, Math.floor(worked.value));
+      }
+    } else {
+      delete block.levelError;
+      block.classLevels = Math.max(0, Math.floor(Number(raw) || 0));
+    }
     block.setCount = trackCount(spec.sets, block.classLevels);
     block.talentCount = trackCount(spec.talents, block.classLevels);
 
@@ -1708,8 +1777,9 @@ export function walkClassLadder(model, cls, home, level) {
     cls.effectiveTalentsPerLevel = tpl;
   }
   // Sparse planners list a class once rather than on every row; the
-  // override lets the player state the real class level count directly.
-  const override = cls.classLevelsOverride == null ? null : Number(cls.classLevelsOverride);
+  // override lets the player state the real class level count directly
+  // (as a number or a formula, e.g. for a simple class template).
+  const override = resolvedClassLevelsOverride(model, cls);
   let cum = 0;
   let prog = 0;
   let classLevels = 0;
@@ -1872,7 +1942,7 @@ export function recomputeTraining(model) {
     const otherRows = [...new Set((c.classes || []).map((x) => x?.name).filter((x) => x && !castingRows.has(x)))];
     const atLevel = [];
     for (let l = 1; l <= level; l++) {
-      const casting = leads.filter((x) => classGainsAt(model, x.name, l, x.classLevelsOverride ?? null) > 0);
+      const casting = leads.filter((x) => classGainsAt(model, x.name, l, resolvedClassLevelsOverride(model, x)) > 0);
       const sides = new Map(casting.map((x) => [sideOf(x.name), 'casting']));
       const others = [];
       for (const name of otherRows) {

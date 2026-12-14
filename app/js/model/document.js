@@ -51,8 +51,13 @@ import { MONSTER_TAB_ORDER } from '../monster/block.js';
 // What the Spheres magic side works out and does not save: the sphere table,
 // and what bonuses forwarded to `spheres.*` came to, which is working rather
 // than anything a player typed.
+const COMBAT_DERIVED = [
+  'sphereRows',
+  { path: 'classes', keys: ['classLevelsError'] },
+  { path: 'customizations', keys: ['levelAuto', 'levelError'] },
+];
 const MAGIC_DERIVED = ['sphereRows', 'clForwarded', 'dcForwarded', 'msbForwarded', 'msdForwarded',
-  'castingUnlocked', 'clWaiting', 'amtAlone', { path: 'classes', keys: ['levelWaiting'] }];
+  'castingUnlocked', 'clWaiting', 'amtAlone', { path: 'classes', keys: ['levelWaiting', 'classLevelsError'] }];
 
 // The document shape this build understands: one number for the model and
 // the converter, kept in schema.js.
@@ -1671,7 +1676,7 @@ export function toDocument(model) {
     // out, and rebuilt on every load from the few rows that were typed.
     training: model.data.training && {
       ...model.data.training,
-      ...(model.data.training.combat ? { combat: stripDerived(model.data.training.combat, ['sphereRows']) } : {}),
+      ...(model.data.training.combat ? { combat: stripDerived(model.data.training.combat, COMBAT_DERIVED) } : {}),
       ...(model.data.training.magic ? { magic: stripDerived(model.data.training.magic, MAGIC_DERIVED) } : {}),
       guile: stripDerived(model.data.training.guile, GUILE_DERIVED),
     },

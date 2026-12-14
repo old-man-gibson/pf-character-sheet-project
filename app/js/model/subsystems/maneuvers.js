@@ -9,6 +9,7 @@ import { ABILITY_LABELS, MANEUVER_FIELDS, abilityOf, statMod } from '../../rules
 import { sheetReader } from '../document.js';
 import { emit } from '../events.js';
 import { forwarded, lazyScope } from '../scope.js';
+import { templateClass } from './catalogues.js';
 import {
   evaluateAmount, getPath, isPinned, normalizeName, packRows, splitTags,
 } from '../util.js';
@@ -286,12 +287,42 @@ export function setInitiatorClasses(list) {
     }));
 }
 
+/** Generic source name for a martial simple class template when no class pack is loaded. */
+export const SIMPLE_MARTIAL_TEMPLATE = 'Simple martial template';
+
+/** Whether a maneuver source row names a simple class template. */
+export function isSimpleMartialSource(name) {
+  return Boolean(templateClass(name)) || normalizeName(name) === normalizeName(SIMPLE_MARTIAL_TEMPLATE);
+}
+
+/**
+ * Monster Maneuver Progression by Hit Dice (1–3 up to 25+):
+ * known 2..10, readied 2..7, stances 1..5.
+ */
+export function monsterManeuverProgression(hd) {
+  const n = Math.floor(Number(hd) || 0);
+  if (n < 1) return { known: 0, readied: 0, stances: 0 };
+  const known = Math.min(10, 2 + Math.floor((n - 1) / 3));
+  const readied = Math.ceil((2 * known) / 3);
+  const stances = Math.min(5, 1 + Math.floor((n - 1) / 6));
+  return { known, readied, stances };
+}
+
+/** Initiator class names loaded from active packs, for the simple template picker. */
+export function initiatorClassNames() {
+  return [...INITIATOR_CLASSES.values()].map((x) => x.name).sort((a, b) => a.localeCompare(b));
+}
+
 /**
  * What a source row's class gives at its level, from a loaded pack's class
- * table: `{ level, known, readied, stances }`, a count the table has no column
- * for being 0. Null when no loaded pack has a maneuver table for that name.
+ * table or from Monster Maneuver Progression for a simple class template:
+ * `{ level, known, readied, stances }`. Null when neither applies.
  */
 export function sourceTableCounts(model, name) {
+  if (isSimpleMartialSource(name)) {
+    const level = Math.max(0, Number(model.data.identity?.level) || 0);
+    return { level, ...monsterManeuverProgression(level) };
+  }
   const table = initiatorPackClass(name)?.table;
   if (!table) return null;
   const level = Math.max(0, Number(model.classLevelCount(String(name || '').trim())) || 0);
@@ -333,6 +364,12 @@ export function initiatorLevels(model) {
     const own = Math.min(level, Math.max(0, model.classLevelCount(cls.name)));
     return { name: cls.name, levels: own, level: own + Math.floor((level - own) / 2) };
   }).filter((x) => x.levels > 0);
+  if (level > 0) {
+    for (const s of model.data.maneuvers?.sources || []) {
+      if (!isSimpleMartialSource(s?.name)) continue;
+      classes.push({ name: s.name, levels: level, level, templateOf: templateClass(s.name) });
+    }
+  }
   const best = classes.reduce((a, b) => (b.level > a.level ? b : a), { name: '', levels: 0, level: Math.floor(level / 2) });
   return { classes, level: best.level, from: best.name };
 }
@@ -369,8 +406,8 @@ function initiatorFacts(model, m) {
   const counted = initiatorLevels(model);
   const own = String(m.initiationStat || '').trim();
   const main = [...counted.classes].sort((a, b) => b.levels - a.levels)
-    .find((x) => initiatorPackClass(x.name)?.stat);
-  const stat = own || (main ? initiatorPackClass(main.name).stat : '');
+    .find((x) => initiatorPackClass(x.templateOf || x.name)?.stat);
+  const stat = own || (main ? initiatorPackClass(main.templateOf || main.name).stat : '');
   const mod = stat ? statMod(model.data, stat) : 0;
   const scope = lazyScope(model);
   const before = (level, dc) => () => ({ ...scope(), initiator: { level, mod, dc } });

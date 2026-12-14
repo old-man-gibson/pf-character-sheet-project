@@ -3854,6 +3854,8 @@ input.fbox:disabled, textarea.fbox:disabled {
 .tgroup.temporary { border-color: var(--cs-edit); border-style: dashed; }
 .tgroup.temporary .featurehead input[type="text"] { color: var(--cs-edit); }
 .hint.pending { color: var(--cs-edit); }
+.panel.tmpl-orphan { border-color: var(--cs-bad); }
+.tmpl-missing { margin: 4px 0 6px; font-weight: 560; }
 
 /* The grip is the only part of a card that starts a drag, so the fields inside
    it stay selectable. */

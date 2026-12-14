@@ -12,8 +12,128 @@ import {
 } from '../../rules.js';
 import { sheetReader } from '../document.js';
 import { levelFollowingPin } from '../progression.js';
+import { templateClass } from './catalogues.js';
 import { closestName, evaluateAmount, vancianForwardKey, vancianSlotKey } from '../util.js';
 import { forwarded, lazyScope } from '../scope.js';
+
+/**
+ * Simple class template spell slot tables.
+ *
+ * Each grants the three highest spell levels the character reaches at its
+ * caster level (1 of the highest, 2 of the two below it); lower levels stay
+ * blank so a player can type 1 or 2 where optional lower-level spells apply.
+ * Spontaneous simple templates grant 2 slots per day for every spell level
+ * with spells known (cantrips are at will). None add bonus slots from a high
+ * casting ability.
+ */
+export const SIMPLE_VANCIAN_TABLES = [
+  'Simple prepared (9th)',
+  'Simple prepared (6th)',
+  'Simple spontaneous (9th)',
+  'Simple spontaneous (6th)',
+];
+
+const SIMPLE_VANCIAN_META = {
+  'simple prepared (9th)': {
+    name: 'Simple prepared (9th)',
+    spontaneous: false,
+    highest: (lvl) => Math.min(9, 1 + Math.floor((lvl - 1) / 3)),
+  },
+  'simple prepared (6th)': {
+    name: 'Simple prepared (6th)',
+    spontaneous: false,
+    highest: (lvl) => Math.min(6, 1 + Math.floor((lvl - 1) / 4)),
+  },
+  'simple spontaneous (9th)': {
+    name: 'Simple spontaneous (9th)',
+    spontaneous: true,
+    highest: (lvl) => (lvl <= 4 ? 1 : Math.min(9, 2 + Math.floor((lvl - 5) / 3))),
+  },
+  'simple spontaneous (6th)': {
+    name: 'Simple spontaneous (6th)',
+    spontaneous: true,
+    highest: (lvl) => Math.min(6, 1 + Math.floor((lvl - 1) / 4)),
+  },
+};
+
+export function simpleVancianMeta(slotType) {
+  return SIMPLE_VANCIAN_META[String(slotType ?? '').trim().toLowerCase()] || null;
+}
+
+export function isSimpleVancianTable(slotType) {
+  return simpleVancianMeta(slotType) !== null;
+}
+
+/**
+ * Compute one level's spell slots / spells known for a simple Vancian slot
+ * table, or null when `slotType` is not one of the simple tables.
+ */
+export function simpleVancianRow(slotType, level) {
+  const meta = simpleVancianMeta(slotType);
+  if (!meta) return null;
+  const lvl = Math.floor(Number(level) || 0);
+  const top = new Array(10).fill(null);
+  if (lvl >= 1) {
+    const highest = meta.highest(lvl);
+    top[highest] = 1;
+    if (highest - 1 >= 0) top[highest - 1] = 2;
+    if (highest - 2 >= 0) top[highest - 2] = 2;
+  }
+  return {
+    name: meta.name,
+    spontaneous: meta.spontaneous,
+    perDay: meta.spontaneous ? null : top,
+    known: meta.spontaneous ? top : null,
+  };
+}
+
+/**
+ * Infer which simple Vancian table matches a pack's casting class table
+ * (prepared vs spontaneous, 9th vs 6th spell level).
+ */
+function inferSimpleVancian(className) {
+  const table = castingTable(className);
+  if (!table) return null;
+  const spontaneous = Array.isArray(table.known)
+    && table.known.some((row) => Array.isArray(row) && row.some((v) => v !== null && v !== undefined && v !== ''));
+  let maxSpellLevel = 0;
+  for (const row of table.perDay || []) {
+    if (!Array.isArray(row)) continue;
+    for (let l = row.length - 1; l > maxSpellLevel; l--) {
+      if (row[l] !== null && row[l] !== undefined && row[l] !== '') {
+        maxSpellLevel = l;
+        break;
+      }
+    }
+  }
+  if (spontaneous) {
+    return {
+      slotType: maxSpellLevel > 0 && maxSpellLevel <= 6 ? 'Simple spontaneous (6th)' : 'Simple spontaneous (9th)',
+      prep: 'spontaneous',
+    };
+  }
+  return {
+    slotType: maxSpellLevel > 0 && maxSpellLevel <= 6 ? 'Simple prepared (6th)' : 'Simple prepared (9th)',
+    prep: 'prepared',
+  };
+}
+
+/**
+ * A casting block named as a simple class template fills its empty fields
+ * with the template's rule: caster level equals `level`, and the slot table
+ * and preparation style follow the base class's casting table where loaded.
+ */
+export function fillVancianTemplate(block) {
+  const of = templateClass(block?.name);
+  if (!of || !block) return;
+  const empty = (v) => v === null || v === undefined || v === 0 || String(v).trim() === '';
+  const inferred = inferSimpleVancian(of);
+  if (inferred) {
+    if (empty(block.slotType)) block.slotType = inferred.slotType;
+    if (empty(block.prep)) block.prep = inferred.prep;
+  }
+  if (empty(block.casterLevelOverride)) block.casterLevelOverride = 'level';
+}
 
 let VANCIAN_TABLES = { classes: [] };
 
@@ -311,12 +431,13 @@ export function recomputeVancian(model) {
   if (!v) return;
 
   for (const c of v.classes || []) {
-    const style = prepStyle(c.prep);
+    const simpleMeta = simpleVancianMeta(c.slotType);
+    const style = prepStyle(c.prep || (simpleMeta ? (simpleMeta.spontaneous ? 'spontaneous' : 'prepared') : ''));
     const mod = statMod(model.data, c.stat, c.stat2);
     const score = statScore(model.data, c.stat, c.stat2);
     // A published sheet carries the row it read (publish.js), for a reader
     // with no casting pack; a pack that knows the class still wins.
-    const table = castingTable(c.slotType) || citedTable(c);
+    const table = simpleMeta ? null : (castingTable(c.slotType) || citedTable(c));
 
     /*
      * Caster level follows the Planner, because that is where it came from: the
@@ -389,20 +510,22 @@ export function recomputeVancian(model) {
     c.statMod = mod;
     c.statScore = score;
     c.plannerLevel = counted.planner;
-    c.tableName = table?.name || '';
-    c.slotTypeUnknown = Boolean(String(c.slotType || '').trim() && !table);
+    const simple = simpleMeta ? simpleVancianRow(c.slotType, level) : null;
+    c.tableName = simple?.name || table?.name || '';
+    c.slotTypeUnknown = Boolean(String(c.slotType || '').trim() && !table && !simpleMeta);
     c.noun = castingNoun(c.source);
 
     const rowOf = (grid) => (level >= 1 && Array.isArray(grid) ? grid[level - 1] || [] : []);
-    const base = rowOf(table?.perDay);
-    const baseKnown = rowOf(table?.known);
-    const classBonus = rowOf(table?.bonus);
+    const base = simple ? (simple.perDay || []) : rowOf(table?.perDay);
+    const baseKnown = simple ? (simple.known || []) : rowOf(table?.known);
+    const classBonus = simple ? [] : rowOf(table?.bonus);
     const cell = (row, level_) => {
       const raw = row[level_];
       return raw === null || raw === undefined || raw === '' ? null : raw;
     };
 
-    // Known first: level 0's slots depend on it.
+    // Known first: level 0's slots depend on it (and spontaneous simple
+    // templates grant 2 slots per day for every spell level with spells known).
     for (const s of c.spells || []) {
       s.knownCount = style.known
         ? (s.known ?? cell(baseKnown, s.level))
@@ -413,9 +536,11 @@ export function recomputeVancian(model) {
 
     for (const s of c.spells || []) {
       s.dc = spellDC(s.level, mod);
-      s.base = cell(base, s.level);
+      s.base = simple?.spontaneous
+        ? (s.level >= 1 && s.knownCount !== null && s.knownCount > 0 ? 2 : null)
+        : cell(base, s.level);
       s.classBonus = cell(classBonus, s.level);
-      s.abilityBonus = s.base === null ? 0 : bonusSpellSlots(mod, s.level);
+      s.abilityBonus = (simple || s.base === null) ? 0 : bonusSpellSlots(mod, s.level);
       s.atWill = s.level === 0 && hasCantrips;
 
       // A bonus sent to `vancian.<class>.slots.<level>` (a ring of wizardry)

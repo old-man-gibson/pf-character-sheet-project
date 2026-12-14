@@ -8,7 +8,7 @@
 
 import { statKeys, statMod } from '../../rules.js';
 import { sheetReader } from '../document.js';
-import { powerEntry, powerListsFor, templateClass } from './catalogues.js';
+import { powerCatalogue, powerEntry, powerListsFor, templateClass } from './catalogues.js';
 import { levelFollowingPin } from '../progression.js';
 import { forwarded } from '../scope.js';
 import { closestName, evaluateAmount, isPinned, manifesterForwardKey } from '../util.js';
@@ -42,11 +42,103 @@ export function psionicTables() {
   return PSIONIC_TABLES;
 }
 
+/** Manifesting class names known from loaded psionic tables and power lists. */
+export function psionicClassNames() {
+  const byKey = new Map();
+  const put = (n) => {
+    const text = String(n ?? '').trim();
+    const k = text.toLowerCase();
+    if (k && !byKey.has(k)) byKey.set(k, text);
+  };
+  for (const c of PSIONIC_TABLES.classes || []) put(c.name);
+  for (const p of powerCatalogue().powers || []) {
+    if (p.kind !== 'power') continue;
+    for (const c of p.classes || []) put(c.name);
+  }
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+}
+
+/** Simple psionic template power-progression choices. */
+export const SIMPLE_PSIONIC_TABLES = [
+  ['9th', '9th-level (2/2/1)'],
+  ['9th-reduced', '9th-level (1/1/1)'],
+  ['6th', '6th-level (2/2/1)'],
+  ['none', 'Power points only'],
+];
+
+/**
+ * Powers known per power level (0–9) for a simple psionic class template at
+ * character Hit Dice `hd`, or null when `kind` is blank/unknown.
+ *
+ * Each manifesting progression grants the top three accessible power levels:
+ * - `9th`: 2/2/1 from HD 1–27, 2/2/2 at HD 28+ (1st at 1–3, +1 level per 3 HD)
+ * - `9th-reduced`: 1/1/1 across the same top three levels
+ * - `6th`: 2/2/1 from HD 1–24, 2/2/2 at HD 25+ (1st at 1–4, +1 level per 4 HD)
+ * - `none`: power points only, no powers known
+ */
+export function simplePsionicPowers(kind, hd) {
+  const key = String(kind ?? '').trim().toLowerCase();
+  if (!key) return null;
+  const row = new Array(10).fill(null);
+  if (key === 'none') return row;
+  const n = Math.floor(Number(hd) || 0);
+  if (n < 1) return row;
+  if (key === '9th' || key === '9th-reduced') {
+    const h = Math.min(9, 1 + Math.floor((n - 1) / 3));
+    if (key === '9th-reduced') {
+      row[h] = 1;
+      if (h - 1 >= 0) row[h - 1] = 1;
+      if (h - 2 >= 0) row[h - 2] = 1;
+    } else {
+      row[h] = n >= 28 ? 2 : 1;
+      if (h - 1 >= 0) row[h - 1] = 2;
+      if (h - 2 >= 0) row[h - 2] = 2;
+    }
+    return row;
+  }
+  if (key === '6th') {
+    const h = Math.min(6, 1 + Math.floor((n - 1) / 4));
+    row[h] = n >= 25 ? 2 : 1;
+    if (h - 1 >= 0) row[h - 1] = 2;
+    if (h - 2 >= 0) row[h - 2] = 2;
+    return row;
+  }
+  return null;
+}
+
+/**
+ * Infer a psionic simple class template's power progression from the loaded
+ * power catalogue (max power level on the class's list) or from its curve's
+ * level-20 power-point total.
+ */
+function inferSimplePsionic(className, curveTotal) {
+  const lists = powerListsFor(className);
+  let maxPowerLevel = -1;
+  if (lists.length) {
+    for (const p of powerCatalogue().powers || []) {
+      if (p.kind !== 'power') continue;
+      for (const c of p.classes || []) {
+        if (lists.includes(c.name.toLowerCase()) && Number.isFinite(c.level)) {
+          maxPowerLevel = Math.max(maxPowerLevel, c.level);
+        }
+      }
+    }
+  }
+  if (maxPowerLevel > 6) return '9th';
+  if (maxPowerLevel >= 1) return '6th';
+  const total = Number(curveTotal) || 0;
+  if (total >= 250) return '9th';
+  if (total >= 80) return '6th';
+  if (total > 0) return 'none';
+  return '';
+}
+
 /**
  * A manifesting block just named as a simple class template: its empty
  * boxes take the template's rule. The manifester level is the character's
- * level, power points are the class's at half that, and the curve is the
- * class's own where the tables know it. A box already filled is left alone.
+ * level (or 0 for a power-points-only template), power points are the class's
+ * at half that, and the curve and power progression follow the loaded tables.
+ * A box already filled is left alone.
  */
 export function fillPsionicTemplate(block) {
   const of = templateClass(block?.name);
@@ -54,7 +146,11 @@ export function fillPsionicTemplate(block) {
   const empty = (v) => v === null || v === undefined || v === 0 || String(v).trim() === '';
   const known = PSIONIC_TABLES.classes.find((c) => c.name.toLowerCase() === of.toLowerCase());
   if (known && empty(block.curveTotal)) block.curveTotal = known.total;
-  if (empty(block.manifesterLevelOverride)) block.manifesterLevelOverride = 'level';
+  const kind = inferSimplePsionic(of, known?.total || block.curveTotal);
+  if (kind && !String(block.simplePowers || '').trim()) block.simplePowers = kind;
+  if (empty(block.manifesterLevelOverride)) {
+    block.manifesterLevelOverride = kind === 'none' ? 0 : 'level';
+  }
   if (empty(block.pointsLevelOverride)) block.pointsLevelOverride = 'floor(level / 2)';
 }
 
@@ -132,7 +228,7 @@ export const PSIONIC_DERIVED = [
     path: 'classes',
     keys: ['plannerLevel', 'manifesterLevel', 'manifesterLevelBase', 'manifesterLevelError', 'manifesterLevelForwarded',
       'manifesterLevelWaiting', 'levelClass', 'pointsLevel', 'pointsLevelError', 'curveKnown', 'basePoints',
-      'abilityPoints', 'points', 'powerCount'],
+      'abilityPoints', 'points', 'powerCount', 'simplePowersRow'],
   },
 ];
 
@@ -373,6 +469,7 @@ export function recomputePsionics(model) {
       : statKeys(c.stat, c.stat2).reduce((n, k) => n + Math.floor((oneStat(k) * pointsLevel) / 2), 0);
     c.points = base === null ? 0 : Math.max(0, base + c.abilityPoints);
     c.powerCount = (c.powers || []).filter((x) => x.name).length;
+    c.simplePowersRow = simplePsionicPowers(c.simplePowers, model.data.identity?.level);
     pool += c.points;
   }
 

@@ -18,8 +18,11 @@ import { normalizeHex } from '../tracker-style.js';
 import { emit } from './events.js';
 import { lockedFeatList } from './feats.js';
 import { subsystems } from './subsystems/registry.js';
+import { fillAkashicTemplate } from './subsystems/akashic.js';
 import { guileInUse } from './subsystems/guile.js';
 import { fillPsionicTemplate, powerLevelFor } from './subsystems/psionics.js';
+import { fillVancianTemplate, simpleVancianMeta } from './subsystems/vancian.js';
+import { templateClass } from './subsystems/catalogues.js';
 import { markUndo, rowLabel } from './undo.js';
 import { walletEntry } from './stats/wealth.js';
 import { getPath, setPath, skillKey } from './util.js';
@@ -62,6 +65,15 @@ export function setValue(model, path, value) {
   const maxBefore = conHarm ? (void model.hpState, model.hpMax) : 0;
   keepEditedDefenceColumn(model.data, path, value);
   setPath(model.data, path, path === 'wealth.current' ? walletEntry(model.data, value) : value);
+  // Picking a simple Vancian slot table fills a blank preparation style to match.
+  const vancianSlot = /^vancian\.classes\.(\d+)\.slotType$/.exec(path);
+  if (vancianSlot) {
+    const block = model.data.vancian?.classes?.[Number(vancianSlot[1])];
+    const meta = simpleVancianMeta(value);
+    if (block && meta && !String(block.prep || '').trim()) {
+      block.prep = meta.spontaneous ? 'spontaneous' : 'prepared';
+    }
+  }
   model.recompute();
   if (conHarm) {
     const moved = model.hpMax - maxBefore;
@@ -252,8 +264,22 @@ export function setItem(model, path, index, field, value) {
     setPath(arr[index], field, value);
   }
   if (renamingSkill) renameSkill(model, arr[index], oldKey);
-  // A manifesting block named as a simple class template takes its rule.
+  // A casting, manifesting or veilweaving block named as a simple class template takes its rule.
   if (path === 'psionics.classes' && field === 'name') fillPsionicTemplate(arr[index]);
+  if (path === 'vancian.classes' && field === 'name') fillVancianTemplate(arr[index]);
+  if (path === 'akashic.classes' && field === 'name') fillAkashicTemplate(arr[index]);
+  // A Spheres training class block named as a simple class template tracks character level unless pinned.
+  if (/^training\.(combat|magic|guile)\.classes$/.test(path) && field === 'name' && templateClass(value)) {
+    const empty = (v) => v === null || v === undefined || v === 0 || String(v).trim() === '';
+    if (empty(arr[index].classLevelsOverride)) arr[index].classLevelsOverride = 'level';
+  }
+  // A customized weapons block attached to a template scales off level unless pinned.
+  if (path === 'training.combat.customizations' && field === 'className') {
+    const empty = (v) => v === null || v === undefined || v === 0 || String(v).trim() === '';
+    const isTmpl = Boolean(templateClass(value))
+      || (model.data.templates || []).some((t) => String(t?.name || '').trim() === String(value || '').trim());
+    if (isTmpl && empty(arr[index].levelOverride)) arr[index].levelOverride = 'level';
+  }
   // A power named from the catalogue brings its level for this class, where
   // the row has none yet.
   const manifesting = field === 'name' && /^psionics\.classes\.\d+\.powers$/.test(path)

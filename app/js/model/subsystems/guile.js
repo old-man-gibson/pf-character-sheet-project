@@ -172,7 +172,7 @@ export function normalizeGuileTraining(raw) {
  */
 export const GUILE_DERIVED = [
   'tally', 'tallySpent', 'sphereRows', 'plans', 'leverage', 'operativeAbilityMod',
-  { path: 'classes', keys: ['side', 'classLevels', 'classLevelsCurrent', 'totalTalents', 'totalUtility'] },
+  { path: 'classes', keys: ['side', 'classLevels', 'classLevelsCurrent', 'classLevelsError', 'totalTalents', 'totalUtility'] },
   { path: 'classes', list: 'levels', keys: ['count', 'utilityCount', 'granted', 'utilityGranted', 'future'] },
   {
     path: 'spheres',
