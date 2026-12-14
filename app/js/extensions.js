@@ -37,9 +37,13 @@ export { normalizeFieldPairs };
 // needs to know whether the veil catalogue can speak for a veil, and nothing
 // else here wants the model. Narrow on purpose -- akashic.js imports nothing
 // from this file, so there is no cycle to think about.
-import { veilEntry } from './model/subsystems/akashic.js';
-import { blankCastingClass } from './model/subsystems/vancian.js';
-import { talentKey } from './model/spheres.js';
+import { veilEntry, veilweavingClassNames, SIMPLE_AKASHIC_TEMPLATE } from './model/subsystems/akashic.js';
+import { blankCastingClass, castingTableNames } from './model/subsystems/vancian.js';
+import { psionicClassNames } from './model/subsystems/psionics.js';
+import { initiatorClassNames } from './model/subsystems/maneuvers.js';
+import { TEMPLATE_CLASS_SUFFIX, templateClass } from './model/subsystems/catalogues.js';
+import { talentKey, sphereClassNames } from './model/spheres.js';
+import { templateEntry } from './model/templates.js';
 import { asOneUndo } from './model/undo.js';
 import { blankClassRow } from './model/document.js';
 import { PACKAGE_POWERS, readPackageSentence } from './package-text.js';
@@ -159,7 +163,7 @@ function normalizeTemplateTable(raw) {
   return { caption: str(t.caption).trim(), columns, rows };
 }
 
-const TEMPLATE_GRANT_SYSTEMS = new Set(['vancian', 'psionics', 'maneuvers', 'akashic', 'customization']);
+const TEMPLATE_GRANT_SYSTEMS = new Set(['vancian', 'psionics', 'maneuvers', 'akashic', 'customization', 'training']);
 
 /** Normalize one subsystem entry a template block grants when applied. */
 function normalizeTemplateGrant(raw) {
@@ -193,6 +197,12 @@ function normalizeTemplateGrant(raw) {
     const spec = trackSpec(g.spec);
     if (spec) out.spec = spec;
     putExpr('levelOverride');
+  } else if (system === 'training') {
+    const side = lower(g.side);
+    if (!['combat', 'magic', 'guile'].includes(side)) return null;
+    out.side = side;
+    putStr('type'); putStr('talentsPerLevel'); putStr('mod1'); putStr('mod2');
+    putExpr('classLevelsOverride');
   }
   return out;
 }
@@ -205,14 +215,198 @@ const TEMPLATE_GRANT_TABS = {
   customization: ['martial', 'Martial Spheres'],
 };
 
+const TRAINING_SIDE_TABS = {
+  combat: ['martial', 'Martial Spheres'],
+  magic: ['magic', 'Magic Spheres'],
+  guile: ['guile', 'Guile'],
+};
+
+/** Canonical lowercase base class key for a simple class template name, or ''. */
+export function simpleTemplateKey(name) {
+  const text = str(name).trim();
+  if (!text) return '';
+  if (lower(text) === lower(SIMPLE_AKASHIC_TEMPLATE)) return 'akashic';
+  const base = templateClass(text);
+  return base ? lower(base) : '';
+}
+
+/** Base class display name extracted from a simple class template name, or ''. */
+function simpleTemplateBase(name) {
+  const text = str(name).trim();
+  if (!text) return '';
+  if (lower(text) === lower(SIMPLE_AKASHIC_TEMPLATE)) return 'Akashic';
+  return templateClass(text);
+}
+
+/** Standard display name for a simple class template (`<Class> (simple template)`). */
+export function simpleTemplateName(base) {
+  const b = str(base).trim();
+  if (!b) return '';
+  if (lower(b) === 'akashic') return SIMPLE_AKASHIC_TEMPLATE;
+  return `${b}${TEMPLATE_CLASS_SUFFIX}`;
+}
+
+/** Deterministic 64-bit hex fingerprint of a template's editable contents. */
+export function templateFingerprint(tp) {
+  const canonFeature = (f) => {
+    const e = templateEntry(f);
+    return {
+      name: e.name,
+      type: e.type,
+      text: e.text,
+      tables: (e.tables || []).map((t) => ({
+        caption: str(t?.caption),
+        columns: arr(t?.columns).map((c) => str(c)),
+        rows: arr(t?.rows).map((r) => arr(r?.cells).map((c) => (c === null || c === undefined ? null : str(c)))),
+      })),
+      children: (e.children || []).map(canonFeature),
+    };
+  };
+  const payload = JSON.stringify({
+    name: str(tp?.name).trim(),
+    link: tp?.link ? str(tp.link).trim() : null,
+    approvalLink: tp?.approvalLink ? str(tp.approvalLink).trim() : null,
+    features: arr(tp?.features).map(canonFeature),
+  });
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < payload.length; i++) {
+    const c = payload.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ ((c + i) & 0xff), 0x85ebca6b) >>> 0;
+  }
+  return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+}
+
+function sameSimpleOrName(existingName, targetName) {
+  const a = lower(existingName);
+  const b = lower(targetName);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const ka = simpleTemplateKey(existingName);
+  const kb = simpleTemplateKey(targetName);
+  return Boolean(ka && ka === kb);
+}
+
+const SIMPLE_CLASS_LISTS = [
+  ['vancian.classes', 'name'],
+  ['psionics.classes', 'name'],
+  ['maneuvers.sources', 'name'],
+  ['akashic.classes', 'name'],
+  ['training.combat.classes', 'name'],
+  ['training.magic.classes', 'name'],
+  ['training.guile.classes', 'name'],
+  ['training.combat.customizations', 'className'],
+];
+
+/** True when `list` + `field` is a subsystem class picker that can hold a simple class template. */
+export const isSimpleClassPick = (list, field) => SIMPLE_CLASS_LISTS.some(([l, f]) => l === list && f === field);
+
+/** True when `list` is a subsystem list whose rows can hold a simple class template. */
+export const isSimpleClassList = (list) => SIMPLE_CLASS_LISTS.some(([l]) => l === list);
+
+/** Read the class/template name from a subsystem row, or ''. */
+function rowNameOf(model, list, index) {
+  const pair = SIMPLE_CLASS_LISTS.find(([l]) => l === list);
+  if (!pair) return '';
+  const rows = model.list(list);
+  const row = rows?.[index];
+  return row ? str(row[pair[1]]).trim() : '';
+}
+
+/** Set of lowercase base class keys currently applied as simple templates across all subsystems. */
+export function appliedSimpleTemplateKeys(model) {
+  const out = new Set();
+  for (const [list, field] of SIMPLE_CLASS_LISTS) {
+    for (const row of arr(model?.list?.(list))) {
+      const k = simpleTemplateKey(row?.[field]);
+      if (k) out.add(k);
+    }
+  }
+  return out;
+}
+
+/** Find the active pack template block matching a base class or simple template name (later pack wins). */
+export function matchingTemplateBlock(baseOrName, blocks = []) {
+  const key = simpleTemplateKey(baseOrName) || lower(baseOrName);
+  if (!key) return null;
+  let hit = null;
+  for (const b of arr(blocks)) {
+    if (lower(b?.kind) !== 'template') continue;
+    if (simpleTemplateKey(b?.name) === key) hit = b;
+  }
+  return hit;
+}
+
+/**
+ * Subsystem grants for a simple class template. When a matching pack template
+ * block exists, its grants are authoritative (an empty list means the template
+ * has no subsystem tab). Otherwise infer from loaded catalog class tables.
+ */
+export function grantsForSimpleClass(baseOrName, blocks = []) {
+  const base = simpleTemplateBase(baseOrName) || str(baseOrName).trim();
+  const key = lower(base);
+  if (!key) return [];
+  const packBlock = matchingTemplateBlock(base, blocks);
+  if (packBlock) return arr(packBlock.grants).map(normalizeTemplateGrant).filter(Boolean);
+  if (key === 'akashic') return [{ system: 'akashic' }];
+  const out = [];
+  if (castingTableNames().some((n) => lower(n) === key)) out.push({ system: 'vancian' });
+  if (psionicClassNames().some((n) => lower(n) === key)) out.push({ system: 'psionics' });
+  if (initiatorClassNames().some((n) => lower(n) === key)) out.push({ system: 'maneuvers' });
+  if (veilweavingClassNames().some((n) => lower(n) === key)) out.push({ system: 'akashic' });
+  for (const side of ['combat', 'magic', 'guile']) {
+    if (sphereClassNames(side).some((n) => lower(n) === key)) out.push({ system: 'training', side });
+  }
+  return out;
+}
+
+/** True when a template on the Template tab corresponds to a simple class system that is not currently applied. */
+export function templateMissingSimpleClass(model, tp, blocks = []) {
+  const key = simpleTemplateKey(tp?.name);
+  if (!key) return false;
+  if (appliedSimpleTemplateKeys(model).has(key)) return false;
+  if (tp?.autoHash) return true;
+  return grantsForSimpleClass(tp?.name, blocks).length > 0;
+}
+
+/** Remove an untouched auto-created template when no matching simple class remains applied. */
+export function cleanupOrphanedSimpleTemplate(model, key) {
+  if (!key || appliedSimpleTemplateKeys(model).has(key)) return false;
+  const templates = model.list('templates') || [];
+  let removed = false;
+  for (let i = templates.length - 1; i >= 0; i--) {
+    const tp = templates[i];
+    if (simpleTemplateKey(tp?.name) !== key) continue;
+    if (tp.autoHash && templateFingerprint(tp) === tp.autoHash) {
+      model.listRemove('templates', i);
+      removed = true;
+    }
+  }
+  return removed;
+}
+
 /** Apply one subsystem grant carried on a template block, returning the tab label added. */
-function applyTemplateGrant(model, block, grant) {
-  const name = grant.name || block.name;
+function applyTemplateGrant(model, block, grant, { enrichExisting = false } = {}) {
+  const base = simpleTemplateBase(block?.name);
+  const name = grant.name || (base ? simpleTemplateName(base) : str(block?.name).trim());
+  const tabPair = grant.system === 'training' ? TRAINING_SIDE_TABS[grant.side] : TEMPLATE_GRANT_TABS[grant.system];
+  const show = () => {
+    if (tabPair?.[0] && typeof model.showTab === 'function') model.showTab(tabPair[0]);
+    return tabPair?.[1] || '';
+  };
   switch (grant.system) {
     case 'vancian': {
-      model.listAdd('vancian.classes', blankCastingClass());
-      const i = model.list('vancian.classes').length - 1;
-      model.setItem('vancian.classes', i, 'name', name);
+      const list = model.list('vancian.classes');
+      let i = list.findIndex((c) => sameSimpleOrName(c?.name, name));
+      if (i === -1) {
+        model.listAdd('vancian.classes', blankCastingClass());
+        i = model.list('vancian.classes').length - 1;
+        model.setItem('vancian.classes', i, 'name', name);
+      } else if (!enrichExisting) {
+        show();
+        return '';
+      }
       if (grant.stat) model.set(`vancian.classes.${i}.stat`, grant.stat);
       if (grant.stat2) model.set(`vancian.classes.${i}.stat2`, grant.stat2);
       if (grant.slotType) model.set(`vancian.classes.${i}.slotType`, grant.slotType);
@@ -224,12 +418,19 @@ function applyTemplateGrant(model, block, grant) {
       break;
     }
     case 'psionics': {
-      model.listAdd('psionics.classes', {
-        name: '', stat: '', stat2: '', curveTotal: 0,
-        manifesterLevelOverride: null, pointsLevelOverride: null, powers: [],
-      });
-      const i = model.list('psionics.classes').length - 1;
-      model.setItem('psionics.classes', i, 'name', name);
+      const list = model.list('psionics.classes');
+      let i = list.findIndex((c) => sameSimpleOrName(c?.name, name));
+      if (i === -1) {
+        model.listAdd('psionics.classes', {
+          name: '', stat: '', stat2: '', curveTotal: 0,
+          manifesterLevelOverride: null, pointsLevelOverride: null, powers: [],
+        });
+        i = model.list('psionics.classes').length - 1;
+        model.setItem('psionics.classes', i, 'name', name);
+      } else if (!enrichExisting) {
+        show();
+        return '';
+      }
       if (grant.stat) model.set(`psionics.classes.${i}.stat`, grant.stat);
       if (grant.stat2) model.set(`psionics.classes.${i}.stat2`, grant.stat2);
       if (grant.curveTotal !== undefined) model.set(`psionics.classes.${i}.curveTotal`, grant.curveTotal);
@@ -243,38 +444,182 @@ function applyTemplateGrant(model, block, grant) {
       break;
     }
     case 'maneuvers': {
-      model.listAdd('maneuvers.sources', { name, known: '', readied: '', stances: '' });
+      const list = model.list('maneuvers.sources');
+      const existing = list.findIndex((s) => sameSimpleOrName(s?.name, name));
+      if (existing === -1) {
+        model.listAdd('maneuvers.sources', { name, known: '', readied: '', stances: '' });
+      } else if (!enrichExisting) {
+        show();
+        return '';
+      }
       if (grant.stat && !str(model.data.maneuvers?.initiationStat).trim()) {
         model.set('maneuvers.initiationStat', grant.stat);
       }
       break;
     }
     case 'akashic': {
-      model.listAdd('akashic.classes', {
-        name: '', mod: grant.mod || null, levelOverride: null, essence: null,
-        essenceCap: 0, bonusCap: 0, added: true,
-      });
-      const i = model.list('akashic.classes').length - 1;
-      model.setItem('akashic.classes', i, 'name', name);
+      const list = model.list('akashic.classes');
+      let i = list.findIndex((c) => sameSimpleOrName(c?.name, name));
+      if (i === -1) {
+        model.listAdd('akashic.classes', {
+          name: '', mod: grant.mod || null, levelOverride: null, essence: null,
+          essenceCap: 0, bonusCap: 0, added: true,
+        });
+        i = model.list('akashic.classes').length - 1;
+        model.setItem('akashic.classes', i, 'name', name);
+      } else if (!enrichExisting) {
+        show();
+        return '';
+      }
       if (grant.mod) model.set(`akashic.classes.${i}.mod`, grant.mod);
       if (grant.levelOverride !== undefined) model.setItem('akashic.classes', i, 'levelOverride', grant.levelOverride);
       if (grant.essence !== undefined) model.setItem('akashic.classes', i, 'essence', grant.essence);
       break;
     }
     case 'customization': {
-      model.addCustomization(name, grant.spec || null);
       const list = model.list('training.combat.customizations');
-      const i = list.length - 1;
+      let i = list.findIndex((c) => sameSimpleOrName(c?.className, name));
+      if (i === -1) {
+        model.addCustomization(name, grant.spec || null);
+        i = model.list('training.combat.customizations').length - 1;
+      } else if (!enrichExisting) {
+        show();
+        return '';
+      }
       if (i >= 0) {
+        if (grant.spec && enrichExisting && typeof model.setCustomizationRule === 'function') {
+          const blockRow = model.list('training.combat.customizations')[i];
+          if (blockRow) blockRow.spec = { ...(blockRow.spec || {}), ...grant.spec };
+        }
         model.setItem('training.combat.customizations', i, 'levelOverride', grant.levelOverride ?? 'level');
+      }
+      break;
+    }
+    case 'training': {
+      const side = grant.side;
+      if (!['combat', 'magic', 'guile'].includes(side)) return '';
+      const listPath = `training.${side}.classes`;
+      const list = model.list(listPath);
+      let i = list.findIndex((c) => sameSimpleOrName(c?.name, name));
+      if (i === -1) {
+        if (side === 'guile') model.addGuileClass();
+        else model.addTrainingClass(side);
+        i = model.list(listPath).length - 1;
+        model.setItem(listPath, i, 'name', name);
+      } else if (!enrichExisting) {
+        show();
+        return '';
+      }
+      if (grant.type) model.setItem(listPath, i, 'type', grant.type);
+      if (grant.talentsPerLevel) model.setItem(listPath, i, 'talentsPerLevel', grant.talentsPerLevel);
+      if (grant.mod1) model.setItem(listPath, i, 'mod1', grant.mod1);
+      if (grant.mod2) model.setItem(listPath, i, 'mod2', grant.mod2);
+      if (grant.classLevelsOverride !== undefined) {
+        model.setItem(listPath, i, 'classLevelsOverride', grant.classLevelsOverride);
       }
       break;
     }
     default: return '';
   }
-  const [tab, label] = TEMPLATE_GRANT_TABS[grant.system] || [];
-  if (tab && typeof model.showTab === 'function') model.showTab(tab);
-  return label || '';
+  return show();
+}
+
+/**
+ * Sync a subsystem class picker change with the Template tab and any
+ * counterpart systems for a multi-system simple class template.
+ */
+export function syncSimpleClassPick(model, list, index, field, newValue, blocks = []) {
+  const oldValue = rowNameOf(model, list, index);
+  const oldKey = simpleTemplateKey(oldValue);
+  const newKey = simpleTemplateKey(newValue);
+  if (!oldKey && !newKey) {
+    model.setItem(list, index, field, newValue);
+    return;
+  }
+  const base = simpleTemplateBase(newValue);
+  const canonicalName = newKey ? simpleTemplateName(base) : newValue;
+  asOneUndo(model, newKey ? `Set ${canonicalName}` : `Cleared ${oldValue}`, () => {
+    model.setItem(list, index, field, canonicalName);
+    if (newKey) {
+      const packBlock = matchingTemplateBlock(base, blocks);
+      const templates = model.list('templates') || [];
+      if (!templates.some((t) => simpleTemplateKey(t?.name) === newKey)) {
+        const entry = {
+          tab: null,
+          name: canonicalName,
+          link: null,
+          approvalLink: null,
+          features: packBlock ? arr(packBlock.features).map((f) => ({
+            name: f.name, type: f.type, text: f.text,
+            tables: arr(f.tables).map((t) => ({
+              caption: t.caption, columns: [...t.columns], rows: t.rows.map((r) => ({ cells: [...r.cells] })),
+            })),
+            children: [],
+          })) : [],
+        };
+        entry.autoHash = templateFingerprint(entry);
+        model.listAdd('templates', entry);
+      }
+      if (typeof model.showTab === 'function') model.showTab('template');
+      const grants = grantsForSimpleClass(base, blocks);
+      const synthBlock = { name: canonicalName };
+      for (const g of grants) {
+        const isCurrent = (g.system === 'vancian' && list === 'vancian.classes')
+          || (g.system === 'psionics' && list === 'psionics.classes')
+          || (g.system === 'maneuvers' && list === 'maneuvers.sources')
+          || (g.system === 'akashic' && list === 'akashic.classes')
+          || (g.system === 'customization' && list === 'training.combat.customizations')
+          || (g.system === 'training' && list === `training.${g.side}.classes`);
+        applyTemplateGrant(model, synthBlock, g, { enrichExisting: isCurrent && Boolean(packBlock) });
+      }
+    }
+    if (oldKey && oldKey !== newKey) cleanupOrphanedSimpleTemplate(model, oldKey);
+  });
+}
+
+/**
+ * Remove a row from a subsystem list and clean up any untouched auto-created
+ * simple class template that no longer has a matching system row.
+ */
+export function removeSimpleClassRow(model, list, index) {
+  const oldValue = rowNameOf(model, list, index);
+  const oldKey = simpleTemplateKey(oldValue);
+  const remove = () => {
+    if (list === 'training.combat.customizations') model.removeCustomization(index);
+    else model.listRemove(list, index);
+  };
+  if (!oldKey) {
+    remove();
+    return;
+  }
+  asOneUndo(model, `Removed ${oldValue}`, () => {
+    remove();
+    cleanupOrphanedSimpleTemplate(model, oldKey);
+  });
+}
+
+/**
+ * Rename a template on the Template tab; when named as a simple class template,
+ * ensure all corresponding subsystem entries exist and their tabs are visible.
+ */
+export function syncSimpleTemplateName(model, index, newName, blocks = []) {
+  const path = `templates.${index}.name`;
+  const newKey = simpleTemplateKey(newName);
+  if (!newKey) {
+    model.set(path, newName);
+    return;
+  }
+  const base = simpleTemplateBase(newName);
+  const grants = grantsForSimpleClass(base, blocks);
+  if (!grants.length) {
+    model.set(path, newName);
+    return;
+  }
+  const synthBlock = { name: simpleTemplateName(base) };
+  asOneUndo(model, `Added ${newName}`, () => {
+    model.set(path, newName);
+    for (const g of grants) applyTemplateGrant(model, synthBlock, g);
+  });
 }
 
 /** A stable id from a name: letters, digits and dashes, or '' when there is nothing usable. */
@@ -1846,9 +2191,11 @@ export function applyBlock(model, rawBlock) {
     }
     case 'template': {
       const grants = arr(block.grants);
-      return asOneUndo(model, `Added ${block.name}`, () => {
-        model.listAdd('templates', {
-          tab: null, name: block.name, link: null, approvalLink: null,
+      const base = simpleTemplateBase(block.name);
+      const displayName = base && grants.length ? simpleTemplateName(base) : block.name;
+      return asOneUndo(model, `Added ${displayName}`, () => {
+        const entry = {
+          tab: null, name: displayName, link: null, approvalLink: null,
           features: block.features.map((f) => ({
             name: f.name, type: f.type, text: f.text,
             tables: arr(f.tables).map((t) => ({
@@ -1856,12 +2203,15 @@ export function applyBlock(model, rawBlock) {
             })),
             children: [],
           })),
-        });
+        };
+        if (grants.length) entry.autoHash = templateFingerprint(entry);
+        const existing = (model.list('templates') || []).findIndex((t) => simpleTemplateKey(t?.name) && simpleTemplateKey(t?.name) === simpleTemplateKey(displayName));
+        if (existing === -1) model.listAdd('templates', entry);
         if (typeof model.showTab === 'function') model.showTab('template');
         const tabs = [...new Set(grants.map((g) => applyTemplateGrant(model, block, g)).filter(Boolean))];
         return tabs.length
-          ? `Added ${block.name} to Template and ${tabs.join(', ')}.`
-          : `Added ${block.name} with ${block.features.length} feature(s) to the Template tab.`;
+          ? `Added ${displayName} to Template and ${tabs.join(', ')}.`
+          : `Added ${displayName} with ${block.features.length} feature(s) to the Template tab.`;
       });
     }
     case 'tracker':

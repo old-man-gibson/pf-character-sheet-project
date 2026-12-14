@@ -12,7 +12,10 @@ import {
 import { akashicPanel, maneuversPanel, psionicsPanel, vancianPanel } from '../app/js/ui/panels/subsystems.js';
 import { renderMartialPanel, renderMagicPanel, renderTemplatePanel } from '../app/js/ui/panels/combat.js';
 import { formulaPlace } from '../app/js/ui/formula-places.js';
-import { applyBlock, normalizeBlock, psionicTablesFromTables, sphereClassesFromTables } from '../app/js/extensions.js';
+import {
+  applyBlock, normalizeBlock, psionicTablesFromTables, removeSimpleClassRow, sphereClassesFromTables,
+  syncSimpleClassPick, syncSimpleTemplateName, templateMissingSimpleClass,
+} from '../app/js/extensions.js';
 import { registerPacks } from '../app/js/extension-runtime.js';
 import { publishDocument } from '../app/js/publish.js';
 
@@ -437,7 +440,7 @@ console.log('\nOne-click template block grants and undo');
   check('vancian template grant adds casting block with all fields set',
     [c.data.vancian.classes.length, c.data.vancian.classes[0].name, c.data.vancian.classes[0].stat,
       c.data.vancian.classes[0].slotType, c.data.vancian.classes[0].casterLevel, c.data.vancian.classes[0].spells[4].slots],
-    [1, 'Runecaster Creature', 'Int', 'Simple prepared (9th)', 10, 1]);
+    [1, 'Runecaster (simple template)', 'Int', 'Simple prepared (9th)', 10, 1]);
   check('vancian template grant shows Template and Vancian tabs',
     c.tabOrder().includes('template') && c.tabOrder().includes('vancian'), true);
 
@@ -458,10 +461,10 @@ console.log('\nOne-click template block grants and undo');
   applyBlock(c, dual);
   check('dual grant adds maneuver source and initiation stat',
     [c.data.maneuvers.sources[0].name, c.data.maneuvers.calc.possibleManeuvers, c.data.maneuvers.calc.initiator.level, c.data.maneuvers.initiationStat],
-    ['Sovereign Creature', 5, 10, 'Cha']);
+    ['Sovereign (simple template)', 5, 10, 'Cha']);
   check('dual grant adds akashic row with custom level and essence formulas',
     [c.data.akashic.classes[0].name, c.data.akashic.classes[0].level, c.data.akashic.classes[0].essenceNum],
-    ['Sovereign Creature', 7, 8]);
+    ['Sovereign (simple template)', 7, 8]);
   check('dual grant shows maneuvers and akashic tabs',
     c.tabOrder().includes('maneuvers') && c.tabOrder().includes('akashic'), true);
 
@@ -480,7 +483,7 @@ console.log('\nOne-click template block grants and undo');
   const ps = c.data.psionics.classes[0];
   check('psionic grant fills curve, stat, ML, PP level and reduced powers',
     [ps.name, ps.stat, ps.curveTotal, ps.manifesterLevel, ps.pointsLevel, ps.simplePowers, ps.simplePowersRow[4]],
-    ['Mindbender Creature', 'Wis', 343, 10, 5, '9th-reduced', 1]);
+    ['Mindbender (simple template)', 'Wis', 343, 10, 5, '9th-reduced', 1]);
   setPsionicTables(null);
 
   // Customization grant wires customized weapons block with level formula.
@@ -494,7 +497,23 @@ console.log('\nOne-click template block grants and undo');
   const cust = c.data.training.combat.customizations[0];
   check('customization grant adds customized weapons block with sets and talents',
     [cust.className, cust.levelOverride, cust.setCount, cust.talentCount],
-    ['Bladesmith Creature', 'level', 2, 2]);
+    ['Bladesmith (simple template)', 'level', 2, 2]);
+
+  // Training grant wires Spheres combat/magic/guile training classes and shows their tabs.
+  const trainBlock = normalizeBlock({
+    kind: 'template',
+    name: 'Spellblade Creature',
+    features: [{ name: 'Style', text: 'Blends combat and magic.' }],
+    grants: [
+      { system: 'training', side: 'combat', classLevelsOverride: 'level' },
+      { system: 'training', side: 'magic', classLevelsOverride: 'level' },
+    ],
+  });
+  applyBlock(c, trainBlock);
+  check('training grants add combat and magic blocks using simple template naming',
+    [c.data.training.combat.classes.at(-1)?.name, c.data.training.magic.classes.at(-1)?.name,
+      c.tabOrder().includes('martial'), c.tabOrder().includes('magic')],
+    ['Spellblade (simple template)', 'Spellblade (simple template)', true, true]);
 
   // Template feature tables survive normalizeBlock, applyBlock, panel rendering, and round-trip.
   const tBlock = normalizeBlock({
@@ -520,7 +539,7 @@ console.log('\nOne-click template block grants and undo');
   // renderTemplatePanel renders added templates and HTML tables cleanly.
   const html = renderTemplatePanel(c, { ...ctx, showCells: new Set() });
   check('template panel renders added templates and HTML tables',
-    html.includes('Sovereign Creature') && html.includes('Table: Test Progression') && html.includes('<table class="tmpltable">'), true);
+    html.includes('Sovereign (simple template)') && html.includes('Table: Test Progression') && html.includes('<table class="tmpltable">'), true);
 }
 
 console.log('\nPsionic and Spheres simple template lists from catalogue packs');
@@ -594,6 +613,92 @@ console.log('\nPsionic and Spheres simple template lists from catalogue packs');
     c.data.training.combat.classes[0].classLevelsOverride, 'level');
 
   registerPacks([]);
+}
+
+console.log('\nBidirectional simple class template sync and orphan highlight');
+{
+  const dualBlock = normalizeBlock({
+    kind: 'template',
+    name: 'Sovereign Creature',
+    features: [{ name: 'Veilweaving', text: 'Effective level {= max(1, level - 3)}.' }],
+    grants: [
+      { system: 'maneuvers', stat: 'Cha' },
+      { system: 'akashic', mod: 'Cha', levelOverride: 'max(1, level - 3)', essence: 'level - floor(level / 4)' },
+    ],
+  });
+  const nonSystemBlock = normalizeBlock({
+    kind: 'template',
+    name: 'Brawler Creature',
+    features: [{ name: 'Rage', text: 'Fights harder.' }],
+  });
+  const blocks = [dualBlock, nonSystemBlock];
+
+  // Picking a multi-system simple class on Maneuvers adds it to Akashic and Template.
+  const c = new Character(blankDocument({ name: 'Sync Test', level: 10 }));
+  c.listAdd('maneuvers.sources', { name: '', known: '', readied: '', stances: '' });
+  syncSimpleClassPick(c, 'maneuvers.sources', 0, 'name', 'Sovereign (simple template)', blocks);
+  check('maneuvers pick adds Sovereign to Template and Akashic with pack rules',
+    [c.data.maneuvers.sources[0].name, c.data.akashic.classes[0]?.name, c.data.akashic.classes[0]?.level,
+      c.data.templates[0]?.name, c.data.templates[0]?.features[0]?.name,
+      c.tabOrder().includes('template'), c.tabOrder().includes('akashic')],
+    ['Sovereign (simple template)', 'Sovereign (simple template)', 7,
+      'Sovereign (simple template)', 'Veilweaving', true, true]);
+  check('active multi-system template is not marked missing',
+    templateMissingSimpleClass(c, c.data.templates[0], blocks), false);
+
+  // Removing only one of the two systems keeps the template intact and not orphaned.
+  removeSimpleClassRow(c, 'maneuvers.sources', 0);
+  check('removing one system of a dual template keeps template while other system remains',
+    [c.data.maneuvers.sources.length, c.data.akashic.classes.length, c.data.templates.length,
+      templateMissingSimpleClass(c, c.data.templates[0], blocks)],
+    [0, 1, 1, false]);
+
+  // Removing the last system auto-deletes the template when untouched.
+  removeSimpleClassRow(c, 'akashic.classes', 0);
+  check('removing last matching system auto-deletes untouched template',
+    [c.data.akashic.classes.length, c.data.templates.length], [0, 0]);
+
+  // Vice versa: picking on Akashic adds it to Maneuvers and Template, and enriches Akashic.
+  c.listAdd('akashic.classes', { name: '', mod: null, levelOverride: null, essence: null, essenceCap: 0, bonusCap: 0, added: true });
+  syncSimpleClassPick(c, 'akashic.classes', 0, 'name', 'Sovereign (simple template)', blocks);
+  check('akashic pick adds Maneuvers and Template and enriches Akashic overrides',
+    [c.data.akashic.classes[0].name, c.data.akashic.classes[0].level, c.data.maneuvers.sources[0]?.name,
+      c.data.templates[0]?.name, c.tabOrder().includes('maneuvers')],
+    ['Sovereign (simple template)', 7, 'Sovereign (simple template)', 'Sovereign (simple template)', true]);
+
+  // If the player edits the template, removing all matching systems keeps it and highlights it.
+  c.listAdd('templates.0.features', { name: 'Custom Note', type: 'Ex', text: 'Player added this.', tables: [], children: [] });
+  removeSimpleClassRow(c, 'maneuvers.sources', 0);
+  removeSimpleClassRow(c, 'akashic.classes', 0);
+  check('edited template is kept and marked missing when no matching simple class remains',
+    [c.data.templates.length, templateMissingSimpleClass(c, c.data.templates[0], blocks)], [1, true]);
+  const orphanHtml = renderTemplatePanel(c, { ...ctx, showCells: new Set() });
+  check('template panel highlights edited orphan template with notice',
+    orphanHtml.includes('tmpl-orphan') && orphanHtml.includes('No matching simple class applied.'), true);
+
+  // Re-applying a matching simple class clears the highlight and does not duplicate the template.
+  c.listAdd('maneuvers.sources', { name: '', known: '', readied: '', stances: '' });
+  syncSimpleClassPick(c, 'maneuvers.sources', 0, 'name', 'Sovereign (simple template)', blocks);
+  check('re-applying clears missing highlight without duplicating template',
+    [c.data.templates.length, templateMissingSimpleClass(c, c.data.templates[0], blocks)], [1, false]);
+
+  // Non-subsystem simple template is never marked missing.
+  applyBlock(c, nonSystemBlock);
+  check('non-subsystem simple template is never marked missing',
+    templateMissingSimpleClass(c, c.data.templates.at(-1), blocks), false);
+
+  // Manual rename on Template tab to a simple class template adds counterpart systems and shows tabs.
+  const c2 = new Character(blankDocument({ name: 'Manual Rename', level: 8 }));
+  c2.listAdd('templates', { tab: null, name: 'Template', link: null, approvalLink: null, features: [] });
+  syncSimpleTemplateName(c2, 0, 'Sovereign (simple template)', blocks);
+  check('manual template rename adds all counterpart systems and reveals their tabs',
+    [c2.data.templates[0].name, c2.data.maneuvers.sources[0]?.name, c2.data.akashic.classes[0]?.name,
+      c2.tabOrder().includes('maneuvers'), c2.tabOrder().includes('akashic')],
+    ['Sovereign (simple template)', 'Sovereign (simple template)', 'Sovereign (simple template)', true, true]);
+  c2.undo();
+  check('one undo reverts manual template rename and its granted systems',
+    [c2.data.templates[0].name, c2.data.maneuvers.sources.length, c2.data.akashic.classes.length],
+    ['Template', 0, 0]);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

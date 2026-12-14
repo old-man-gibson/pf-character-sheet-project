@@ -35,6 +35,7 @@ import {
 } from './training.js';
 import { classSelect, templateGroups } from '../class-select.js';
 import { runtime as extensionRuntime } from '../../extension-runtime.js';
+import { templateMissingSimpleClass } from '../../extensions.js';
 import { campaignRules } from '../../model/campaign.js';
 import { EXTRA_TRADITIONS, blankTradition, idleTraditions, traditionFold } from '../../model/traditions.js';
 
@@ -712,13 +713,15 @@ export function templateSection(model, ctx, ti, tp, { list = 'templates', index 
     const at = tpath(ti);
     const features = tp.features || [];
     const names = templatesAvailable().length ? `templates:${at}` : '';
-    return `<section class="panel span2">
+    const missingSimple = list === 'templates' && templateMissingSimpleClass(model, tp, extensionRuntime.blocks());
+    return `<section class="panel span2${missingSimple ? ' tmpl-orphan' : ''}">
         <h3>
           ${text(`${at}.name`, tp.name ?? tp.tab ?? 'Template', 'Template name', { list: names, attrs: noteFillAttrs(`templates|${list}`, index) })}${
   names ? nameDatalist(names, 'templates') : ''}
           ${tp.tab ? `<span class="badge">from “${esc(tp.tab)}”</span>` : ''}
           ${removeButton(list, index, { what: 'template' })}
         </h3>
+        ${missingSimple ? '<p class="hint warn tmpl-missing">No matching simple class applied.</p>' : ''}
         ${extra}
         <div class="fieldgrid two">
           ${field('Template link', linkField(text(`${at}.link`, tp.link, 'https://…'), tp.link))}

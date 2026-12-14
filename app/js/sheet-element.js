@@ -62,7 +62,10 @@ import { runtime as extensionRuntime } from './extension-runtime.js';
 import { packageBlocks, packageId, swapPackage } from './packages.js';
 import { chooseOccupation, occupationBlocks } from './occupations.js';
 import { COMPANION_KINDS, COMPANION_TAB_LABELS } from './companions.js';
-import { applyBlock, looksLikeExtension, looksLikeLibrary, removeArchetype, typeArchetypes } from './extensions.js';
+import {
+  applyBlock, isSimpleClassList, isSimpleClassPick, looksLikeExtension, looksLikeLibrary,
+  removeArchetype, removeSimpleClassRow, syncSimpleClassPick, syncSimpleTemplateName, typeArchetypes,
+} from './extensions.js';
 import { describePublish, publishDocument } from './publish.js';
 import { SHEET_LINK, adoptSheetStyles } from './styles.js';
 import {
@@ -6343,13 +6346,15 @@ export class CharacterSheetElement extends HTMLElement {
         const path = input.dataset.set;
         const value = readControl(input);
         const play = this.#fieldPlayLabel(path, value);
-        if (play) this.#model.play(play, () => this.#model.set(path, value));
+        const tmplName = path.match(/^templates\.(\d+)\.name$/);
+        if (tmplName) syncSimpleTemplateName(this.#model, Number(tmplName[1]), value, extensionRuntime.blocks());
+        else if (play) this.#model.play(play, () => this.#model.set(path, value));
         else this.#model.set(path, value);
         if (/^campaign(\.|$)/.test(path)) { this.#campaignLinkShown = null; this.#shareCampaignEdit(); }
         const filled = this.#fillNoteFor(input);
         // A catalogue cell has something to show the moment it holds a name
         // the catalogue knows, and that showing happens at render.
-        if (AFFECTS_DERIVED.test(path) || input.hasAttribute('list') || filled) this.#rerender(input);
+        if (tmplName || AFFECTS_DERIVED.test(path) || input.hasAttribute('list') || filled) this.#rerender(input);
       });
     });
 
@@ -6444,9 +6449,11 @@ export class CharacterSheetElement extends HTMLElement {
         const [list, index, field] = input.dataset.item.split('|');
         const value = readControl(input);
         const play = this.#fieldPlayLabel(`${list}.${index}.${field}`, value);
+        const simplePick = isSimpleClassPick(list, field);
         // A buff's tick starts or stops its duration, so it has its own switch.
         if (list === 'buffs' && field === 'on') this.#model.switchBuff(Number(index), !!value);
         else if (list === 'buffs' && ['lasts', 'duration', 'unit'].includes(field)) this.#model.setBuffDuration(Number(index), field, value);
+        else if (simplePick) syncSimpleClassPick(this.#model, list, Number(index), field, value, extensionRuntime.blocks());
         else if (play) this.#model.play(play, () => this.#model.setItem(list, Number(index), field, value));
         else this.#model.setItem(list, Number(index), field, value);
         const filled = this.#fillNoteFor(input);
@@ -6464,7 +6471,7 @@ export class CharacterSheetElement extends HTMLElement {
         // and what it counts toward moves. And a grid cell that now holds a
         // formula or a web address: it is drawn as a prose field from here on
         // (rows.gridCell), which shows the value or the link.
-        if (AFFECTS_DERIVED.test(list) || input.hasAttribute('list') || field === 'level' || filled
+        if (simplePick || AFFECTS_DERIVED.test(list) || input.hasAttribute('list') || field === 'level' || filled
           || input.hasAttribute('data-notefill')
           || (input.hasAttribute('data-gridcell') && prose.hasView(value))) this.#rerender(input);
       });
@@ -6678,7 +6685,8 @@ export class CharacterSheetElement extends HTMLElement {
     root.querySelectorAll('[data-remove]').forEach((b) => {
       b.addEventListener('click', () => {
         const [list, index] = b.dataset.remove.split('|');
-        this.#model.listRemove(list, Number(index));
+        if (isSimpleClassList(list)) removeSimpleClassRow(this.#model, list, Number(index));
+        else this.#model.listRemove(list, Number(index));
         this.#render();
       });
     });
@@ -6693,7 +6701,8 @@ export class CharacterSheetElement extends HTMLElement {
         if (this.#view.armedRemove === key) {
           const [list, index] = key.split('|');
           this.#view.armedRemove = null;
-          this.#model.listRemove(list, Number(index));
+          if (isSimpleClassList(list)) removeSimpleClassRow(this.#model, list, Number(index));
+          else this.#model.listRemove(list, Number(index));
         } else {
           this.#view.armedRemove = key;
         }
@@ -7021,7 +7030,7 @@ export class CharacterSheetElement extends HTMLElement {
     });
     root.querySelectorAll('[data-remove-customization]').forEach((button) => {
       button.addEventListener('click', () => {
-        this.#model.removeCustomization(Number(button.dataset.removeCustomization));
+        removeSimpleClassRow(this.#model, 'training.combat.customizations', Number(button.dataset.removeCustomization));
         this.#render();
       });
     });
