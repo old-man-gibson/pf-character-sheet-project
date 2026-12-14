@@ -388,6 +388,31 @@ console.log('\nPsionic simple class templates');
   check('simplePowersRow is stripped on save', 'simplePowersRow' in saved.psionics.classes[0], false);
   check('reopening preserves simplePowers', reopen(c).data.psionics.classes[0].simplePowers, '9th-reduced');
 
+  // "<Class> Creature" naming (e.g. from a Template tab entry) triggers the exact same auto-fill.
+  c.listAdd('psionics.classes', { name: '', stat: 'Int', stat2: '', curveTotal: 0, manifesterLevelOverride: null, pointsLevelOverride: null, powers: [] });
+  c.setItem('psionics.classes', 3, 'name', 'Mindbender Creature');
+  const cr = c.data.psionics.classes[3];
+  check('psionic "<Class> Creature" fills curve, ML, PP level and powers kind',
+    [cr.curveTotal, cr.manifesterLevelOverride, cr.pointsLevelOverride, cr.simplePowers, cr.manifesterLevel, cr.pointsLevel],
+    [343, 'level', 'floor(level / 2)', '9th', 10, 5]);
+
+  c.listAdd('vancian.classes', blankCastingClass());
+  c.setItem('vancian.classes', 0, 'name', 'Runecaster Creature');
+  check('vancian "<Class> Creature" fills CL, slotType and prep',
+    [c.data.vancian.classes[0].casterLevelOverride, c.data.vancian.classes[0].slotType, c.data.vancian.classes[0].prep],
+    ['level', 'Simple prepared (9th)', 'prepared']);
+
+  c.listAdd('maneuvers.sources', { name: 'Lancer Creature', known: '', readied: '', stances: '' });
+  check('martial "<Class> Creature" fills counts and initiator level',
+    [c.data.maneuvers.calc.possibleManeuvers, c.data.maneuvers.calc.initiator.level, c.data.maneuvers.calc.initiator.stat],
+    [5, 10, 'Int']);
+
+  c.listAdd('akashic.classes', { name: '', mod: 'Cha', levelOverride: null, essence: null, essenceCap: 0, bonusCap: 0, added: true });
+  c.setItem('akashic.classes', 0, 'name', 'Akashic Creature');
+  check('Akashic Creature fills level for Lvl and Essence',
+    [c.data.akashic.classes[0].levelOverride, c.data.akashic.classes[0].essence],
+    ['level', 'level']);
+
   setPsionicTables(null);
   setPowerCatalogue(null);
 }

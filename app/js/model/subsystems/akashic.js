@@ -59,6 +59,11 @@ export function classEssenceTable(name) {
 /** Generic name for an akashic simple template (any veil list, 1 essence per HD). */
 export const SIMPLE_AKASHIC_TEMPLATE = 'Simple akashic template';
 
+const isGenericAkashicTemplate = (name) => {
+  const k = normalizeName(name);
+  return k === normalizeName(SIMPLE_AKASHIC_TEMPLATE) || k === 'akashic creature';
+};
+
 /** Veilweaving class names known from loaded packs (essence tables and veil lists). */
 export function veilweavingClassNames() {
   const byKey = new Map();
@@ -79,7 +84,7 @@ export function veilweavingClassNames() {
  */
 export function fillAkashicTemplate(row) {
   if (!row) return;
-  const generic = normalizeName(row.name) === normalizeName(SIMPLE_AKASHIC_TEMPLATE);
+  const generic = isGenericAkashicTemplate(row.name);
   if (!generic && !templateClass(row.name)) return;
   const empty = (v) => v === null || v === undefined || v === 0 || String(v).trim() === '';
   if (empty(row.levelOverride)) row.levelOverride = 'level';
@@ -926,7 +931,7 @@ export function veilSlots() {
 export function veilsAvailable({ slot = null, classes = [] } = {}) {
   const chakra = chakraKey(slot);
   const rawClasses = Array.isArray(classes) ? classes : [classes];
-  const anyVeil = rawClasses.some((c) => normalizeName(c) === normalizeName(SIMPLE_AKASHIC_TEMPLATE));
+  const anyVeil = rawClasses.some(isGenericAkashicTemplate);
   const want = rawClasses
     .map((c) => String(templateClass(c) || c || '').trim().toLowerCase()).filter(Boolean);
   const anyClassKnown = !anyVeil && want.length > 0 && VEIL_CATALOGUE.veils.some((v) => v.classes.length);
