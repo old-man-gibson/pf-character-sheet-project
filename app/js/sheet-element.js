@@ -7351,6 +7351,25 @@ export class CharacterSheetElement extends HTMLElement {
       });
     });
 
+    root.querySelectorAll('select[data-action="add-template-block"]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const raw = sel.value;
+        if (!raw) return;
+        const cut = raw.lastIndexOf('|');
+        const extId = cut >= 0 ? raw.slice(0, cut) : '';
+        const index = cut >= 0 ? Number(raw.slice(cut + 1)) : -1;
+        const block = extensionRuntime.blocks().find((b) => b.extId === extId && b.index === index);
+        sel.value = '';
+        if (!block) return;
+        try {
+          this.#historyNote = applyBlock(this.#model, block);
+        } catch (err) {
+          this.#historyNote = `Could not add ${block.name || 'that template'}: ${err.message}`;
+        }
+        this.#render();
+      });
+    });
+
     root.querySelectorAll('[data-hp]').forEach((b) => {
       b.addEventListener('click', () => {
         const box = root.querySelector('[data-hp-amount]');

@@ -10,8 +10,9 @@ import {
   simplePsionicPowers, simpleVancianRow, spellsAvailable, veilsAvailable,
 } from '../app/js/model.js';
 import { akashicPanel, maneuversPanel, psionicsPanel, vancianPanel } from '../app/js/ui/panels/subsystems.js';
-import { renderMartialPanel, renderMagicPanel } from '../app/js/ui/panels/combat.js';
+import { renderMartialPanel, renderMagicPanel, renderTemplatePanel } from '../app/js/ui/panels/combat.js';
 import { formulaPlace } from '../app/js/ui/formula-places.js';
+import { applyBlock, normalizeBlock } from '../app/js/extensions.js';
 import { publishDocument } from '../app/js/publish.js';
 
 let pass = 0;
@@ -415,6 +416,88 @@ console.log('\nPsionic simple class templates');
 
   setPsionicTables(null);
   setPowerCatalogue(null);
+}
+
+console.log('\nOne-click template block grants and undo');
+{
+  const c = new Character(blankDocument({ name: 'One-Click', level: 10 }));
+  c.set('statsBuild.int.untyped', 8); // Int 18 (+4)
+
+  // Template with a Vancian grant adds the template, casting block, and shows both tabs in one undo step.
+  const vBlock = normalizeBlock({
+    kind: 'template',
+    name: 'Runecaster Creature',
+    group: 'Core',
+    features: [{ name: 'Ability Scores', text: '+4 Intelligence {int.score += 4}' }],
+    grants: [{ system: 'vancian', stat: 'Int', slotType: 'Simple prepared (9th)', prep: 'prepared', source: 'arcane', casterLevelOverride: 'level' }],
+  });
+  const vMsg = applyBlock(c, vBlock);
+  check('vancian template grant message names Template and Vancian Magic', vMsg.includes('Template') && vMsg.includes('Vancian Magic'), true);
+  check('vancian template grant adds casting block with all fields set',
+    [c.data.vancian.classes.length, c.data.vancian.classes[0].name, c.data.vancian.classes[0].stat,
+      c.data.vancian.classes[0].slotType, c.data.vancian.classes[0].casterLevel, c.data.vancian.classes[0].spells[4].slots],
+    [1, 'Runecaster Creature', 'Int', 'Simple prepared (9th)', 10, 1]);
+  check('vancian template grant shows Template and Vancian tabs',
+    c.tabOrder().includes('template') && c.tabOrder().includes('vancian'), true);
+
+  // One undo reverts template, casting block, and tab bar together.
+  c.undo();
+  check('one undo reverts entire template grant', [c.data.templates.length, c.data.vancian.classes.length], [0, 0]);
+
+  // Multi-grant template (maneuvers + akashic) wires both subsystems at once.
+  const dual = normalizeBlock({
+    kind: 'template',
+    name: 'Sovereign Creature',
+    features: [{ name: 'Rule', text: 'Effective level {= max(1, level - 3)}' }],
+    grants: [
+      { system: 'maneuvers', stat: 'Cha' },
+      { system: 'akashic', mod: 'Cha', levelOverride: 'max(1, level - 3)', essence: 'level - floor(level / 4)' },
+    ],
+  });
+  applyBlock(c, dual);
+  check('dual grant adds maneuver source and initiation stat',
+    [c.data.maneuvers.sources[0].name, c.data.maneuvers.calc.possibleManeuvers, c.data.maneuvers.calc.initiator.level, c.data.maneuvers.initiationStat],
+    ['Sovereign Creature', 5, 10, 'Cha']);
+  check('dual grant adds akashic row with custom level and essence formulas',
+    [c.data.akashic.classes[0].name, c.data.akashic.classes[0].level, c.data.akashic.classes[0].essenceNum],
+    ['Sovereign Creature', 7, 8]);
+  check('dual grant shows maneuvers and akashic tabs',
+    c.tabOrder().includes('maneuvers') && c.tabOrder().includes('akashic'), true);
+
+  // Psionic grant with explicit reduced powers and curve.
+  setPsionicTables({
+    curves: [{ total: 343, points: Array.from({ length: 20 }, (_, i) => (i + 1) * 10) }],
+    classes: [{ name: 'Mindbender', total: 343 }],
+  });
+  const pBlock = normalizeBlock({
+    kind: 'template',
+    name: 'Mindbender Creature',
+    features: [{ name: 'Ability Scores', text: '+4 Wisdom {wis.score += 4}' }],
+    grants: [{ system: 'psionics', stat: 'Wis', curveTotal: 343, manifesterLevelOverride: 'level', pointsLevelOverride: 'floor(level / 2)', simplePowers: '9th-reduced' }],
+  });
+  applyBlock(c, pBlock);
+  const ps = c.data.psionics.classes[0];
+  check('psionic grant fills curve, stat, ML, PP level and reduced powers',
+    [ps.name, ps.stat, ps.curveTotal, ps.manifesterLevel, ps.pointsLevel, ps.simplePowers, ps.simplePowersRow[4]],
+    ['Mindbender Creature', 'Wis', 343, 10, 5, '9th-reduced', 1]);
+  setPsionicTables(null);
+
+  // Customization grant wires customized weapons block with level formula.
+  const custBlock = normalizeBlock({
+    kind: 'template',
+    name: 'Bladesmith Creature',
+    features: [{ name: 'Weapons', text: 'Customized weapons' }],
+    grants: [{ system: 'customization', spec: { unit: 'weapon', sets: { start: 1, gainsAt: '10' }, talents: { start: 0, gainsAt: '5, +5' }, spheres: 'combat' }, levelOverride: 'level' }],
+  });
+  applyBlock(c, custBlock);
+  const cust = c.data.training.combat.customizations[0];
+  check('customization grant adds customized weapons block with sets and talents',
+    [cust.className, cust.levelOverride, cust.setCount, cust.talentCount],
+    ['Bladesmith Creature', 'level', 2, 2]);
+
+  // renderTemplatePanel renders cleanly with no pack templates loaded.
+  const html = renderTemplatePanel(c, ctx);
+  check('template panel renders added templates', html.includes('Sovereign Creature'), true);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

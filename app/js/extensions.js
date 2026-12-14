@@ -38,6 +38,7 @@ export { normalizeFieldPairs };
 // else here wants the model. Narrow on purpose -- akashic.js imports nothing
 // from this file, so there is no cycle to think about.
 import { veilEntry } from './model/subsystems/akashic.js';
+import { blankCastingClass } from './model/subsystems/vancian.js';
 import { talentKey } from './model/spheres.js';
 import { asOneUndo } from './model/undo.js';
 import { blankClassRow } from './model/document.js';
@@ -142,6 +143,124 @@ const countRule = (v) => {
   return { start: num(o.start, 1), gainsAt: str(o.gainsAt).trim() };
 };
 
+const TEMPLATE_GRANT_SYSTEMS = new Set(['vancian', 'psionics', 'maneuvers', 'akashic', 'customization']);
+
+/** Normalize one subsystem entry a template block grants when applied. */
+function normalizeTemplateGrant(raw) {
+  const g = obj(raw);
+  const system = lower(g.system);
+  if (!TEMPLATE_GRANT_SYSTEMS.has(system)) return null;
+  const out = { system };
+  const putStr = (k) => { const v = str(g[k]).trim(); if (v) out[k] = v; };
+  const putExpr = (k) => {
+    if (g[k] === null || g[k] === undefined || str(g[k]).trim() === '') return;
+    out[k] = typeof g[k] === 'number' ? g[k] : str(g[k]).trim();
+  };
+  putStr('name');
+  if (system === 'vancian') {
+    putStr('stat'); putStr('stat2'); putStr('slotType'); putStr('prep'); putStr('source');
+    putExpr('casterLevelOverride');
+  } else if (system === 'psionics') {
+    putStr('stat'); putStr('stat2'); putStr('simplePowers');
+    if (g.curveTotal !== undefined && g.curveTotal !== null && str(g.curveTotal).trim() !== '') {
+      out.curveTotal = num(g.curveTotal, 0);
+    }
+    putExpr('manifesterLevelOverride');
+    putExpr('pointsLevelOverride');
+  } else if (system === 'maneuvers') {
+    putStr('stat');
+  } else if (system === 'akashic') {
+    putStr('mod');
+    putExpr('levelOverride');
+    putExpr('essence');
+  } else if (system === 'customization') {
+    const spec = trackSpec(g.spec);
+    if (spec) out.spec = spec;
+    putExpr('levelOverride');
+  }
+  return out;
+}
+
+const TEMPLATE_GRANT_TABS = {
+  vancian: ['vancian', 'Vancian Magic'],
+  psionics: ['psionics', 'Psionics'],
+  maneuvers: ['maneuvers', 'Maneuvers'],
+  akashic: ['akashic', 'Akashic'],
+  customization: ['martial', 'Martial Spheres'],
+};
+
+/** Apply one subsystem grant carried on a template block, returning the tab label added. */
+function applyTemplateGrant(model, block, grant) {
+  const name = grant.name || block.name;
+  switch (grant.system) {
+    case 'vancian': {
+      model.listAdd('vancian.classes', blankCastingClass());
+      const i = model.list('vancian.classes').length - 1;
+      model.setItem('vancian.classes', i, 'name', name);
+      if (grant.stat) model.set(`vancian.classes.${i}.stat`, grant.stat);
+      if (grant.stat2) model.set(`vancian.classes.${i}.stat2`, grant.stat2);
+      if (grant.slotType) model.set(`vancian.classes.${i}.slotType`, grant.slotType);
+      if (grant.prep) model.set(`vancian.classes.${i}.prep`, grant.prep);
+      if (grant.source) model.set(`vancian.classes.${i}.source`, grant.source);
+      if (grant.casterLevelOverride !== undefined) {
+        model.set(`vancian.classes.${i}.casterLevelOverride`, grant.casterLevelOverride);
+      }
+      break;
+    }
+    case 'psionics': {
+      model.listAdd('psionics.classes', {
+        name: '', stat: '', stat2: '', curveTotal: 0,
+        manifesterLevelOverride: null, pointsLevelOverride: null, powers: [],
+      });
+      const i = model.list('psionics.classes').length - 1;
+      model.setItem('psionics.classes', i, 'name', name);
+      if (grant.stat) model.set(`psionics.classes.${i}.stat`, grant.stat);
+      if (grant.stat2) model.set(`psionics.classes.${i}.stat2`, grant.stat2);
+      if (grant.curveTotal !== undefined) model.set(`psionics.classes.${i}.curveTotal`, grant.curveTotal);
+      if (grant.manifesterLevelOverride !== undefined) {
+        model.set(`psionics.classes.${i}.manifesterLevelOverride`, grant.manifesterLevelOverride);
+      }
+      if (grant.pointsLevelOverride !== undefined) {
+        model.set(`psionics.classes.${i}.pointsLevelOverride`, grant.pointsLevelOverride);
+      }
+      if (grant.simplePowers) model.set(`psionics.classes.${i}.simplePowers`, grant.simplePowers);
+      break;
+    }
+    case 'maneuvers': {
+      model.listAdd('maneuvers.sources', { name, known: '', readied: '', stances: '' });
+      if (grant.stat && !str(model.data.maneuvers?.initiationStat).trim()) {
+        model.set('maneuvers.initiationStat', grant.stat);
+      }
+      break;
+    }
+    case 'akashic': {
+      model.listAdd('akashic.classes', {
+        name: '', mod: grant.mod || null, levelOverride: null, essence: null,
+        essenceCap: 0, bonusCap: 0, added: true,
+      });
+      const i = model.list('akashic.classes').length - 1;
+      model.setItem('akashic.classes', i, 'name', name);
+      if (grant.mod) model.set(`akashic.classes.${i}.mod`, grant.mod);
+      if (grant.levelOverride !== undefined) model.setItem('akashic.classes', i, 'levelOverride', grant.levelOverride);
+      if (grant.essence !== undefined) model.setItem('akashic.classes', i, 'essence', grant.essence);
+      break;
+    }
+    case 'customization': {
+      model.addCustomization(name, grant.spec || null);
+      const list = model.list('training.combat.customizations');
+      const i = list.length - 1;
+      if (i >= 0) {
+        model.setItem('training.combat.customizations', i, 'levelOverride', grant.levelOverride ?? 'level');
+      }
+      break;
+    }
+    default: return '';
+  }
+  const [tab, label] = TEMPLATE_GRANT_TABS[grant.system] || [];
+  if (tab && typeof model.showTab === 'function') model.showTab(tab);
+  return label || '';
+}
+
 /** A stable id from a name: letters, digits and dashes, or '' when there is nothing usable. */
 export function slugId(s) {
   return str(s).toLowerCase().normalize('NFKD')
@@ -211,13 +330,16 @@ export function normalizeBlock(block) {
     }
     case 'feature':
       return { ...base, type: featureType(b.type) };
-    case 'template':
+    case 'template': {
+      const grants = arr(b.grants).map(normalizeTemplateGrant).filter(Boolean);
       return {
         ...base,
         features: arr(b.features).map((f) => ({
           name: str(f?.name).trim(), type: featureType(f?.type), text: str(f?.text),
         })).filter((f) => f.name),
+        ...(grants.length ? { grants } : {}),
       };
+    }
     case 'tracker':
       return {
         ...base,
@@ -1702,12 +1824,20 @@ export function applyBlock(model, rawBlock) {
       });
       return `Added feature ${block.name} to the ${groupName} group on the Template tab.`;
     }
-    case 'template':
-      model.listAdd('templates', {
-        tab: null, name: block.name, link: null, approvalLink: null,
-        features: block.features.map((f) => ({ name: f.name, type: f.type, text: f.text, tables: [], children: [] })),
+    case 'template': {
+      const grants = arr(block.grants);
+      return asOneUndo(model, `Added ${block.name}`, () => {
+        model.listAdd('templates', {
+          tab: null, name: block.name, link: null, approvalLink: null,
+          features: block.features.map((f) => ({ name: f.name, type: f.type, text: f.text, tables: [], children: [] })),
+        });
+        if (typeof model.showTab === 'function') model.showTab('template');
+        const tabs = [...new Set(grants.map((g) => applyTemplateGrant(model, block, g)).filter(Boolean))];
+        return tabs.length
+          ? `Added ${block.name} to Template and ${tabs.join(', ')}.`
+          : `Added ${block.name} with ${block.features.length} feature(s) to the Template tab.`;
       });
-      return `Added ${block.name} with ${block.features.length} feature(s) to the Template tab.`;
+    }
     case 'tracker':
       model.addTracker({
         name: block.name, maxFormula: block.maxFormula, minFormula: block.minFormula,

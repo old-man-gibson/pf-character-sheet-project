@@ -34,6 +34,7 @@ import {
   abilityField, blendTicks, blendedSection, bonusTalentTable, classLevelsField, singleLadderTable, traditionTable,
 } from './training.js';
 import { classSelect, templateGroups } from '../class-select.js';
+import { runtime as extensionRuntime } from '../../extension-runtime.js';
 import { campaignRules } from '../../model/campaign.js';
 import { EXTRA_TRADITIONS, blankTradition, idleTraditions, traditionFold } from '../../model/traditions.js';
 
@@ -732,21 +733,40 @@ export function templateSection(model, ctx, ti, tp, { list = 'templates', index 
       </section>`;
   }
 
+/** Searchable picker of template blocks from enabled packs, or '' when none exist. */
+function packTemplatePicker() {
+  const blocks = extensionRuntime.blocks().filter((b) => b.kind === 'template');
+  if (!blocks.length) return '';
+  const groups = new Map();
+  for (const b of blocks) {
+    const label = String(b.group || b.extName || 'Pack templates').trim();
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label).push(b);
+  }
+  const opts = [...groups.entries()].map(([label, list]) => `<optgroup label="${esc(label)}">${
+    list.map((b) => `<option value="${esc(`${b.extId}|${b.index}`)}"${b.text ? ` title="${esc(b.text)}"` : ''}>${esc(b.name)}</option>`).join('')
+  }</optgroup>`).join('');
+  return `<select data-action="add-template-block" data-search aria-label="Add template from pack">
+    <option value="">Add template from pack…</option>${opts}
+  </select>`;
+}
+
 export function renderTemplatePanel(model, ctx) {
     const templates = model.data.templates || [];
     const blankTemplate = BLANK_TEMPLATE;
+    const picker = packTemplatePicker();
     if (!templates.length) {
       return `<div class="grid"><section class="panel span2">
         <h3>Template</h3>
         <p class="hint">A template's features live here. Each has a name, a type
           (extraordinary, supernatural or spell-like), its text, and any tables or
           sub-abilities it grants.</p>
-        <div style="margin-top:8px">${addButton('templates', 'Add template', blankTemplate)}</div>
+        <div class="pair" style="margin-top:8px">${addButton('templates', 'Add template', blankTemplate)}${picker}</div>
       </section></div>`;
     }
     return `<div class="grid">${templates.map((tp, ti) => templateSection(model, ctx, ti, tp)).join('')}
       ${/* A character may have more than one template. */''}
-      <div class="addgroup">${addButton('templates', 'Add template', blankTemplate)}</div>
+      <div class="addgroup pair">${addButton('templates', 'Add template', blankTemplate)}${picker}</div>
     </div>`;
   }
 
