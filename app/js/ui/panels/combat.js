@@ -24,7 +24,7 @@ import { countsTowardLine } from '../counts-toward.js';
 import { fillNotesButton, noteField, noteFillAttrs, talentCell, talentLegend } from '../talents.js';
 import { rollButton } from '../roll.js';
 import {
-  TEMPLATE_TYPES, getPath, templatesAvailable, sphereForwardKey, sphereNames, trackSphereNames, trackTalentSide, TRAINING_SIDES, sideSphereNames,
+  TEMPLATE_TYPES, getPath, templatesAvailable, sphereClassNames, sphereForwardKey, sphereNames, trackSphereNames, trackTalentSide, TRAINING_SIDES, sideSphereNames,
 } from '../../model.js';
 import {
   COMBAT_SPHERES, MAGIC_BONUS_BOXES, SP_PER_TEMP_ESSENCE, TALENT_RATE_OPTIONS, TRACK_SPHERE_LABELS, TRACK_SPHERE_NOUNS, TRACK_SPHERE_SIDES, fmt, mergeLayout, parseLadderRule,
@@ -139,7 +139,7 @@ function trainingSide(model, sideKey, side) {
         return `<div class="trainclass">
         <div class="trainhead">
           <label class="fld classpick"><span>Class</span>
-            ${classSelect(model, list, ci, 'name', cls.name, { more: templateGroups(model) })}</label>
+            ${classSelect(model, list, ci, 'name', cls.name, { more: templateGroups(model, sphereClassNames(sideKey)) })}</label>
           <label class="fld ratepick"><span>${about.typeLabel}</span>
             ${itemSelect(list, ci, 'type', cls.type, types)}</label>
           <label class="fld ratepick"><span>Talents / level</span>
@@ -218,7 +218,7 @@ function customizationPanel(model, blocks) {
     return `<div class="trainclass">
         <div class="trainhead">
           <label class="fld"><span>Class</span>
-            ${classSelect(model, 'training.combat.customizations', bi, 'className', block.className, { more: templateGroups(model) })}</label>
+            ${classSelect(model, 'training.combat.customizations', bi, 'className', block.className, { more: templateGroups(model, sphereClassNames('combat')) })}</label>
           <label class="fld"><span>Level</span>
             ${exprField(`data-item="training.combat.customizations|${bi}|levelOverride"`, block.levelOverride ?? '', {
     kind: 'expr-or-null',

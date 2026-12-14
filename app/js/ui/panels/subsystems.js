@@ -54,7 +54,7 @@ import {
   hasManipulation, manipulationCount, redrawSize, castingTableNames, SIMPLE_VANCIAN_TABLES, blankCastingClass, manipulationEntry, manipulationFoldKey, deckManipulationCatalogue, MANIPULATION_NEEDS,
   maneuverCatalogue, maneuverDc, maneuverDetails, maneuverIsWritten, maneuverOwn, altTrainingLink,
   SOURCE_COUNTS, countFromTable, initiatorClassNames, initiatorPackClass, SIMPLE_MARTIAL_TEMPLATE, normalizeName,
-  altTrainingNames, altTrainingRepeatFrom, altTrainingTechniques, psionicCurveTotals, psionicTables, SIMPLE_PSIONIC_TABLES, templateClass,
+  altTrainingNames, altTrainingRepeatFrom, altTrainingTechniques, psionicClassNames, psionicCurveTotals, psionicTables, SIMPLE_PSIONIC_TABLES, templateClass,
   spellCatalogue, spellDetails, powerCatalogue, powerDetails, traitsAvailable, veilsAvailable, veilDetails, veilOwn, veilweavingClassNames, SIMPLE_AKASHIC_TEMPLATE,
   slug, manifesterForwardKey, vancianForwardKey, poolTracker, essenceCellBlank,
 } from '../../model.js';
@@ -1717,7 +1717,7 @@ function manifestingClassPanel(model, c, i, ctx = {}) {
     return `<section class="panel span2">
       <h3>
         ${classPick(model, 'psionics.classes', i, c.name, 'Manifesting class',
-    templateGroups(model, (psionicTables().classes || []).map((x) => x.name)))}
+    templateGroups(model, psionicClassNames()))}
         <span class="badge">ML ${c.manifesterLevel ?? 0}</span>${
   forwardedBadge(model, manifesterForwardKey(c) || '', { waiting: c.manifesterLevelWaiting
     ? 'this class has no levels yet, so the bonus is held until its first level' : '' })}

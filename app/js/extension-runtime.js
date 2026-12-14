@@ -16,11 +16,12 @@
  */
 
 import * as model from './model.js';
-import { setClassEssenceTables, setInitiatorClasses, setOptionCatalogues } from './model.js';
+import { setClassEssenceTables, setInitiatorClasses, setOptionCatalogues, setSphereClasses } from './model.js';
 import {
   TABLES, PACK_CHANNEL, extensionStore, loadBundledExtensions, activeExtensions, activeBlocks, mergeTables, registerTables,
   optionCataloguesFrom, optionCataloguesFromTables, classFeatureTextFromTables, namedTextFrom, companionArchetypesFrom,
   castingTablesFromTables, essenceTablesFromTables, initiatorClassesFromTables,
+  psionicTablesFromTables, sphereClassesFromTables,
   isPackKey, packsWorthMoving,
 } from './extensions.js';
 // Straight from the module rather than through model.js, which does not
@@ -71,7 +72,32 @@ export function registerPacks(packs) {
   } catch (err) {
     failed.push({ name: 'castingTablesFromTables', error: err?.message || String(err) });
   }
+  // Manifesting tables read off catalogue class pages, for classes no pack
+  // writes a manifesting table for: a written table is the one meant.
+  try {
+    const read = psionicTablesFromTables(tables);
+    const hadClasses = new Set((tables.psionics?.classes || []).map((c) => String(c?.name || '').trim().toLowerCase()));
+    const hadCurves = new Set((tables.psionics?.curves || []).map((c) => Number(c?.total)));
+    const newClasses = read.classes.filter((c) => !hadClasses.has(c.name.toLowerCase()));
+    const newCurves = read.curves.filter((c) => !hadCurves.has(c.total));
+    if (newClasses.length || newCurves.length) {
+      tables.psionics = {
+        ...tables.psionics,
+        classes: [...(tables.psionics?.classes || []), ...newClasses],
+        curves: [...(tables.psionics?.curves || []), ...newCurves],
+      };
+    }
+  } catch (err) {
+    failed.push({ name: 'psionicTablesFromTables', error: err?.message || String(err) });
+  }
   failed.push(...registerTables(tables, REGISTRARS));
+  // Spheres classes per side (combat, magic, guile), for simple template pickers.
+  try {
+    setSphereClasses(sphereClassesFromTables(tables));
+  } catch (err) {
+    failed.push({ name: 'sphereClassesFromTables', error: err?.message || String(err) });
+    setSphereClasses(null);
+  }
   // Each veilweaving class's essence by level, from the Essence column of its
   // class table, for the Akashic tab's class rows.
   try {

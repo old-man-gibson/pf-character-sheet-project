@@ -42,6 +42,22 @@ export function psionicTables() {
   return PSIONIC_TABLES;
 }
 
+/** Manifesting class names known from loaded psionic tables and power lists. */
+export function psionicClassNames() {
+  const byKey = new Map();
+  const put = (n) => {
+    const text = String(n ?? '').trim();
+    const k = text.toLowerCase();
+    if (k && !byKey.has(k)) byKey.set(k, text);
+  };
+  for (const c of PSIONIC_TABLES.classes || []) put(c.name);
+  for (const p of powerCatalogue().powers || []) {
+    if (p.kind !== 'power') continue;
+    for (const c of p.classes || []) put(c.name);
+  }
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+}
+
 /** Simple psionic template power-progression choices. */
 export const SIMPLE_PSIONIC_TABLES = [
   ['9th', '9th-level (2/2/1)'],

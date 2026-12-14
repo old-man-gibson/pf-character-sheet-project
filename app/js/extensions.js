@@ -143,6 +143,22 @@ const countRule = (v) => {
   return { start: num(o.start, 1), gainsAt: str(o.gainsAt).trim() };
 };
 
+/** Normalize one structured table on a template feature (`{ caption, columns, rows }`). */
+function normalizeTemplateTable(raw) {
+  const t = obj(raw);
+  const columns = arr(t.columns).map((c) => str(c));
+  const rawRows = arr(t.rows).map((r) => (Array.isArray(r) ? r : arr(r?.cells)).map((c) => (c === null || c === undefined ? null : str(c))));
+  const width = Math.max(columns.length, ...rawRows.map((r) => r.length), 0);
+  if (!width) return null;
+  while (columns.length < width) columns.push('');
+  const rows = rawRows.map((cells) => {
+    const out = [...cells];
+    while (out.length < width) out.push(null);
+    return { cells: out };
+  });
+  return { caption: str(t.caption).trim(), columns, rows };
+}
+
 const TEMPLATE_GRANT_SYSTEMS = new Set(['vancian', 'psionics', 'maneuvers', 'akashic', 'customization']);
 
 /** Normalize one subsystem entry a template block grants when applied. */
@@ -334,9 +350,13 @@ export function normalizeBlock(block) {
       const grants = arr(b.grants).map(normalizeTemplateGrant).filter(Boolean);
       return {
         ...base,
-        features: arr(b.features).map((f) => ({
-          name: str(f?.name).trim(), type: featureType(f?.type), text: str(f?.text),
-        })).filter((f) => f.name),
+        features: arr(b.features).map((f) => {
+          const tables = arr(f?.tables).map(normalizeTemplateTable).filter(Boolean);
+          return {
+            name: str(f?.name).trim(), type: featureType(f?.type), text: str(f?.text),
+            ...(tables.length ? { tables } : {}),
+          };
+        }).filter((f) => f.name),
         ...(grants.length ? { grants } : {}),
       };
     }
@@ -1829,7 +1849,13 @@ export function applyBlock(model, rawBlock) {
       return asOneUndo(model, `Added ${block.name}`, () => {
         model.listAdd('templates', {
           tab: null, name: block.name, link: null, approvalLink: null,
-          features: block.features.map((f) => ({ name: f.name, type: f.type, text: f.text, tables: [], children: [] })),
+          features: block.features.map((f) => ({
+            name: f.name, type: f.type, text: f.text,
+            tables: arr(f.tables).map((t) => ({
+              caption: t.caption, columns: [...t.columns], rows: t.rows.map((r) => ({ cells: [...r.cells] })),
+            })),
+            children: [],
+          })),
         });
         if (typeof model.showTab === 'function') model.showTab('template');
         const tabs = [...new Set(grants.map((g) => applyTemplateGrant(model, block, g)).filter(Boolean))];
@@ -2838,6 +2864,106 @@ export function essenceTablesFromTables(tables) {
     }
   }
   return [...out.values()];
+}
+
+/** A class table's Power Points column. */
+const PSIONIC_PP_COLUMN = /^(?:power\s+points(?:\s*(?:\/|per)\s*day)?|pp(?:\s*(?:\/|per)\s*day)?)$/i;
+
+/**
+ * A manifesting class's power points by class level, read off its class table
+ * (a pipe table, or a tab-separated one): twenty numbers (null where none) and
+ * the highest total reached (`total`). Null when no Power Points column exists.
+ */
+export function psionicTableFromText(name, text) {
+  for (const { rows } of pipeTables(text, { tabs: true }).tables) {
+    const head = rows.findIndex((r) => /^(?:class )?level$/i.test(r[0]) && r.some((c) => PSIONIC_PP_COLUMN.test(c)));
+    if (head < 0) continue;
+    const col = rows[head].findIndex((c) => PSIONIC_PP_COLUMN.test(c));
+    const points = Array(20).fill(null);
+    let last = 0;
+    for (const r of rows.slice(head + 1)) {
+      const level = Number(str(r[0]).match(/^(\d{1,2})(?:st|nd|rd|th)?$/i)?.[1]);
+      const n = str(r[col]).replace(/[*†]/g, '').trim().match(/^\+?(\d+)$/);
+      if (level >= 1 && level <= 20 && n) {
+        const val = Number(n[1]);
+        points[level - 1] = val;
+        last = Math.max(last, val);
+      }
+    }
+    if (points.some((v) => v !== null)) return { name, total: last, points };
+  }
+  return null;
+}
+
+/**
+ * Manifesting classes and power-point curves read off catalogue class pages.
+ * Between two packs with the same class, the later one's stands.
+ */
+export function psionicTablesFromTables(tables) {
+  const classes = new Map();
+  const curves = new Map();
+  for (const cat of arr(tables?.catalogues?.catalogues)) {
+    const kind = lower(cat?.kind);
+    if (kind !== 'class' && kind !== 'prestige class') continue;
+    for (const e of arr(cat.entries)) {
+      const found = readEntry(e, 'psionic table', () => {
+        const name = classNameOf(e);
+        if (!name) return null;
+        const t = psionicTableFromText(name, e?.text);
+        if (t) return t;
+        const system = normalizeFieldPairs(e?.fields).find(([k]) => lower(k) === 'system')?.[1];
+        if (/\bpsionic/i.test(str(system))) return { name, total: 0, points: null };
+        return null;
+      });
+      if (!found) continue;
+      classes.set(lower(found.name), { name: found.name, total: found.total });
+      if (found.points && found.total > 0 && !curves.has(found.total)) {
+        curves.set(found.total, { total: found.total, points: found.points });
+      }
+    }
+  }
+  return {
+    classes: [...classes.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    curves: [...curves.values()].sort((a, b) => a.total - b.total),
+  };
+}
+
+/**
+ * Spheres class names per side (`combat`, `magic`, `guile`), read from
+ * catalogue class entries whose System field or table headers name a sphere
+ * side.
+ */
+export function sphereClassesFromTables(tables) {
+  const sides = { combat: new Map(), magic: new Map(), guile: new Map() };
+  for (const cat of arr(tables?.catalogues?.catalogues)) {
+    const kind = lower(cat?.kind);
+    if (kind !== 'class' && kind !== 'prestige class') continue;
+    for (const e of arr(cat.entries)) {
+      const found = readEntry(e, 'sphere class', () => {
+        const name = classNameOf(e);
+        if (!name) return null;
+        const system = str(normalizeFieldPairs(e?.fields).find(([k]) => lower(k) === 'system')?.[1]);
+        const hit = [];
+        if (/spheres?\s+of\s+might/i.test(system)) hit.push('combat');
+        if (/spheres?\s+of\s+power/i.test(system)) hit.push('magic');
+        if (/spheres?\s+of\s+guile/i.test(system)) hit.push('guile');
+        if (!hit.length) {
+          const text = str(e?.text);
+          if (/\|\s*combat\s+talents\s*\|/i.test(text)) hit.push('combat');
+          if (/\|\s*magic\s+talents\s*\|/i.test(text)) hit.push('magic');
+          if (/\|\s*skill\s+talents\s*\|/i.test(text)) hit.push('guile');
+        }
+        return hit.length ? { name, sides: hit } : null;
+      });
+      if (!found) continue;
+      for (const s of found.sides) sides[s].set(lower(found.name), found.name);
+    }
+  }
+  return {
+    combat: [...sides.combat.values()].sort((a, b) => a.localeCompare(b)),
+    magic: [...sides.magic.values()].sort((a, b) => a.localeCompare(b)),
+    guile: [...sides.guile.values()].sort((a, b) => a.localeCompare(b)),
+  };
 }
 
 /**

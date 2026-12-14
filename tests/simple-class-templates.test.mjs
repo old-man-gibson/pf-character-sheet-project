@@ -12,7 +12,8 @@ import {
 import { akashicPanel, maneuversPanel, psionicsPanel, vancianPanel } from '../app/js/ui/panels/subsystems.js';
 import { renderMartialPanel, renderMagicPanel, renderTemplatePanel } from '../app/js/ui/panels/combat.js';
 import { formulaPlace } from '../app/js/ui/formula-places.js';
-import { applyBlock, normalizeBlock } from '../app/js/extensions.js';
+import { applyBlock, normalizeBlock, psionicTablesFromTables, sphereClassesFromTables } from '../app/js/extensions.js';
+import { registerPacks } from '../app/js/extension-runtime.js';
 import { publishDocument } from '../app/js/publish.js';
 
 let pass = 0;
@@ -495,9 +496,104 @@ console.log('\nOne-click template block grants and undo');
     [cust.className, cust.levelOverride, cust.setCount, cust.talentCount],
     ['Bladesmith Creature', 'level', 2, 2]);
 
-  // renderTemplatePanel renders cleanly with no pack templates loaded.
-  const html = renderTemplatePanel(c, ctx);
-  check('template panel renders added templates', html.includes('Sovereign Creature'), true);
+  // Template feature tables survive normalizeBlock, applyBlock, panel rendering, and round-trip.
+  const tBlock = normalizeBlock({
+    kind: 'template',
+    name: 'Tabled Creature',
+    features: [{
+      name: 'Progression',
+      text: 'Uses the table below.',
+      tables: [{
+        caption: 'Table: Test Progression',
+        columns: ['HD', 'Known'],
+        rows: [{ cells: ['1-3', '2'] }, { cells: ['4-6', '3'] }],
+      }],
+    }],
+  });
+  applyBlock(c, tBlock);
+  const addedTmpl = c.data.templates.at(-1);
+  check('template block preserves feature tables',
+    [addedTmpl.features[0].tables.length, addedTmpl.features[0].tables[0].caption,
+      addedTmpl.features[0].tables[0].columns, addedTmpl.features[0].tables[0].rows[1].cells],
+    [1, 'Table: Test Progression', ['HD', 'Known'], ['4-6', '3']]);
+
+  // renderTemplatePanel renders added templates and HTML tables cleanly.
+  const html = renderTemplatePanel(c, { ...ctx, showCells: new Set() });
+  check('template panel renders added templates and HTML tables',
+    html.includes('Sovereign Creature') && html.includes('Table: Test Progression') && html.includes('<table class="tmpltable">'), true);
+}
+
+console.log('\nPsionic and Spheres simple template lists from catalogue packs');
+{
+  const ppRows = Array.from({ length: 20 }, (_, i) => `| ${i + 1}st | +${i} | +0 | +0 | +2 | — | ${(i + 1) * 5} |`).join('\n');
+  const catPack = {
+    format: 'character-sheet-extension',
+    formatVersion: 1,
+    id: 'cat-test-classes',
+    name: 'Test Classes',
+    provides: {
+      catalogues: {
+        catalogues: [{
+          kind: 'class',
+          entries: [
+            {
+              name: 'Mindseer',
+              fields: [['System', 'Psionic']],
+              text: `| Level | Base Attack Bonus | Fort | Ref | Will | Special | Power Points Per Day |\n${ppRows}`,
+            },
+            {
+              name: 'Ironhand',
+              fields: [['System', 'Spheres of Might']],
+              text: '| Level | Base Attack Bonus | Combat Talents |\n| 1st | +1 | 1 |',
+            },
+            {
+              name: 'Starweaver',
+              fields: [['System', 'Spheres of Power']],
+              text: '| Level | Base Attack Bonus | Magic Talents |\n| 1st | +0 | 2 |',
+            },
+            {
+              name: 'Whisper',
+              fields: [['System', 'Spheres of Guile']],
+              text: '| Level | Base Attack Bonus | Any | Utility |\n| 1st | +0 | 1 | 1 |',
+            },
+          ],
+        }],
+      },
+    },
+    blocks: [],
+  };
+
+  const psOut = psionicTablesFromTables(catPack.provides);
+  check('psionicTablesFromTables reads class and curve from catalogue pack',
+    [psOut.classes, psOut.curves.length, psOut.curves[0]?.total, psOut.curves[0]?.points[19]],
+    [[{ name: 'Mindseer', total: 100 }], 1, 100, 100]);
+
+  const spOut = sphereClassesFromTables(catPack.provides);
+  check('sphereClassesFromTables groups Spheres classes by side',
+    spOut, { combat: ['Ironhand'], magic: ['Starweaver'], guile: ['Whisper'] });
+
+  registerPacks([catPack]);
+  const c = new Character(blankDocument({ name: 'Catalogue Picks', level: 8 }));
+  c.listAdd('psionics.classes', { name: '', stat: 'Int', stat2: '', curveTotal: 0, manifesterLevelOverride: null, pointsLevelOverride: null, powers: [] });
+  const psHtml = psionicsPanel(c, ctx);
+  check('psionics picker offers catalogue psionic class as simple template',
+    psHtml.includes('Mindseer (simple template)') && psHtml.includes('100 (Mindseer)'), true);
+  c.setItem('psionics.classes', 0, 'name', 'Mindseer (simple template)');
+  check('catalogue psionic simple template auto-fills curve, ML, PP level and powers',
+    [c.data.psionics.classes[0].curveTotal, c.data.psionics.classes[0].manifesterLevel, c.data.psionics.classes[0].pointsLevel, c.data.psionics.classes[0].simplePowers],
+    [100, 8, 4, '6th']);
+
+  c.listAdd('training.combat.classes', { name: '', type: null, talentsPerLevel: null, mod1: null, mod2: null, classLevelsOverride: null, levels: [] });
+  c.listAdd('training.magic.classes', { name: '', type: null, talentsPerLevel: null, mod1: null, mod2: null, classLevelsOverride: null, levels: [] });
+  check('Martial Spheres picker offers Spheres of Might simple template',
+    renderMartialPanel(c, ctx).includes('Ironhand (simple template)'), true);
+  check('Magic Spheres picker offers Spheres of Power simple template',
+    renderMagicPanel(c, ctx).includes('Starweaver (simple template)'), true);
+  c.setItem('training.combat.classes', 0, 'name', 'Ironhand (simple template)');
+  check('Spheres training simple template fills classLevelsOverride with level',
+    c.data.training.combat.classes[0].classLevelsOverride, 'level');
+
+  registerPacks([]);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

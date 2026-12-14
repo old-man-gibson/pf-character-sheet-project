@@ -79,6 +79,30 @@ function dedupeTalents(talents) {
   return [...byName.values()];
 }
 
+let SPHERE_CLASSES = { combat: [], magic: [], guile: [] };
+
+/** Register the Spheres class names per side from loaded packs. */
+export function setSphereClasses(doc) {
+  const list = (v) => (Array.isArray(v) ? v.map((s) => String(s ?? '').trim()).filter(Boolean) : []);
+  SPHERE_CLASSES = {
+    combat: list(doc?.combat),
+    magic: list(doc?.magic),
+    guile: list(doc?.guile),
+  };
+}
+
+/** Spheres class names known from loaded packs for a side (`combat`, `magic`, `guile`, or `'all'`). */
+export function sphereClassNames(side = 'all') {
+  if (side === 'all') {
+    const byKey = new Map();
+    for (const k of ['combat', 'magic', 'guile']) {
+      for (const n of SPHERE_CLASSES[k]) if (!byKey.has(n.toLowerCase())) byKey.set(n.toLowerCase(), n);
+    }
+    return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+  }
+  return SPHERE_CLASSES[side] ? [...SPHERE_CLASSES[side]] : [];
+}
+
 /** Register the shared catalogue. Call before constructing a Character. */
 export function setSphereCatalogue(doc) {
   const list = packRows(doc?.spheres);

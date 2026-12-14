@@ -239,6 +239,11 @@ export function setItem(model, path, index, field, value) {
   if (path === 'psionics.classes' && field === 'name') fillPsionicTemplate(arr[index]);
   if (path === 'vancian.classes' && field === 'name') fillVancianTemplate(arr[index]);
   if (path === 'akashic.classes' && field === 'name') fillAkashicTemplate(arr[index]);
+  // A Spheres training class block named as a simple class template tracks character level unless pinned.
+  if (/^training\.(combat|magic|guile)\.classes$/.test(path) && field === 'name' && templateClass(value)) {
+    const empty = (v) => v === null || v === undefined || v === 0 || String(v).trim() === '';
+    if (empty(arr[index].classLevelsOverride)) arr[index].classLevelsOverride = 'level';
+  }
   // A customized weapons block attached to a template scales off level unless pinned.
   if (path === 'training.combat.customizations' && field === 'className') {
     const empty = (v) => v === null || v === undefined || v === 0 || String(v).trim() === '';
