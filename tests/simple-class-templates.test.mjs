@@ -6,9 +6,10 @@ import {
   Character, SIMPLE_AKASHIC_TEMPLATE, SIMPLE_MARTIAL_TEMPLATE, SIMPLE_PSIONIC_TABLES, SIMPLE_VANCIAN_TABLES,
   blankCastingClass, classEssenceTable, monsterManeuverProgression,
   setClassEssenceTables, setInitiatorClasses, setPowerCatalogue, setPsionicTables,
-  setSpellCatalogue, setVancianTables, setVeilCatalogue,
+  setReferenceCatalogue, setSpellCatalogue, setVancianTables, setVeilCatalogue,
   simplePsionicPowers, simpleVancianRow, spellsAvailable, veilsAvailable,
 } from '../app/js/model.js';
+import { extractTextTables } from '../app/js/text.js';
 import { akashicPanel, maneuversPanel, psionicsPanel, vancianPanel } from '../app/js/ui/panels/subsystems.js';
 import { renderMartialPanel, renderMagicPanel, renderTemplatePanel } from '../app/js/ui/panels/combat.js';
 import { formulaPlace } from '../app/js/ui/formula-places.js';
@@ -741,6 +742,61 @@ console.log('\nBidirectional simple class template sync and orphan highlight');
   syncSimpleClassPick(c4, 'training.guile.classes', 0, 'name', 'Whisper (simple template)', []);
   check('classNames excludes simple templates held in training blocks',
     classNames(c4), ['Warrior']);
+
+  // Pipe tables in feature text or catalog monster templates extract into structured HTML tables.
+  const pipeSample = [
+    'Casts spells at CL {= level}.',
+    '',
+    'Table: Test Slots',
+    'HD | 0 | 1st',
+    '---|---:|---',
+    '1-3 | 2 | 1',
+    '4-6 | 2 | 2',
+  ].join('\n');
+  const extracted = extractTextTables(pipeSample);
+  check('extractTextTables splits prose, caption, columns, and rows while skipping divider lines',
+    [extracted.text, extracted.tables.length, extracted.tables[0].caption,
+      extracted.tables[0].columns, extracted.tables[0].rows.map((r) => r.cells)],
+    ['Casts spells at CL {= level}.', 1, 'Table: Test Slots', ['HD', '0', '1st'], [['1-3', '2', '1'], ['4-6', '2', '2']]]);
+  const singlePipe = extractTextTables('Use choice A | B at 1st level.');
+  check('extractTextTables ignores a single prose line containing a pipe',
+    [singlePipe.text, singlePipe.tables.length], ['Use choice A | B at 1st level.', 0]);
+
+  // Legacy template block with pipe table in text produces structured table on applyBlock and syncSimpleTemplateName.
+  const pipeBlock = normalizeBlock({
+    kind: 'template',
+    name: 'Chronomancer Creature',
+    features: [{ name: 'Spells', text: pipeSample }],
+    grants: [{ system: 'vancian', stat: 'Int', slotType: 'Simple prepared (9th)', prep: 'prepared', source: 'arcane', casterLevelOverride: 'level' }],
+  });
+  check('normalizeBlock extracts pipe tables from template feature text',
+    [pipeBlock.features[0].text, pipeBlock.features[0].tables.length, pipeBlock.features[0].tables[0].caption],
+    ['Casts spells at CL {= level}.', 1, 'Table: Test Slots']);
+  const c5 = new Character(blankDocument({ name: 'Rename Table', level: 8 }));
+  c5.listAdd('templates', { tab: null, name: 'Template', link: null, approvalLink: null, features: [] });
+  syncSimpleTemplateName(c5, 0, 'Chronomancer Creature', [pipeBlock]);
+  const c5Html = renderTemplatePanel(c5, { ...ctx, showCells: new Set() });
+  check('syncSimpleTemplateName populates blank template with pack features and HTML tables',
+    [c5.data.templates[0].features.length, c5.data.templates[0].features[0].tables.length,
+      c5Html.includes('<table class="tmpltable">') && c5Html.includes('Table: Test Slots')],
+    [1, 1, true]);
+
+  // Catalog monster template filled via note-fill converts pipe tables into structured HTML tables.
+  setReferenceCatalogue({
+    catalogues: [{
+      kind: 'monster template',
+      entries: [{ name: 'Starlight Creature', fields: [['Simple Template', 'Yes']], text: pipeSample }],
+    }],
+  });
+  const c6 = new Character(blankDocument({ name: 'Catalog Table Fill', level: 6 }));
+  c6.listAdd('templates', { tab: null, name: 'Starlight Creature', link: null, approvalLink: null, features: [] });
+  c6.fillNotes('templates|templates', 0);
+  const c6Html = renderTemplatePanel(c6, { ...ctx, showCells: new Set() });
+  check('note-fill parses catalog monster template pipe tables into structured HTML tables',
+    [c6.data.templates[0].features[0].text, c6.data.templates[0].features[0].tables.length,
+      c6Html.includes('<table class="tmpltable">') && c6Html.includes('Table: Test Slots')],
+    ['Casts spells at CL {= level}.', 1, true]);
+  setReferenceCatalogue({ catalogues: [] });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

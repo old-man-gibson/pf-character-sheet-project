@@ -31,7 +31,7 @@
  */
 
 import { storageMedium } from './pack-storage.js';
-import { normalizeFieldPairs } from './text.js';
+import { extractTextTables, normalizeFieldPairs } from './text.js';
 export { normalizeFieldPairs };
 // Straight from the subsystem rather than through `model.js`: `applyBlock`
 // needs to know whether the veil catalogue can speak for a veil, and nothing
@@ -161,6 +161,28 @@ function normalizeTemplateTable(raw) {
     return { cells: out };
   });
   return { caption: str(t.caption).trim(), columns, rows };
+}
+
+/**
+ * Normalize template block features into sheet template entries, extracting
+ * any pipe tables from feature text when no structured `tables` were supplied.
+ */
+function templateFeatureList(features) {
+  return arr(features).map((f) => {
+    const explicit = arr(f?.tables).map(normalizeTemplateTable).filter(Boolean);
+    const rawText = str(f?.text);
+    const parsed = explicit.length ? { text: rawText, tables: explicit } : extractTextTables(rawText);
+    const tables = parsed.tables.map((t) => ({
+      caption: t.caption, columns: [...t.columns], rows: t.rows.map((r) => ({ cells: [...r.cells] })),
+    }));
+    return {
+      name: str(f?.name).trim(),
+      type: featureType(f?.type),
+      text: parsed.text,
+      tables,
+      children: [],
+    };
+  }).filter((f) => f.name);
 }
 
 const TEMPLATE_GRANT_SYSTEMS = new Set(['vancian', 'psionics', 'maneuvers', 'akashic', 'customization', 'training']);
@@ -582,13 +604,7 @@ export function syncSimpleClassPick(model, list, index, field, newValue, blocks 
           name: canonicalName,
           link: null,
           approvalLink: null,
-          features: packBlock ? arr(packBlock.features).map((f) => ({
-            name: f.name, type: f.type, text: f.text,
-            tables: arr(f.tables).map((t) => ({
-              caption: t.caption, columns: [...t.columns], rows: t.rows.map((r) => ({ cells: [...r.cells] })),
-            })),
-            children: [],
-          })) : [],
+          features: packBlock ? templateFeatureList(packBlock.features) : [],
         };
         entry.autoHash = templateFingerprint(entry);
         model.listAdd('templates', entry);
@@ -643,14 +659,21 @@ export function syncSimpleTemplateName(model, index, newName, blocks = []) {
     return;
   }
   const base = simpleTemplateBase(newName);
+  const packBlock = matchingTemplateBlock(base, blocks);
   const grants = grantsForSimpleClass(base, blocks);
-  if (!grants.length) {
+  const row = model.list('templates')?.[index];
+  const needsFeatures = Boolean(packBlock && row && !arr(row.features).length);
+  if (!grants.length && !needsFeatures) {
     model.set(path, newName);
     return;
   }
   const synthBlock = { name: simpleTemplateName(base) };
   asOneUndo(model, `Added ${newName}`, () => {
     model.set(path, newName);
+    if (needsFeatures) {
+      const features = templateFeatureList(packBlock.features);
+      for (const f of features) model.listAdd(`templates.${index}.features`, f);
+    }
     for (const g of grants) applyTemplateGrant(model, synthBlock, g);
   });
 }
@@ -728,13 +751,10 @@ export function normalizeBlock(block) {
       const grants = arr(b.grants).map(normalizeTemplateGrant).filter(Boolean);
       return {
         ...base,
-        features: arr(b.features).map((f) => {
-          const tables = arr(f?.tables).map(normalizeTemplateTable).filter(Boolean);
-          return {
-            name: str(f?.name).trim(), type: featureType(f?.type), text: str(f?.text),
-            ...(tables.length ? { tables } : {}),
-          };
-        }).filter((f) => f.name),
+        features: templateFeatureList(b.features).map(({ name, type, text, tables }) => ({
+          name, type, text,
+          ...(tables.length ? { tables } : {}),
+        })),
         ...(grants.length ? { grants } : {}),
       };
     }
@@ -2230,13 +2250,7 @@ export function applyBlock(model, rawBlock) {
       return asOneUndo(model, `Added ${displayName}`, () => {
         const entry = {
           tab: null, name: displayName, link: null, approvalLink: null,
-          features: block.features.map((f) => ({
-            name: f.name, type: f.type, text: f.text,
-            tables: arr(f.tables).map((t) => ({
-              caption: t.caption, columns: [...t.columns], rows: t.rows.map((r) => ({ cells: [...r.cells] })),
-            })),
-            children: [],
-          })),
+          features: templateFeatureList(block.features),
         };
         if (grants.length) entry.autoHash = templateFingerprint(entry);
         const existing = (model.list('templates') || []).findIndex((t) => simpleTemplateKey(t?.name) && simpleTemplateKey(t?.name) === simpleTemplateKey(displayName));

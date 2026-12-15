@@ -24,6 +24,7 @@ import { emit } from './events.js';
 import { featLevel } from './feats.js';
 import { blankTalentNotes, fillTalentNotes } from './spheres.js';
 import { featDetails, packTemplate, packTrait } from './subsystems/catalogues.js';
+import { extractTextTables } from '../text.js';
 import { markUndo } from './undo.js';
 
 const TALENT_SCOPES = new Set(['combat', 'magic', 'guile', 'altTraining']);
@@ -87,7 +88,10 @@ function templateRow(row, id) {
     id,
     note: has ? 'abilities' : '',
     text: String(packTemplate(row.name)?.text ?? '').trim(),
-    write: (text) => { row.features = [{ name: String(row.name).trim(), type: null, text, tables: [], children: [] }]; },
+    write: (raw) => {
+      const { text, tables } = extractTextTables(raw);
+      row.features = [{ name: String(row.name).trim(), type: null, text, tables, children: [] }];
+    },
   };
 }
 

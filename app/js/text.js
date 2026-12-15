@@ -78,3 +78,69 @@ export function normalizeFieldPairs(raw) {
   }
   return out;
 }
+
+/**
+ * Extract pipe-formatted tables from template prose into structured template
+ * tables (`{ caption, columns, rows: [{ cells }] }`), returning the remaining
+ * prose and the extracted tables.
+ *
+ * Recognizes runs of two or more consecutive pipe-separated rows (with or
+ * without leading/trailing `|`), skips markdown divider lines (`| --- | --- |`),
+ * and claims an immediately preceding `Table: ...` line as the table caption.
+ */
+export function extractTextTables(raw) {
+  const src = raw === null || raw === undefined ? '' : String(raw);
+  if (!src.includes('|')) return { text: src.trim(), tables: [] };
+  const lines = src.split(/\r?\n/);
+  const splitRow = (line) => {
+    const trimmed = line.trim();
+    if (!trimmed.includes('|')) return null;
+    const body = trimmed.replace(/^\|/, '').replace(/\|$/, '');
+    const cells = body.split('|').map((c) => c.trim());
+    return cells.length >= 2 ? cells : null;
+  };
+  const isDivider = (cells) => cells.every((c) => /^:?-{2,}:?$/.test(c));
+
+  const kept = [];
+  const tables = [];
+  for (let i = 0; i < lines.length;) {
+    const first = splitRow(lines[i]);
+    if (!first) { kept.push(lines[i++]); continue; }
+    let j = i;
+    const rawRows = [];
+    while (j < lines.length) {
+      const cells = splitRow(lines[j]);
+      if (!cells) break;
+      rawRows.push(cells);
+      j++;
+    }
+    const dataRows = rawRows.filter((r) => !isDivider(r));
+    if (dataRows.length < 2) {
+      for (let k = i; k < j; k++) kept.push(lines[k]);
+      i = j;
+      continue;
+    }
+    let caption = '';
+    for (let k = kept.length - 1; k >= 0; k--) {
+      if (!kept[k].trim()) continue;
+      if (/^table\s*:/i.test(kept[k].trim())) {
+        caption = kept[k].trim();
+        kept.splice(k, 1);
+      }
+      break;
+    }
+    const width = Math.max(...dataRows.map((r) => r.length));
+    const pad = (cells) => {
+      const out = [...cells];
+      while (out.length < width) out.push(null);
+      return out;
+    };
+    const columns = dataRows[0].map((c) => c ?? '');
+    while (columns.length < width) columns.push('');
+    const rows = dataRows.slice(1).map((r) => ({ cells: pad(r) }));
+    tables.push({ caption, columns, rows });
+    i = j;
+  }
+  const text = kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return { text, tables };
+}
