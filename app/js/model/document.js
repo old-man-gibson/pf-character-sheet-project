@@ -9,7 +9,7 @@
  */
 
 import {
-  ABILITIES, AC_BONUS_TYPES, ARMOR_PROFICIENCIES, BACKGROUND_SKILLS, CONDITIONS,
+  ABILITIES, AC_BONUS_TYPES, ARMOR_PROFICIENCIES, AUGMENT_SLOTS, BACKGROUND_SKILLS, CONDITIONS, CYBERTECH_SLOTS,
   MYTHIC_STAT_BONUS, MYTHIC_STAT_TIERS, MYTHIC_TIERS, SAVE_BONUS_TYPES,
   SHEET_CONDITIONS, SHIELD_PROFICIENCIES, TRAIT_SLOTS, WEAPON_FAMILIARITY, WEAPON_GROUPS,
   WEAPON_HANDEDNESS, conditionInfo, performCategory, skillVariantKind,
@@ -106,6 +106,21 @@ export const blankWeapon = () => ({
   damageType: '', groups: [], special: '', size: '', range: '', handedness: '',
   familiarity: '', ammunition: '', weight: 0, price: 0, attackOffset: 0,
 });
+
+/** A new gear slot row (slotted gear, cybertech, tech augments, or other items). */
+export function blankGearRow(slot = '', { bonuses = 3, others = 4, implantation } = {}) {
+  const row = {
+    slot,
+    name: '',
+    bonuses: Array.from({ length: bonuses }, () => ({ value: null, type: null, target: null })),
+    others: Array.from({ length: others }, () => null),
+    weight: 0,
+    cost: 0,
+    note: '',
+  };
+  if (implantation !== undefined) row.implantation = implantation;
+  return row;
+}
 
 export const blankProficiencies = () => ({
   familiarities: [], handedness: [], groups: [], weapons: [], armor: [], shields: [], notes: '',
@@ -1363,6 +1378,8 @@ export function normalise(model) {
   if (!d.equipment || Array.isArray(d.equipment.slots)) d.equipment = {};
   const e = d.equipment;
   if (!Array.isArray(e.gear)) e.gear = [];
+  if (!Array.isArray(e.cybertech)) e.cybertech = CYBERTECH_SLOTS.map((slot) => blankGearRow(slot, { implantation: null }));
+  if (!Array.isArray(e.augments)) e.augments = AUGMENT_SLOTS.map((slot) => blankGearRow(slot));
   if (!Array.isArray(e.other)) e.other = [];
   /*
    * Every item takes a description. The row is fourteen narrow boxes because
@@ -1373,8 +1390,11 @@ export function normalise(model) {
    * it is the longest row in it (see gearColumnCount), so the rows are their
    * own answer and there is nothing here to keep in step with them.
    */
-  for (const g of [...e.gear, ...e.other]) {
+  for (const g of [...e.gear, ...e.cybertech, ...e.augments, ...e.other]) {
     if (g && typeof g === 'object' && g.note === undefined) g.note = '';
+  }
+  for (const g of e.cybertech) {
+    if (g && typeof g === 'object' && g.implantation === undefined) g.implantation = null;
   }
   if (!Array.isArray(e.shields)) e.shields = e.shield ? [e.shield] : [];
   delete e.shield;

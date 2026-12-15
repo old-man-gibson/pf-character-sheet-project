@@ -2697,6 +2697,34 @@ export const quantityOf = (row) => {
  * 'untracked', weighs them at nothing for a table that does not count coin.
  * `coinPounds` is what they would weigh on the character either way.
  */
+/** Standard magic item body slots, in sheet order. */
+export const GEAR_SLOTS = [
+  'Head', 'Headband', 'Eyes', 'Shoulders', 'Neck', 'Chest',
+  'Body', 'Armor', 'Belt', 'Wrists', 'Hands', 'Ring 1', 'Ring 2', 'Feet',
+];
+
+/** Cybertech implantation slots. */
+export const CYBERTECH_SLOTS = [
+  'Brain', 'Head', 'Eyes', 'Ears', 'Body', 'Arm 1', 'Arm 2', 'Legs',
+];
+
+/** Tech sphere augment slots. */
+export const AUGMENT_SLOTS = [
+  'Brain', 'Eyes', 'Ears', 'Body', 'Arms', 'Legs',
+];
+
+/**
+ * The four gear tables on Equipment: slotted magic items, cybertech implants,
+ * tech sphere augments, and unslotted other items. One table drives prose
+ * forwarding, bonus calculation, audit naming, and UI rendering so none drift.
+ */
+export const GEAR_LISTS = [
+  { key: 'gear', list: 'equipment.gear', label: 'Slotted gear', short: 'gear', head: 'gear', noteHead: 'gearNote', bonusHead: 'gearBonus', slots: GEAR_SLOTS },
+  { key: 'cybertech', list: 'equipment.cybertech', label: 'Cybertech', short: 'cybertech', head: 'cybertech', noteHead: 'cybertechNote', bonusHead: 'cybertechBonus', slots: CYBERTECH_SLOTS, implantation: true },
+  { key: 'augments', list: 'equipment.augments', label: 'Tech augments', short: 'tech augment', head: 'augment', noteHead: 'augmentNote', bonusHead: 'augmentBonus', slots: AUGMENT_SLOTS },
+  { key: 'other', list: 'equipment.other', label: 'Other items', short: 'gear', head: 'other', noteHead: 'otherNote', bonusHead: 'otherBonus', qty: true },
+];
+
 export function equipmentWeights(e) {
   const rowWeight = (x) => (Number(x?.weight) || 0) * quantityOf(x);
   const sum = (rows) => (rows || []).reduce((t, x) => t + rowWeight(x), 0);
@@ -2718,12 +2746,14 @@ export function equipmentWeights(e) {
   else if (weightless.has(e?.coinsInside)) { inWeightless += coinPounds; coinWeight = 0; }
   const parts = {
     gear: sum(e?.gear),
+    cybertech: sum(e?.cybertech),
+    augments: sum(e?.augments),
     other: carriedOther,
     armor: (Number(e?.armor?.weight) || 0) + sum(e?.shields),
     weapons: sum(e?.weapons),
     coins: coinWeight,
   };
-  const total = parts.gear + parts.other + parts.armor + parts.weapons + parts.coins;
+  const total = parts.gear + parts.cybertech + parts.augments + parts.other + parts.armor + parts.weapons + parts.coins;
   return { ...parts, total, inWeightless, stored, coinCount: coins, coinPounds };
 }
 

@@ -251,6 +251,12 @@ function everywhere() {
   Object.assign(d.equipment.gear[0], { name: 'Circlet', note: 'glows {circlet.glow = 1}' });
   d.equipment.gear[0].others[0] = 'hums {circlet.hum = 2}';
   d.equipment.gear[0].bonuses[0] = { value: 'floor(level / 4)', type: 'enhancement', target: 'wis.score' };
+  Object.assign(d.equipment.cybertech[0], { name: 'Skillslot', note: 'ports {cyber.port = 1}', implantation: 'floor(level / 4)' });
+  d.equipment.cybertech[0].others[0] = 'links {cyber.link = 2}';
+  d.equipment.cybertech[0].bonuses[0] = { value: 'floor(level / 4)', type: 'insight', target: 'saves.will' };
+  Object.assign(d.equipment.augments[0], { name: 'Optic Rig', note: 'scans {aug.scan = 1}' });
+  d.equipment.augments[0].others[0] = 'tracks {aug.track = 2}';
+  d.equipment.augments[0].bonuses[0] = { value: 'floor(level / 4)', type: 'competence', target: 'skill.perception' };
   d.crafting.speedIncreases = [{ label: 'Fast', value: 'level * 10' }];
   d.crafting.projects = [{
     name: 'Wand', resources: 'costs {wand.cost = 750}', notes: 'sparks {wand.spark = 1}', value: 'level * 100',

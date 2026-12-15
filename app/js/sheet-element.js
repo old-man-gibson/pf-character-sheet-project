@@ -6658,12 +6658,27 @@ export class CharacterSheetElement extends HTMLElement {
       });
     });
 
+    const syncOpenGearAfterRemove = (list, idx) => {
+      if (!this.#view.openGear || !this.#view.openGear.startsWith(`${list}|`)) return;
+      const openIdx = Number(this.#view.openGear.slice(list.length + 1));
+      if (openIdx === idx) this.#view.openGear = null;
+      else if (openIdx > idx) this.#view.openGear = `${list}|${openIdx - 1}`;
+    };
+
     root.querySelectorAll('[data-add]').forEach((b) => {
       b.addEventListener('click', () => {
         let template = {};
         try { template = JSON.parse(b.dataset.template || '{}'); } catch { /* default */ }
         this.#model.listAdd(b.dataset.add, template);
+        const isSlottedGear = /^equipment\.(gear|cybertech|augments)$/.test(b.dataset.add);
+        if (isSlottedGear) {
+          const rows = this.#model.list(b.dataset.add);
+          if (rows?.length) this.#view.openGear = `${b.dataset.add}|${rows.length - 1}`;
+        }
         this.#render();
+        if (isSlottedGear && this.#view.openGear) {
+          this.shadowRoot.querySelector('.gearcard input, .gearcard textarea')?.focus();
+        }
       });
     });
 
@@ -6693,8 +6708,10 @@ export class CharacterSheetElement extends HTMLElement {
     root.querySelectorAll('[data-remove]').forEach((b) => {
       b.addEventListener('click', () => {
         const [list, index] = b.dataset.remove.split('|');
-        if (isSimpleClassList(list)) removeSimpleClassRow(this.#model, list, Number(index));
-        else this.#model.listRemove(list, Number(index));
+        const idx = Number(index);
+        if (isSimpleClassList(list)) removeSimpleClassRow(this.#model, list, idx);
+        else this.#model.listRemove(list, idx);
+        syncOpenGearAfterRemove(list, idx);
         this.#render();
       });
     });
@@ -6708,9 +6725,11 @@ export class CharacterSheetElement extends HTMLElement {
         const key = b.dataset.removeArmed;
         if (this.#view.armedRemove === key) {
           const [list, index] = key.split('|');
+          const idx = Number(index);
           this.#view.armedRemove = null;
-          if (isSimpleClassList(list)) removeSimpleClassRow(this.#model, list, Number(index));
-          else this.#model.listRemove(list, Number(index));
+          if (isSimpleClassList(list)) removeSimpleClassRow(this.#model, list, idx);
+          else this.#model.listRemove(list, idx);
+          syncOpenGearAfterRemove(list, idx);
         } else {
           this.#view.armedRemove = key;
         }
@@ -9394,10 +9413,15 @@ export class CharacterSheetElement extends HTMLElement {
         this.#render();
         break;
       }
-      case 'toggle-gear':
-        this.#view.showAllGear = !this.#view.showAllGear;
+      case 'toggle-gear': {
+        const showKey = {
+          'equipment.cybertech': 'showAllCybertech',
+          'equipment.augments': 'showAllAugments',
+        }[button?.dataset.list] || 'showAllGear';
+        this.#view[showKey] = !this.#view[showKey];
         this.#render();
         break;
+      }
       // Widen or narrow a gear table. Dropping a column that has something
       // written in it still asks twice, because it takes that writing off
       // every row at once -- a scale where being asked is worth more than

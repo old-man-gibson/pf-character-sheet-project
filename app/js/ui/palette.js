@@ -411,7 +411,7 @@ function equipment(model, add) {
       sub: bits('Shield', text(sh.type)), keys: 'shield',
     });
   });
-  for (const [list, label] of [['gear', 'Worn'], ['other', 'Carried']]) {
+  for (const [list, label] of [['gear', 'Worn'], ['cybertech', 'Cybertech'], ['augments', 'Tech augment'], ['other', 'Carried']]) {
     (e[list] || []).forEach((g) => {
       if (!text(g.name)) return;
       add({

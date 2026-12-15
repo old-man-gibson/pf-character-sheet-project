@@ -3353,9 +3353,443 @@
     "baseWeapon": ""
    }
   ],
+  "cybertech": [
+   {
+    "slot": "Brain",
+    "name": "",
+    "bonuses": [
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     }
+    ],
+    "others": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "weight": 0,
+    "cost": 0,
+    "note": "",
+    "implantation": null
+   },
+   {
+    "slot": "Head",
+    "name": "",
+    "bonuses": [
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     }
+    ],
+    "others": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "weight": 0,
+    "cost": 0,
+    "note": "",
+    "implantation": null
+   },
+   {
+    "slot": "Eyes",
+    "name": "",
+    "bonuses": [
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     }
+    ],
+    "others": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "weight": 0,
+    "cost": 0,
+    "note": "",
+    "implantation": null
+   },
+   {
+    "slot": "Ears",
+    "name": "",
+    "bonuses": [
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     }
+    ],
+    "others": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "weight": 0,
+    "cost": 0,
+    "note": "",
+    "implantation": null
+   },
+   {
+    "slot": "Body",
+    "name": "",
+    "bonuses": [
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     }
+    ],
+    "others": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "weight": 0,
+    "cost": 0,
+    "note": "",
+    "implantation": null
+   },
+   {
+    "slot": "Arm 1",
+    "name": "",
+    "bonuses": [
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     }
+    ],
+    "others": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "weight": 0,
+    "cost": 0,
+    "note": "",
+    "implantation": null
+   },
+   {
+    "slot": "Arm 2",
+    "name": "",
+    "bonuses": [
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     }
+    ],
+    "others": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "weight": 0,
+    "cost": 0,
+    "note": "",
+    "implantation": null
+   },
+   {
+    "slot": "Legs",
+    "name": "",
+    "bonuses": [
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     }
+    ],
+    "others": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "weight": 0,
+    "cost": 0,
+    "note": "",
+    "implantation": null
+   }
+  ],
+  "augments": [
+   {
+    "slot": "Brain",
+    "name": "",
+    "bonuses": [
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     }
+    ],
+    "others": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "weight": 0,
+    "cost": 0,
+    "note": ""
+   },
+   {
+    "slot": "Eyes",
+    "name": "",
+    "bonuses": [
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     }
+    ],
+    "others": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "weight": 0,
+    "cost": 0,
+    "note": ""
+   },
+   {
+    "slot": "Ears",
+    "name": "",
+    "bonuses": [
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     }
+    ],
+    "others": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "weight": 0,
+    "cost": 0,
+    "note": ""
+   },
+   {
+    "slot": "Body",
+    "name": "",
+    "bonuses": [
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     }
+    ],
+    "others": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "weight": 0,
+    "cost": 0,
+    "note": ""
+   },
+   {
+    "slot": "Arms",
+    "name": "",
+    "bonuses": [
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     }
+    ],
+    "others": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "weight": 0,
+    "cost": 0,
+    "note": ""
+   },
+   {
+    "slot": "Legs",
+    "name": "",
+    "bonuses": [
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     },
+     {
+      "value": null,
+      "type": null,
+      "target": null
+     }
+    ],
+    "others": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "weight": 0,
+    "cost": 0,
+    "note": ""
+   }
+  ],
   "totalWeight": 23,
   "weights": {
    "gear": 0,
+   "cybertech": 0,
+   "augments": 0,
    "other": 0,
    "armor": 15,
    "weapons": 8,

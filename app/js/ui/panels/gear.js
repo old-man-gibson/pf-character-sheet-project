@@ -15,7 +15,7 @@
  * output identical, which is the whole point of moving them.
  */
 
-import { blankWeapon, gearColumnCount, gearColumnInUse, weaponHandle } from '../../model.js';
+import { blankGearRow, blankWeapon, gearColumnCount, gearColumnInUse, weaponHandle } from '../../model.js';
 import { esc } from '../html.js';
 import { postBox, roField } from '../fields.js';
 import { MATERIAL_CASTING_PER_LEVEL } from '../../model.js';
@@ -25,7 +25,7 @@ import {
 import {
   ABILITIES, ABILITY_LABELS, ASURA_TALENTS_PER_ODD_ESSENCE, BRAWLERS_VEST_TALENTS, COMBAT_SPHERES,
   CRAFT_CHECK_MODES, CRAFT_POST_TEMPLATE, CRAFT_POST_WORDS, CRAFT_SPEED_KINDS, CRAFT_SPEED_MULTIPLIER,
-  CRAFT_TIME_BASES, GEAR_BONUS_TYPES, GEAR_BONUS_TYPE_SHORT, MONK_UNARMED_LADDER, SIZE_MODIFIERS,
+  CRAFT_TIME_BASES, GEAR_BONUS_TYPES, GEAR_BONUS_TYPE_SHORT, GEAR_LISTS, MONK_UNARMED_LADDER, SIZE_MODIFIERS,
   TALENTED_KNUCKLE_TALENTS, UNARMED_SPHERES, WEAPON_ATTACK_TYPES, WEAPON_CRIT_MULTS,
   WEAPON_FAMILIARITY, WEAPON_GROUPS, WEAPON_HANDEDNESS, attackModeAbility, diceString, fmt, ARMOR_TYPES,
   COIN_KINDS, LOAD_PENALTIES, quantityOf,
@@ -33,7 +33,7 @@ import {
 import { WEAPON_MODE_KEYS } from '../../roll20.js';
 import { check, field, num, autoNum, select, text } from '../fields.js';
 import {
-  addButton, addManyButton, bigStat, collapsibleSub, editLine, exprField, itemBox, itemCheck, itemExpr,
+  addButton, addManyButton, bigStat, collapsible, collapsibleSub, editLine, exprField, itemBox, itemCheck, itemExpr,
   bonusTypeCell, itemNum, itemSelect, itemText, line, lineHtml, movedValue, removeAction, removeButton, rowRemove,
 } from '../rows.js';
 import { forwardedBadge } from '../badges.js';
@@ -59,6 +59,8 @@ export function renderGearPanel(model, ctx) {
       </div>
       <div class="flow span2">
         ${gearSlotsPanel(model, ctx, e)}
+        ${cybertechPanel(model, ctx, e)}
+        ${augmentsPanel(model, ctx, e)}
         ${otherItemsPanel(model, ctx, e)}
       </div>
     </div>`;
@@ -426,7 +428,7 @@ function armorPanel(e) {
 const GEAR_TYPE_OPTIONS = GEAR_BONUS_TYPES.map((t) => [t, GEAR_BONUS_TYPE_SHORT[t] || t, t]);
 
 /** Which prose-source family a list's bonuses are read under. */
-const bonusHead = (list) => (list === 'equipment.gear' ? 'gearBonus' : 'otherBonus');
+const bonusHead = (list) => GEAR_LISTS.find((g) => g.list === list)?.bonusHead || 'otherBonus';
 
 /**
  * What one bonus came to, and what is wrong with it if anything: the amount
@@ -577,6 +579,16 @@ function targetSelect(model, list, i, bi, value, error) {
  * three cells -- amount, type, destination -- and the caret in the first cell
  * opens the row's detail card underneath it.
  */
+/** Implantation formula cell for a cybertech row. */
+function implantationCell(model, list, i, g, width = '3.2rem') {
+    const imp = model.implantationCalc?.get?.(i) || null;
+    return exprField(`data-item="${list}|${i}|implantation"`, g.implantation ?? '', {
+      kind: 'expr-or-null', width, placeholder: '—',
+      value: imp?.value ?? null, error: imp?.error ?? null,
+      title: 'Implantation value: a number or a formula',
+    });
+  }
+
 function gearRow(model, ctx, list, i, g, cols, tools) {
     const key = `${list}|${i}`;
     const open = ctx.openGear === key;
@@ -590,6 +602,7 @@ function gearRow(model, ctx, list, i, g, cols, tools) {
       ${Array.from({ length: cols.bonuses }, (_, bi) => bonusCells(model, list, i, bi, g)).join('')}
       ${Array.from({ length: cols.others }, (_, oi) => `<td class="other" data-label="Other ${oi + 1}">${itemText(list, i, `others.${oi}`, g.others?.[oi], '', true)}</td>`).join('')}
       ${cols.qty ? `<td class="num qty" data-label="Qty">${itemNum(list, i, 'qty', quantityOf(g))}</td>` : ''}
+      ${cols.implantation ? `<td class="num imp" data-label="Implantation">${implantationCell(model, list, i, g)}</td>` : ''}
       <td class="num wt" data-label="Weight">${itemNum(list, i, 'weight', g.weight)}</td>
       <td class="num cost" data-label="Cost">${itemNum(list, i, 'cost', g.cost)}</td>
       ${tools || '<td></td>'}
@@ -598,7 +611,7 @@ function gearRow(model, ctx, list, i, g, cols, tools) {
   }
 
 /** How many cells a row of this width has, so a full-width row can span them. */
-const gearSpan = (cols) => 5 + cols.bonuses * 3 + cols.others + (cols.qty ? 1 : 0);
+const gearSpan = (cols) => 5 + cols.bonuses * 3 + cols.others + (cols.qty ? 1 : 0) + (cols.implantation ? 1 : 0);
 
 /**
  * The header, and the buttons that widen or narrow the table.
@@ -646,6 +659,7 @@ function gearHead(list, cols, inUse, armed) {
       <th class="slot">Slot</th><th>Item</th>
       ${bonusHeads}${otherHeads}
       ${cols.qty ? '<th class="num" title="Quantity. Weight and cost are per item.">Qty</th>' : ''}
+      ${cols.implantation ? '<th class="num" title="Implantation value">Imp.</th>' : ''}
       <th class="num">Wt</th><th class="num">Cost</th><th></th></tr></thead>`;
   }
 
@@ -673,6 +687,10 @@ function gearCols(rows) {
  */
 function gearCard(model, list, i, g, cols) {
     const label = String(g.name || '').trim() || g.slot || 'this item';
+    const slotPlaceholder = list === 'equipment.cybertech' ? 'Brain, Arm 1, Slotless…'
+      : list === 'equipment.augments' ? 'Brain, Arms, Legs…'
+        : list === 'equipment.other' ? 'Other'
+          : 'Head, Ring 1…';
     return `<tr class="gearcardrow"><td colspan="${gearSpan(cols)}">
       <div class="gearcard">
         <div class="gearcardhead">
@@ -681,9 +699,10 @@ function gearCard(model, list, i, g, cols) {
             aria-label="Close ${esc(label)}">▾</button>
         </div>
         <div class="fieldgrid">
-          ${field('Slot', itemText(list, i, 'slot', g.slot, 'Head, Ring 1…'))}
+          ${field('Slot', itemText(list, i, 'slot', g.slot, slotPlaceholder))}
           ${field('Item', itemText(list, i, 'name', g.name, 'What it is'))}
           ${cols.qty ? field('Quantity', itemNum(list, i, 'qty', quantityOf(g))) : ''}
+          ${cols.implantation ? field('Implantation', implantationCell(model, list, i, g, '4.4rem')) : ''}
           ${field(cols.qty ? 'Weight each' : 'Weight', itemNum(list, i, 'weight', g.weight))}
           ${field(cols.qty ? 'Cost each' : 'Cost', itemNum(list, i, 'cost', g.cost))}
           ${list === 'equipment.other' ? whereCarried(model, i, g) : ''}
@@ -734,32 +753,101 @@ function whereCarried(model, i, g) {
     null, { attrs: 'title="Items in a weightless container, such as a bag of holding, weigh nothing. The container\'s own weight still counts."' }))}`;
   }
 
-function gearSlotsPanel(model, ctx, e) {
-    const showAll = ctx.showAllGear;
-    const filled = (g) => g.name || g.bonuses?.some((b) => b.value != null && b.value !== '')
-      || g.others?.some(Boolean) || String(g.note || '').trim();
-    const cols = gearCols(e.gear);
-    // A slot with the card open stays on the list whatever the filter says --
-    // hiding the row somebody is reading would be the filter answering a
-    // question nobody asked.
-    const rows = (e.gear || []).map((g, i) => ({ g, i }))
-      .filter(({ g, i }) => showAll || filled(g) || ctx.openGear === `equipment.gear|${i}`);
-    return `<section class="panel span2">
-      <h3>Slotted gear
-        <span class="badge">${rows.length} of ${(e.gear || []).length}</span>
-        <button data-view data-action="toggle-gear" style="margin-left:8px">${showAll ? 'Hide empty slots' : 'Show all slots'}</button>
+/** Whether a slotted item row has anything entered on it. */
+const slottedFilled = (g, implantation = false) => !!(
+  g.name || g.bonuses?.some((b) => b.value != null && b.value !== '')
+  || g.others?.some(Boolean) || String(g.note || '').trim()
+  || (implantation && g.implantation != null && g.implantation !== '')
+);
+
+/**
+ * Shared renderer for slotted gear panels: core magic item slots, cybertech
+ * slots, and tech sphere augment slots.
+ */
+function slottedGearPanel(model, ctx, e, {
+  key, list, title, showAllKey, foldKey = null, implantation = false,
+  emptyText, hint, headerExtra = '',
+}) {
+    const allRows = e[key] || [];
+    const spec = GEAR_LISTS.find((g) => g.key === key);
+    const filledCount = allRows.filter((g) => slottedFilled(g, implantation)).length;
+    const anyFilled = filledCount > 0;
+    // Collapsible sections (cybertech, tech augments) start folded when empty,
+    // so unfolding an empty one shows its default slots right away without a
+    // second click.
+    const showAll = foldKey && !anyFilled ? true : !!ctx[showAllKey];
+    const cols = { ...gearCols(allRows), ...(implantation ? { implantation: true } : {}) };
+    const rows = allRows.map((g, i) => ({ g, i }))
+      .filter(({ g, i }) => showAll || slottedFilled(g, implantation) || ctx.openGear === `${list}|${i}`);
+    const toggleBtn = !foldKey || anyFilled
+      ? `<button data-view data-action="toggle-gear" data-list="${esc(list)}" style="margin-left:8px">${showAll ? 'Hide empty slots' : 'Show all slots'}</button>`
+      : '';
+    const blankRow = () => blankGearRow('', {
+      bonuses: cols.bonuses, others: cols.others, ...(implantation ? { implantation: null } : {}),
+    });
+    const defaultRows = () => (spec?.slots || []).map((s) => blankGearRow(s, {
+      bonuses: cols.bonuses, others: cols.others, ...(implantation ? { implantation: null } : {}),
+    }));
+    const html = `<section class="panel span2">
+      <h3>${esc(title)}
+        <span class="badge">${filledCount} of ${allRows.length}</span>
+        ${headerExtra}
+        ${toggleBtn}
       </h3>
       <div class="tablewrap"><table class="gear stacked" data-fold="shut">
-        ${gearHead('equipment.gear', cols, {
-    bonuses: gearColumnInUse(e.gear, 'bonuses'), others: gearColumnInUse(e.gear, 'others'),
+        ${gearHead(list, cols, {
+    bonuses: gearColumnInUse(allRows, 'bonuses'), others: gearColumnInUse(allRows, 'others'),
   }, ctx.armedRemove)}
-        <tbody>${rows.map(({ g, i }) => gearRow(model, ctx, 'equipment.gear', i, g, cols)).join('')
-    || `<tr><td colspan="${gearSpan(cols)}"><p class="empty">Nothing worn. Show all slots to fill them in.</p></td></tr>`}</tbody>
+        <tbody>${rows.map(({ g, i }) => gearRow(model, ctx, list, i, g, cols,
+    rowRemove(list, i, { what: 'slot', ...(slottedFilled(g, implantation) ? { armed: ctx.armedRemove } : {}) }))).join('')
+    || `<tr><td colspan="${gearSpan(cols)}"><p class="empty">${esc(emptyText)}</p></td></tr>`}</tbody>
       </table></div>
-      <p class="hint">Each row has typed bonuses (amount, type and destination) and Other
-        properties. Amounts accept formulas. The + and − buttons on the last column of each group
-        add or remove a column for every row. Click an item's ▸ to open it in full.</p>
+      <div class="rowtools" style="margin-top:8px">
+        ${addButton(list, 'Add slot', blankRow())}
+        ${allRows.length ? '' : addManyButton(list, 'Default slots', defaultRows())}
+      </div>
+      <p class="hint">${hint}</p>
     </section>`;
+    return foldKey ? collapsible(model, foldKey, html, !anyFilled) : html;
+  }
+
+function gearSlotsPanel(model, ctx, e) {
+    return slottedGearPanel(model, ctx, e, {
+      key: 'gear',
+      list: 'equipment.gear',
+      title: 'Slotted gear',
+      showAllKey: 'showAllGear',
+      emptyText: 'Nothing worn. Show all slots to fill them in.',
+      hint: 'Each row has typed bonuses (amount, type and destination) and Other properties. Amounts accept formulas. The + and − buttons on the last column of each group add or remove a column for every row. Click an item\'s ▸ to open it in full.',
+    });
+  }
+
+function cybertechPanel(model, ctx, e) {
+    const imp = model.cybertechImplantation || { total: 0, limit: 0, con: 0, int: 0 };
+    const impBadge = `<span class="badge" title="Total implantation value compared to the lower of Constitution (${imp.con}) and Intelligence (${imp.int}).">Implantation ${imp.total} / ${imp.limit}</span>`;
+    return slottedGearPanel(model, ctx, e, {
+      key: 'cybertech',
+      list: 'equipment.cybertech',
+      title: 'Cybertech',
+      showAllKey: 'showAllCybertech',
+      foldKey: 'gear-cybertech',
+      implantation: true,
+      headerExtra: impBadge,
+      emptyText: 'No cybertech slots. Add slots or restore default slots.',
+      hint: 'Cybertech slots are separate from magic item slots. Total implantation is shown against the lower of Constitution and Intelligence.',
+    });
+  }
+
+function augmentsPanel(model, ctx, e) {
+    return slottedGearPanel(model, ctx, e, {
+      key: 'augments',
+      list: 'equipment.augments',
+      title: 'Tech augments',
+      showAllKey: 'showAllAugments',
+      foldKey: 'gear-augments',
+      emptyText: 'No tech augment slots. Add slots or restore default slots.',
+      hint: 'Tech augment slots are separate from magic item and cybertech slots.',
+    });
   }
 
 function otherItemsPanel(model, ctx, e) {
@@ -792,6 +880,8 @@ function loadPanel(model, e) {
     return `<section class="panel">
       <h3>Load &amp; value</h3>
       ${line('Slotted gear', `${w.gear ?? 0} lbs`)}
+      ${w.cybertech ? line('Cybertech', `${w.cybertech} lbs`) : ''}
+      ${w.augments ? line('Tech augments', `${w.augments} lbs`) : ''}
       ${line('Other items', `${w.other ?? 0} lbs`)}
       ${line('Armor & shields', `${w.armor ?? 0} lbs`)}
       ${line('Weapons', `${w.weapons ?? 0} lbs`)}

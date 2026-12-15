@@ -56,6 +56,8 @@ export function blankView() {
 
     /* Equipment & Crafting */
     showAllGear: false,
+    showAllCybertech: false,
+    showAllAugments: false,
     /** Which gear item is open as a card ("equipment.gear|3"), or null. Which
         row somebody is reading is a way of looking at the list, not a fact
         about what they are carrying. */
