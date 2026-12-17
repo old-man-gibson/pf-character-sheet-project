@@ -21,6 +21,38 @@ import { esc } from './html.js';
 /** The label of the choice that stands for a name of the player's own. */
 export const OWN_CHOICE_LABEL = 'Custom…';
 
+const SIMPLE_TEMPLATE_GROUP = 'Simple class template';
+const SIMPLE_TEMPLATE_SUFFIX = ' (simple template)';
+
+/**
+ * Build search-list rows from a `<select>` element's option list (or plain
+ * `{ value, text, title, group, disabled }` objects in tests).
+ *
+ * Strips the trailing `*` unknown-value mark and removes the redundant
+ * `(simple template)` suffix when the row already sits under the
+ * `Simple class template` group heading.
+ */
+export function searchListRows(options, { own = false } = {}) {
+  const out = [];
+  for (const o of options || []) {
+    if (!o || o.disabled) continue;
+    const rawText = String(o.text ?? '');
+    if (own && rawText === OWN_CHOICE_LABEL) continue;
+    const text = rawText.replace(/ \*$/, '');
+    const title = o.title && o.title !== text ? String(o.title) : '';
+    const group = o.group !== undefined
+      ? String(o.group || '')
+      : (o.parentElement?.tagName === 'OPTGROUP' ? o.parentElement.label : '');
+    const label = group === SIMPLE_TEMPLATE_GROUP && text.endsWith(SIMPLE_TEMPLATE_SUFFIX)
+      ? text.slice(0, -SIMPLE_TEMPLATE_SUFFIX.length)
+      : text;
+    out.push(own && title
+      ? { value: o.value, label: title, side: label, group }
+      : { value: o.value, label, side: title, group });
+  }
+  return out;
+}
+
 const lower = (v) => String(v ?? '').toLowerCase();
 
 const parts = (v) => lower(v).split(/[^a-z0-9]+/).filter(Boolean);

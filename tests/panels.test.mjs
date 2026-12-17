@@ -1692,7 +1692,7 @@ console.log('\nthe Extensions tab: a shelf of many blocks arrives with every pac
 
 console.log('\nthe search list over a long picker');
 {
-  const { rankRows, ownChoice, searchRowsHtml } = await import('../app/js/ui/search-list.js');
+  const { rankRows, ownChoice, searchListRows, searchRowsHtml } = await import('../app/js/ui/search-list.js');
   const rows = [
     { value: '', label: '-', side: '', group: '' },
     { value: 'ac.insight', label: 'Insight bonus to AC', side: 'ac.insight', group: 'Armor class' },
@@ -1727,6 +1727,18 @@ console.log('\nthe search list over a long picker');
   ok('the gear type and To pickers open as search lists',
     /<select data-item="equipment\.gear\|0\|bonuses\.0\.type"[^>]*data-search="own"/.test(html)
       && /<select class="target"[^>]*data-search /.test(html));
+
+  const tmplRows = searchListRows([
+    { value: '', text: '—', group: '' },
+    { value: 'Mindseer (simple template)', text: 'Mindseer (simple template)', group: 'Simple class template' },
+    { value: 'Simple class template (Martial)', text: 'Simple class template (Martial)', group: 'Simple class template' },
+  ]);
+  check('searchListRows strips redundant (simple template) suffix under Simple class template group',
+    tmplRows.slice(1).map((r) => [r.value, r.label]),
+    [['Mindseer (simple template)', 'Mindseer'], ['Simple class template (Martial)', 'Simple class template (Martial)']]);
+  check('rankRows matches both class name and "simple" on cleaned simple-template rows',
+    [rankRows(tmplRows, 'mind').map((r) => r.value), rankRows(tmplRows, 'simple').map((r) => r.value)],
+    [['Mindseer (simple template)'], ['Simple class template (Martial)', 'Mindseer (simple template)']]);
 }
 
 

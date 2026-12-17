@@ -43,6 +43,9 @@ console.log('the picker');
   check('classes, then a group per kind; an empty group is left out',
     [...html.matchAll(/<option value="([^"]*)"|<optgroup label="([^"]*)"/g)].map((x) => x[1] ?? `[${x[2]}]`), ['', 'Druid', 'Incanter', '[Templates]', 'Simple Harbinger']);
   check('a name in a group is selected, not marked', [html.includes('Simple Harbinger *'), /value="Simple Harbinger"[^>]* selected/.test(html)], [false, true]);
+  check('a grouped class picker is searchable; a bare one is not',
+    [/\bdata-search\b/.test(html), /\bdata-search\b/.test(classSelect(c, 'x', 0, 'name', 'Druid'))],
+    [true, false]);
   check('a name in none of them stays, marked',
     itemSelect('x', 0, 'name', 'Roil Dancer', ['Druid', { group: 'Feats', options: ['Power Attack'] }]).includes('>Roil Dancer *<'), true);
 }

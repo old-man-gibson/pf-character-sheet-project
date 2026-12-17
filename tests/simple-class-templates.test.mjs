@@ -5,6 +5,7 @@ import { blankDocument } from '../app/js/convert.js';
 import {
   Character, SIMPLE_AKASHIC_TEMPLATE, SIMPLE_MARTIAL_TEMPLATE, SIMPLE_PSIONIC_TABLES, SIMPLE_VANCIAN_TABLES,
   blankCastingClass, classEssenceTable, monsterManeuverProgression,
+  psionicClassNames, psionicCurveTotals, psionicTables,
   setClassEssenceTables, setInitiatorClasses, setPowerCatalogue, setPsionicTables,
   setReferenceCatalogue, setSpellCatalogue, setVancianTables, setVeilCatalogue,
   simplePsionicPowers, simpleVancianRow, spellsAvailable, veilsAvailable,
@@ -797,6 +798,129 @@ console.log('\nBidirectional simple class template sync and orphan highlight');
       c6Html.includes('<table class="tmpltable">') && c6Html.includes('Table: Test Slots')],
     ['Casts spells at CL {= level}.', 1, true]);
   setReferenceCatalogue({ catalogues: [] });
+}
+
+console.log('\nPsionic curve extraction, sorting, and missing-curve notice');
+{
+  const tenLvlRows = Array.from({ length: 10 }, (_, i) => `| ${i + 1}st | +${i + 1} | +0 | +0 | +0 | — | ${(i + 1) * 7} |`).join('\n');
+  const twentyLvl70 = Array.from({ length: 20 }, (_, i) => `| ${i + 1}st | +${i} | +0 | +0 | +0 | — | ${i === 19 ? 70 : i + 1} |`).join('\n');
+  const twentyLvl128 = Array.from({ length: 20 }, (_, i) => `| ${i + 1}st | +${i} | +0 | +0 | +0 | — | ${i === 19 ? 128 : (i + 1) * 2} |`).join('\n');
+
+  const prcPack = {
+    format: 'character-sheet-extension',
+    formatVersion: 1,
+    id: 'test-psionic-prc-curves',
+    name: 'Test Psionic Curves',
+    provides: {
+      catalogues: {
+        catalogues: [
+          {
+            kind: 'prestige class',
+            entries: [
+              {
+                name: 'Bladewarden',
+                fields: [['System', 'Psionic']],
+                text: `| Level | Base Attack Bonus | Fort | Ref | Will | Special | Power Points Per Day |\n${tenLvlRows}`,
+              },
+            ],
+          },
+          {
+            kind: 'class',
+            entries: [
+              {
+                name: 'Mindguard',
+                fields: [['System', 'Psionic']],
+                text: `| Level | Base Attack Bonus | Fort | Ref | Will | Special | Power Points Per Day |\n${twentyLvl70}`,
+              },
+              {
+                name: 'Thoughtshaper',
+                fields: [['System', 'Psionic']],
+                text: `| Level | Base Attack Bonus | Fort | Ref | Will | Special | Power Points Per Day |\n${twentyLvl128}`,
+              },
+            ],
+          },
+        ],
+      },
+    },
+    blocks: [],
+  };
+
+  const extracted = psionicTablesFromTables(prcPack.provides);
+  check('10-level prestige class does not shadow 20-level curve of the same total',
+    [extracted.curves.map((c) => c.total), extracted.curves.find((c) => c.total === 70)?.points[0], extracted.curves.find((c) => c.total === 70)?.points[19]],
+    [[70, 128], 1, 70]);
+  check('10-level prestige class keeps total 0 so it is not labeled on the 70 curve',
+    extracted.classes,
+    [{ name: 'Bladewarden', total: 0 }, { name: 'Mindguard', total: 70 }, { name: 'Thoughtshaper', total: 128 }]);
+
+  // Explicit psionics pack + catalog pack: curves stay sorted ascending and classes alphabetical.
+  const explicitPack = {
+    format: 'character-sheet-extension',
+    formatVersion: 1,
+    id: 'test-psionic-explicit',
+    name: 'Test Explicit Psionics',
+    provides: {
+      psionics: {
+        curves: [
+          { total: 0, points: Array(20).fill(0) },
+          { total: 343, points: Array.from({ length: 20 }, (_, i) => (i + 1) * 15 + (i === 19 ? 43 : 0)) },
+        ],
+        classes: [{ name: 'Dreamweaver', total: 343 }],
+      },
+    },
+    blocks: [],
+  };
+
+  registerPacks([explicitPack, prcPack]);
+  check('registerPacks keeps merged psionic curves sorted ascending by total',
+    psionicCurveTotals(), [0, 70, 128, 343]);
+  check('registerPacks keeps merged psionic classes sorted and retains prestige class name',
+    [psionicTables().classes.map((c) => `${c.name}:${c.total}`), psionicClassNames().includes('Bladewarden')],
+    [['Bladewarden:0', 'Dreamweaver:343', 'Mindguard:70', 'Thoughtshaper:128'], true]);
+
+  // Missing-curve notice directs player to active packs.
+  registerPacks([]);
+  const missingChar = new Character(blankDocument({ name: 'Missing Curve', level: 10 }));
+  missingChar.listAdd('psionics.classes', {
+    name: 'Dreamweaver', stat: 'Wis', stat2: '', curveTotal: 343,
+    manifesterLevelOverride: 10, pointsLevelOverride: null, powers: [],
+  });
+  const warnHtml = psionicsPanel(missingChar, ctx);
+  check('missing-curve notice explains the curve is not in the active packs',
+    warnHtml.includes('No power point curve for') && warnHtml.includes('343') && warnHtml.includes('in the active packs'), true);
+
+  // Curve dropdown keeps 0 compact as "0 (None)", caps long class lists, and enables search.
+  setPsionicTables({
+    curves: [
+      { total: 0, points: Array(20).fill(0) },
+      { total: 70, points: Array.from({ length: 20 }, (_, i) => (i === 19 ? 70 : i + 1)) },
+    ],
+    classes: [
+      { name: 'ZeroOne', total: 0 },
+      { name: 'ZeroTwo', total: 0 },
+      { name: 'Alpha', total: 70 },
+      { name: 'Beta', total: 70 },
+      { name: 'Gamma', total: 70 },
+      { name: 'Delta', total: 70 },
+      { name: 'Epsilon', total: 70 },
+      { name: 'Zeta', total: 70 },
+    ],
+  });
+  const compactHtml = psionicsPanel(missingChar, ctx);
+  check('curve 0 renders as "0 (None)" without listing zero-PP classes',
+    [compactHtml.includes('>0 (None)<'), compactHtml.includes('0 (ZeroOne')],
+    [true, false]);
+  check('curves with more than four classes cap the label and put remaining names in title',
+    compactHtml.includes('title="Epsilon, Zeta">70 (Alpha, Beta, Gamma, Delta, +2)</option>'), true);
+  check('Points at 20 and Vancian Slot table selects are searchable',
+    [/<select data-set="psionics\.classes\.0\.curveTotal"[^>]*data-search/.test(compactHtml),
+      (() => {
+        const vc = new Character(blankDocument({ name: 'Vancian Search', level: 5 }));
+        vc.listAdd('vancian.classes', blankCastingClass());
+        return /<select data-set="vancian\.classes\.0\.slotType"[^>]*data-search/.test(vancianPanel(vc, ctx));
+      })()],
+    [true, true]);
+  setPsionicTables(null);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -83,8 +83,10 @@ export function registerPacks(packs) {
     if (newClasses.length || newCurves.length) {
       tables.psionics = {
         ...tables.psionics,
-        classes: [...(tables.psionics?.classes || []), ...newClasses],
-        curves: [...(tables.psionics?.curves || []), ...newCurves],
+        classes: [...(tables.psionics?.classes || []), ...newClasses]
+          .sort((a, b) => String(a?.name || '').localeCompare(String(b?.name || ''))),
+        curves: [...(tables.psionics?.curves || []), ...newCurves]
+          .sort((a, b) => (Number(a?.total) || 0) - (Number(b?.total) || 0)),
       };
     }
   } catch (err) {

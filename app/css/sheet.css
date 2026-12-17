@@ -5762,10 +5762,10 @@ input.sl-input:focus { outline: none; }
 .sl-row[aria-selected="true"] { background: var(--cs-accent-soft); box-shadow: inset 2px 0 0 var(--cs-accent); }
 .sl-row.on .sl-label { color: var(--cs-accent); font-weight: 650; }
 .sl-row.on .sl-label::after { content: " ✓"; }
-.sl-label { flex: 1 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sl-in { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cs-muted); font-size: 0.7rem; }
+.sl-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-in { flex: 0 0 auto; color: var(--cs-muted); font-size: 0.7rem; }
 .sl-side {
-  flex: 0 10 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--cs-muted); font: 0.7rem var(--cs-mono);
 }
 .sl-row.own .sl-label { font-style: italic; }
