@@ -10,7 +10,7 @@
 
 import {
   ABILITIES, AC_BONUS_TYPES, DEFENCE_PART_FAMILIES, FORWARD_FAMILIES, FORWARD_LATE,
-  FORWARD_STATS, MANEUVER_FIELDS, SAVE_BONUS_TYPES, SHEET_ALIASES, armorParts, gearBonusToken, skillLabel,
+  FORWARD_STATS, GEAR_LISTS, MANEUVER_FIELDS, SAVE_BONUS_TYPES, SHEET_ALIASES, armorParts, gearBonusToken, skillLabel,
   ABP_DEFENCE_CAP, abpPair, abpPairReason, buildColumnsByType, columnTypes, isClassSkill, statMod, withOwnColumns,
   ABILITY_COLUMN_TABLES, AC_PART_TYPES, BONUS_TYPES, abilityColumns, acPartReach, acReachOf, acTypeReachesCmd,
   baseType, bonusColumnName, bonusTypeKey, customDefenceColumns,
@@ -2016,16 +2016,13 @@ export function proseSources(model) {
   // token holding a push and nothing else defines no name, and staying on
   // the ordinary list is what gets a misspelt name in the amount reported
   // as one.
-  (d.equipment?.gear || []).forEach((g, i) => {
-    (g.others || []).forEach((o, j) => push(`gear:${i}:${j}`, o));
-    push(`gearNote:${i}`, g.note);
-    (g.bonuses || []).forEach((b, j) => push(`gearBonus:${i}:${j}`, gearBonusToken(b)));
-  });
-  (d.equipment?.other || []).forEach((g, i) => {
-    (g.others || []).forEach((o, j) => push(`other:${i}:${j}`, o));
-    push(`otherNote:${i}`, g.note);
-    (g.bonuses || []).forEach((b, j) => push(`otherBonus:${i}:${j}`, gearBonusToken(b)));
-  });
+  for (const { key, head, noteHead, bonusHead } of GEAR_LISTS) {
+    (d.equipment?.[key] || []).forEach((g, i) => {
+      (g.others || []).forEach((o, j) => push(`${head}:${i}:${j}`, o));
+      push(`${noteHead}:${i}`, g.note);
+      (g.bonuses || []).forEach((b, j) => push(`${bonusHead}:${i}:${j}`, gearBonusToken(b)));
+    });
+  }
   // Everything a player writes on a training side reads {…}: the talent
   // itself, the note beside it, the talents a tradition or a feat handed
   // over, and the drawbacks -- a locus priced in mana or a pool sized off

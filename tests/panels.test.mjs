@@ -683,6 +683,63 @@ console.log('\nthe gear table: three cells a bonus, and the card grows with its 
   ok('the card spans exactly the row’s cells', span === 5 + 3 * 3 + 4);
 }
 
+console.log('\ncybertech and tech augment sections on Equipment');
+{
+  const c = new Character(blankDocument({ id: 'zz-tech-panel', name: 'Tech Panel', level: 8 }));
+  const emptyHtml = gear.renderGearPanel(c, blankView());
+  ok('empty cybertech and tech augments start folded',
+    /<section class="panel span2 collapsed"><h3>Cybertech[\s\S]*data-collapse="gear-cybertech"/.test(emptyHtml)
+      && /<section class="panel span2 collapsed"><h3>Tech augments[\s\S]*data-collapse="gear-augments"/.test(emptyHtml));
+  ok('cybertech heading shows implantation total and limit',
+    /Implantation 0 \/ 10/.test(emptyHtml));
+  ok('slotted gear offers Add slot',
+    /data-add="equipment\.gear"[^>]*>\+ Add slot</.test(emptyHtml));
+  ok('Load & value omits zero cybertech and tech augment weights',
+    !/<span class="label">Cybertech<\/span>/.test(emptyHtml) && !/<span class="label">Tech augments<\/span>/.test(emptyHtml));
+
+  // Unfolding empty sections reveals all default slots right away.
+  c.set('uiPrefs.collapsed.gear-cybertech', false);
+  c.set('uiPrefs.collapsed.gear-augments', false);
+  const unfoldedHtml = gear.renderGearPanel(c, blankView());
+  ok('unfolding empty cybertech shows default slots, Imp. formula box, and Add slot',
+    unfoldedHtml.includes('Brain') && unfoldedHtml.includes('Arm 1') && unfoldedHtml.includes('Arm 2')
+      && /data-item="equipment\.cybertech\|0\|implantation" data-kind="expr-or-null"/.test(unfoldedHtml)
+      && /data-add="equipment\.cybertech"[^>]*>\+ Add slot</.test(unfoldedHtml));
+  ok('unfolding empty tech augments shows default slots and Add slot',
+    unfoldedHtml.includes('Arms') && unfoldedHtml.includes('Legs')
+      && /data-add="equipment\.augments"[^>]*>\+ Add slot</.test(unfoldedHtml));
+
+  // Filling a slot opens the section by default and updates implantation and weights.
+  const c2 = new Character(blankDocument({ id: 'zz-tech-filled', name: 'Tech Filled', level: 8 }));
+  c2.setItem('equipment.cybertech', 0, 'name', 'Skillslot');
+  c2.setItem('equipment.cybertech', 0, 'implantation', 'floor(level / 4)');
+  c2.setItem('equipment.cybertech', 0, 'weight', 1);
+  c2.setItem('equipment.augments', 0, 'name', 'Neural Link');
+  c2.setItem('equipment.augments', 0, 'weight', 2);
+  const filledHtml = gear.renderGearPanel(c2, { ...blankView(), openGear: 'equipment.cybertech|0' });
+  ok('filled cybertech and tech augments start open without manual unfold',
+    !/<section class="panel span2 collapsed"><h3>Cybertech/.test(filledHtml)
+      && !/<section class="panel span2 collapsed"><h3>Tech augments/.test(filledHtml));
+  ok('cybertech implantation badge and open card show resolved formula value',
+    /Implantation 2 \/ 10/.test(filledHtml)
+      && /class="gearcard"[\s\S]*Implantation[\s\S]*data-item="equipment\.cybertech\|0\|implantation"/.test(filledHtml));
+  ok('filled slotted rows arm their remove button',
+    /data-remove-armed="equipment\.cybertech\|0"/.test(filledHtml)
+      && /data-remove-armed="equipment\.augments\|0"/.test(filledHtml));
+  ok('Load & value lists non-zero cybertech and tech augment weights',
+    /<span class="label">Cybertech<\/span>\s*<span class="value ">1 lbs<\/span>/.test(filledHtml)
+      && /<span class="label">Tech augments<\/span>\s*<span class="value ">2 lbs<\/span>/.test(filledHtml));
+  const cSpan = Number(filledHtml.match(/gearcardrow"><td colspan="(\d+)"/)?.[1]);
+  ok('cybertech card spans the extra Implantation column', cSpan === 5 + 3 * 3 + 4 + 1);
+
+  // Removing all slots reveals the Default slots restore button.
+  c2.set('equipment.cybertech', []);
+  c2.set('uiPrefs.collapsed.gear-cybertech', false);
+  const emptyListHtml = gear.renderGearPanel(c2, blankView());
+  ok('emptied slot list offers Default slots restore button',
+    /data-add-many="equipment\.cybertech"[^>]*>\+ Default slots</.test(emptyListHtml));
+}
+
 console.log('\nthe Progression tab: a menu picker is drawn with its choice and filled when pressed');
 {
   const menu = (name, cls, feature, extra = {}) => ({ name, class: cls, feature, options: [{ name: `${name} one`, text: 'x' }], ...extra });

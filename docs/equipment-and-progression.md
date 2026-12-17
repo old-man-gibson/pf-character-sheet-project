@@ -93,9 +93,16 @@ The worksheet's four systems, separated and computed:
   Board and Wok); extra ones start stowed. Each piece has an **Enh.** column beside its
   AC: a +1 breastplate is AC 6, Enh. 1, and the two add into the one armour (or shield)
   bonus that `ac.armor` and `ac.shield` read.
-- **Slotted gear** — the 14 body slots, each with typed bonuses and freeform
-  properties (as many columns of each as the table needs — the ± on the last header
-  of each family adds or drops one across every row), plus an **Other items** list.
+- **Slotted gear**, **Cybertech**, and **Tech augments** — the 14 standard magic item
+  slots, plus separate collapsible sections for cybertech slots (Brain, Head, Eyes, Ears,
+  Body, Arm 1, Arm 2, Legs) and tech sphere augment slots (Brain, Eyes, Ears, Body, Arms,
+  Legs) so they can be used alongside regular magic items. Cybertech and Tech augments
+  start folded while empty, and any of the three tables can add or remove slots (for extra
+  limbs, slotless cybertech, or combined augments). Cybertech rows include an **Imp.**
+  formula box whose total is shown against the lower of Constitution and Intelligence.
+  Each row has typed bonuses and freeform properties (as many columns of each as the table
+  needs — the ± on the last header of each family adds or drops one across every row),
+  plus an **Other items** list.
   A typed bonus is three cells: **amount, type, To**. The amount takes a formula
   (`floor(level / 4)`), the type is the stacking key, and To is where it goes — AC,
   a save, a skill, an ability score, anything a forwarded bonus can be aimed at. The To

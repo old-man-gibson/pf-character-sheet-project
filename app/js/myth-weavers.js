@@ -799,7 +799,7 @@ export function mythWeaversBackup(model, { publishedUrl = null } = {}) {
 
   // Languages and gear.
   (id.languages || []).filter(Boolean).slice(0, 18).forEach((l, i) => set(`Lang${i + 1}`, l));
-  [...(c.equipment?.gear || []), ...(c.equipment?.other || [])].filter((g) => g.name).slice(0, 43).forEach((g, i) => {
+  [...(c.equipment?.gear || []), ...(c.equipment?.cybertech || []), ...(c.equipment?.augments || []), ...(c.equipment?.other || [])].filter((g) => g.name).slice(0, 43).forEach((g, i) => {
     const k = `Gear${two(i + 1)}`;
     set(k, g.name); set(`${k}W`, num(g.weight) || '');
     // The sheet's own key for the location column.

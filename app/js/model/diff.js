@@ -343,7 +343,7 @@ function addGear(out, doc) {
     entry(out, 'armor.acp', 'Gear', 'Armor check penalty', armor.acp ?? null);
     entry(out, 'armor.active', 'Gear', 'Armor worn now', armor.active ?? null);
   }
-  for (const kind of ['gear', 'other', 'shields']) {
+  for (const kind of ['gear', 'cybertech', 'augments', 'other', 'shields']) {
     for (const row of eq[kind] || []) {
       if (!row || !row.name) continue;
       const { id, tag } = rowId(seen, `${kind}:${slug(row.name)}`);

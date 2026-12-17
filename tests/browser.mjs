@@ -341,6 +341,39 @@ run.addEventListener('click', async () => {
         `The card's picker went from ${cardWidth}px to ${inCard.getBoundingClientRect().width}px`);
       root.querySelector('[data-gearopen=""]').click();
     });
+    await test('Cybertech and Tech augments unfold, add/remove slots, and total implantation', async () => {
+      const root = sheet.shadowRoot;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      root.getElementById('tab-gear').click();
+      // Both start folded while empty.
+      const cyberFold = root.querySelector('[data-collapse="gear-cybertech"]');
+      const augFold = root.querySelector('[data-collapse="gear-augments"]');
+      assert(cyberFold?.getAttribute('aria-expanded') === 'false', 'Cybertech did not start folded while empty');
+      assert(augFold?.getAttribute('aria-expanded') === 'false', 'Tech augments did not start folded while empty');
+      cyberFold.click();
+      const impInput = root.querySelector('[data-item="equipment.cybertech|0|implantation"]');
+      const wtInput = root.querySelector('[data-item="equipment.cybertech|0|weight"]');
+      assert(impInput && wtInput, 'Unfolding Cybertech did not show its default slots');
+      assert(impInput.getBoundingClientRect().right <= wtInput.getBoundingClientRect().left + 0.5,
+        `Imp. (${Math.round(impInput.getBoundingClientRect().right)}px) overlaps Wt (${Math.round(wtInput.getBoundingClientRect().left)}px)`);
+      impInput.value = 'floor(level / 4)';
+      impInput.dispatchEvent(new Event('change', { bubbles: true }));
+      const expectedImp = Math.floor((Number(sheet.model.data.identity?.level) || 0) / 4);
+      assert(sheet.model.cybertechImplantation.total === expectedImp,
+        `Implantation total was ${sheet.model.cybertechImplantation.total}, expected ${expectedImp}`);
+      // Adding a slot opens its card right away so the player can name it.
+      const beforeCount = sheet.model.data.equipment.cybertech.length;
+      root.querySelector('[data-add="equipment.cybertech"]').click();
+      assert(sheet.model.data.equipment.cybertech.length === beforeCount + 1, 'Add slot did not append a cybertech row');
+      assert(root.querySelector(`.gearcard [data-item="equipment.cybertech|${beforeCount}|slot"]`),
+        'Adding a cybertech slot did not open its card');
+      // Remove the added empty slot in one click.
+      root.querySelector(`[data-remove="equipment.cybertech|${beforeCount}"]`).click();
+      assert(sheet.model.data.equipment.cybertech.length === beforeCount, 'Remove did not delete the added cybertech slot');
+      // Clean up test edit and refold.
+      sheet.model.setItem('equipment.cybertech', 0, 'implantation', null);
+      root.querySelector('[data-collapse="gear-cybertech"]')?.click();
+    });
     // A worksheet cell is a one-line box until it holds a formula or a web
     // address, and a prose field from then on (rows.gridCell). An edit to a
     // worksheet redraws nothing else, so a box that gains one is drawn again

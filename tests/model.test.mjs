@@ -5236,6 +5236,116 @@ console.log('the technique panel is skipped the same way on the Vancian and Psio
   check('Psionics', left(importPsionics({ rows: panel }, { primordiaTechnique: 'Light Body' })), want);
 }
 
+console.log('cybertech and tech augment slots -- separate from magic item slots, implantation, weights and forwarding');
+{
+  const c = new Character(blankDocument({ id: 'zz-tech-slots', name: 'Tech Tester', level: 8 }));
+  check('default cybertech slots are seeded on load',
+    c.data.equipment.cybertech.map((g) => g.slot),
+    ['Brain', 'Head', 'Eyes', 'Ears', 'Body', 'Arm 1', 'Arm 2', 'Legs']);
+  check('default tech augment slots are seeded on load',
+    c.data.equipment.augments.map((g) => g.slot),
+    ['Brain', 'Eyes', 'Ears', 'Body', 'Arms', 'Legs']);
+  check('initial implantation total is 0 against min(Con, Int)',
+    c.cybertechImplantation, { total: 0, limit: 10, con: 10, int: 10 });
+
+  // Raise Con to 16 and Int to 14; limit follows the lower score (14).
+  c.set('statsBuild.con.pointBuy', 16);
+  c.set('statsBuild.int.pointBuy', 14);
+  check('implantation limit tracks the lower of Con and Int', c.cybertechImplantation.limit, 14);
+
+  const ac0 = c.data.defenses.ac;
+  const weight0 = c.data.equipment.totalWeight;
+  const value0 = c.data.equipment.totalValue;
+
+  // Cybertech bonus, other formula, note formula, implantation, weight, cost.
+  c.setItem('equipment.cybertech', 4, 'name', 'Dermal Plating');
+  c.setItem('equipment.cybertech', 4, 'bonuses.0.value', 3);
+  c.setItem('equipment.cybertech', 4, 'bonuses.0.type', 'Armor');
+  c.setItem('equipment.cybertech', 4, 'bonuses.0.target', 'ac.total');
+  c.setItem('equipment.cybertech', 4, 'others.0', 'plate {cyber.plate = 2}');
+  c.setItem('equipment.cybertech', 4, 'note', 'subdermal {cyber.sub = 1}');
+  c.setItem('equipment.cybertech', 4, 'implantation', 4);
+  c.setItem('equipment.cybertech', 4, 'weight', 2);
+  c.setItem('equipment.cybertech', 4, 'cost', 12000);
+
+  // Formula-driven implantation value on a second cybertech slot.
+  c.setItem('equipment.cybertech', 0, 'name', 'Skillslot');
+  c.setItem('equipment.cybertech', 0, 'implantation', 'floor(level / 4)');
+  check('implantation sums plain numbers and formulas',
+    [c.cybertechImplantation.total, c.implantationCalc.get(0)],
+    [6, { value: 2, error: null }]);
+  check('formula implantation appears in the formula audit',
+    c.audit().some((f) => f.place === 'cybertechImp:0' && f.value === 2), true);
+
+  // Tech sphere augment bonus, other formula, note formula, weight, cost.
+  c.setItem('equipment.augments', 3, 'name', 'Exo-Frame');
+  c.setItem('equipment.augments', 3, 'bonuses.0.value', 2);
+  c.setItem('equipment.augments', 3, 'bonuses.0.type', 'Insight');
+  c.setItem('equipment.augments', 3, 'bonuses.0.target', 'ac.total');
+  c.setItem('equipment.augments', 3, 'others.0', 'frame {aug.frame = 3}');
+  c.setItem('equipment.augments', 3, 'note', 'rig {aug.rig = 4}');
+  c.setItem('equipment.augments', 3, 'weight', 8);
+  c.setItem('equipment.augments', 3, 'cost', 4000);
+
+  // Regular magic item bonus stacks alongside cybertech and tech augments.
+  c.setItem('equipment.gear', 0, 'name', 'Amulet');
+  c.setItem('equipment.gear', 0, 'bonuses.0.value', 1);
+  c.setItem('equipment.gear', 0, 'bonuses.0.type', 'Luck');
+  c.setItem('equipment.gear', 0, 'bonuses.0.target', 'ac.total');
+
+  check('magic item, cybertech and tech augment bonuses all apply to AC', c.data.defenses.ac, ac0 + 3 + 2 + 1);
+  check('inline definitions in cybertech and augment fields resolve',
+    [c.scope().cyber.plate, c.scope().cyber.sub, c.scope().aug.frame, c.scope().aug.rig],
+    [2, 1, 3, 4]);
+  check('source descriptions name cybertech and tech augment rows',
+    [
+      describeSource('cybertechBonus:4:0', c.data),
+      describeSource('cybertechNote:4', c.data),
+      describeSource('cybertechBonus:1:0'),
+      describeSource('augmentBonus:3:0', c.data),
+      describeSource('augmentNote:3', c.data),
+      describeSource('augmentBonus:0:0'),
+    ],
+    [
+      'Dermal Plating',
+      'Dermal Plating, description',
+      'cybertech 2, bonus 1',
+      'Exo-Frame',
+      'Exo-Frame, description',
+      'tech augment 1, bonus 1',
+    ]);
+  check('weights and costs include cybertech and tech augments',
+    [
+      c.data.equipment.weights.cybertech,
+      c.data.equipment.weights.augments,
+      c.data.equipment.totalWeight,
+      c.data.equipment.totalValue,
+    ],
+    [2, 8, weight0 + 10, value0 + 16000]);
+
+  // Bad implantation formula reports its error cleanly.
+  c.setItem('equipment.cybertech', 0, 'implantation', 'no_such_val + 1');
+  check('a bad implantation formula reports its error',
+    /Unknown value/.test(c.implantationCalc.get(0)?.error || ''), true);
+  c.setItem('equipment.cybertech', 0, 'implantation', 2);
+
+  // Round-trip save keeps slots and omits derived implantation calculation.
+  const saved = JSON.parse(JSON.stringify(c.toJSON()));
+  check('implantationCalc is not written into the saved document', saved.implantationCalc, undefined);
+  const back = new Character(saved);
+  check('reloaded character preserves cybertech and tech augment totals',
+    [back.data.defenses.ac, back.cybertechImplantation.total],
+    [c.data.defenses.ac, 6]);
+
+  // Removing all slots stays empty across reload (does not re-seed).
+  back.set('equipment.cybertech', []);
+  back.set('equipment.augments', []);
+  const emptyReload = new Character(JSON.parse(JSON.stringify(back.toJSON())));
+  check('emptied cybertech and augment lists stay empty on reload',
+    [emptyReload.data.equipment.cybertech.length, emptyReload.data.equipment.augments.length],
+    [0, 0]);
+}
+
 console.log('only what the player wrote counts as a change');
 {
   // Every path where two documents differ, as arrays of keys.

@@ -10,7 +10,7 @@
  */
 
 import {
-  ABILITIES, ABILITY_COLUMN_TABLES, ABILITY_LABELS, AC_BONUS_TYPES, BUFF_MOD_KEYS, BUFF_TURN_KEYS, abilityColumnName, abilityColumns, customDefenceColumns, DERIVED, ESSENCE_SOURCES, FORWARD_BY_DERIVED, SAVE_BONUS_TYPES, bonusColumnName, diceString,
+  ABILITIES, ABILITY_COLUMN_TABLES, ABILITY_LABELS, AC_BONUS_TYPES, BUFF_MOD_KEYS, BUFF_TURN_KEYS, GEAR_LISTS, abilityColumnName, abilityColumns, customDefenceColumns, DERIVED, ESSENCE_SOURCES, FORWARD_BY_DERIVED, SAVE_BONUS_TYPES, bonusColumnName, diceString,
   MAGIC_BONUS_BOXES, flatFootedLoss, skillLabel,
 } from '../rules.js';
 import {
@@ -117,14 +117,20 @@ export function describeSource(path, d = null) {
     const n = String(name ?? '').trim();
     return n ? `${n}${rest}` : '';
   };
+  const gearSpec = GEAR_LISTS.find((g) => g.head === head || g.noteHead === head || g.bonusHead === head);
   if (d) {
-    const item = head?.startsWith('other') ? d.equipment?.other?.[a] : d.equipment?.gear?.[a];
-    const said = ['gear', 'other', 'gearBonus', 'otherBonus'].includes(head) ? named(item?.name)
-      : ['gearNote', 'otherNote'].includes(head) ? named(item?.name, ', description')
+    const item = gearSpec ? d.equipment?.[gearSpec.key]?.[a] : null;
+    const said = gearSpec && head !== gearSpec.noteHead ? named(item?.name)
+      : gearSpec && head === gearSpec.noteHead ? named(item?.name, ', description')
         : head === 'feat' ? named(d.featGroups?.[a]?.entries?.[b]?.name, ', its note')
           : head === 'note' ? named(d.notes?.[a]?.title, ', on Lore')
             : head === 'mythic' ? mythicRowName(d.mythic?.abilities?.[a], b) : '';
     if (said) return said;
+  }
+  if (gearSpec) {
+    if (head === gearSpec.noteHead) return `${gearSpec.short} ${nth(a)}, description`;
+    if (head === gearSpec.bonusHead) return `${gearSpec.short} ${nth(a)}, bonus ${nth(b)}`;
+    return `${gearSpec.short} ${nth(a)}`;
   }
   switch (head) {
     case 'feature': return `${a} class feature, level ${b}`;
@@ -152,12 +158,6 @@ export function describeSource(path, d = null) {
     case 'crafting': return `crafting project ${nth(a)}`;
     case 'weapon': return `weapon ${nth(a)}, special properties`;
     case 'defenses': return `the ${DEFENCE_BOX_LABELS[a] || a} box`;
-    case 'gear':
-    case 'other': return `gear ${nth(a)}`;
-    case 'gearNote':
-    case 'otherNote': return `gear ${nth(a)}, description`;
-    case 'gearBonus':
-    case 'otherBonus': return `gear ${nth(a)}, bonus ${nth(b)}`;
     case 'talent':
     case 'bonusTalent': return `a ${a} talent`;
     case 'weaponTalent': return parts[4] === 'notes' ? 'a customized weapon’s talent note' : 'a customized weapon’s talent';
@@ -454,6 +454,16 @@ export const FORMULA_FIELDS = [
       formula: w.miscDamage, value: w.miscDamageNum, error: w.miscDamageError,
       // Its {…} tokens are the prose's, checked there; what is left is the formula.
       read: String(w.miscDamage).replace(/\{[^{}]*\}/g, '0'),
+    }] : [])),
+  },
+  {
+    key: 'cybertechImplantation', source: 'player', where: 'Cybertech implantation',
+    collect: (model) => (model.data.equipment?.cybertech || []).flatMap((g, i) => (stringFormula(g?.implantation) ? [{
+      id: `cybertech-imp-${i}`, place: `cybertechImp:${i}`,
+      name: `${String(g.name || '').trim() || g.slot || `Cybertech ${i + 1}`} implantation`,
+      formula: g.implantation,
+      value: model.implantationCalc?.get?.(i)?.value ?? null,
+      error: model.implantationCalc?.get?.(i)?.error ?? null,
     }] : [])),
   },
   {

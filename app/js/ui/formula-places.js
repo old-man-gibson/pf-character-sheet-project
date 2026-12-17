@@ -101,9 +101,13 @@ function deckPlace(sel, keys = []) {
 }
 
 /** A gear or other row's field. Its note is in the row's card; the rest is on the row. */
-function gearPlace(list, i, field) {
+function gearPlace(list, i, field, fold = null) {
+  const open = [];
+  if (fold) open.push(shutFold(fold));
+  if (field === 'note') open.push(shut(attr('data-gearopen', `${list}|${i}`)));
   const place = { tab: 'gear', sel: [item(list, i, field)] };
-  if (field === 'note') place.open = [shut(attr('data-gearopen', `${list}|${i}`))];
+  if (open.length) place.open = open;
+  if (fold) place.expand = fold;
   return place;
 }
 
@@ -255,6 +259,13 @@ function placeOf(model, ref) {
     case 'gear': return gearPlace('equipment.gear', a, `others.${b}`);
     case 'gearNote': return gearPlace('equipment.gear', a, 'note');
     case 'gearBonus': return gearPlace('equipment.gear', a, `bonuses.${b}.value`);
+    case 'cybertech': return gearPlace('equipment.cybertech', a, `others.${b}`, 'gear-cybertech');
+    case 'cybertechNote': return gearPlace('equipment.cybertech', a, 'note', 'gear-cybertech');
+    case 'cybertechBonus': return gearPlace('equipment.cybertech', a, `bonuses.${b}.value`, 'gear-cybertech');
+    case 'cybertechImp': return gearPlace('equipment.cybertech', a, 'implantation', 'gear-cybertech');
+    case 'augment': return gearPlace('equipment.augments', a, `others.${b}`, 'gear-augments');
+    case 'augmentNote': return gearPlace('equipment.augments', a, 'note', 'gear-augments');
+    case 'augmentBonus': return gearPlace('equipment.augments', a, `bonuses.${b}.value`, 'gear-augments');
     case 'other': return gearPlace('equipment.other', a, `others.${b}`);
     case 'otherNote': return gearPlace('equipment.other', a, 'note');
     case 'otherBonus': return gearPlace('equipment.other', a, `bonuses.${b}.value`);

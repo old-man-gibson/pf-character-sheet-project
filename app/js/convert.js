@@ -23,7 +23,7 @@
  */
 
 import { readWorkbook, columnIndex, destinations } from './xlsx.js';
-import { POINT_BUY_COST, STANDARD_SKILLS, abpDefence } from './rules.js';
+import { GEAR_SLOTS, POINT_BUY_COST, STANDARD_SKILLS, abpDefence } from './rules.js';
 
 // One number for the converter and the model (schema.js).
 import { SCHEMA_VERSION } from './schema.js';
@@ -868,9 +868,6 @@ function extractMythic(bk) {
   }
   return out;
 }
-
-const GEAR_SLOTS = ['Head', 'Headband', 'Eyes', 'Shoulders', 'Neck', 'Chest',
-  'Body', 'Armor', 'Belt', 'Wrists', 'Hands', 'Ring 1', 'Ring 2', 'Feet'];
 
 /** One slotted-gear row: name, three typed bonuses, four other bonuses. */
 function gearRow(bk, tab, r, slot) {

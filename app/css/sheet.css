@@ -3048,8 +3048,9 @@ td > label.chk.tick > input { width: 100%; }
 td.mid { text-align: center; }
 td.tools { white-space: nowrap; text-align: right; }
 td.tools button { padding: 2px 6px; font-size: 0.72rem; margin-left: 2px; }
-/* Read-only derived fields (input.ro) keep their own column or explicit width instead of expanding to 5rem. */
-table input[type="text"]:not(.ro) { min-width: 5rem; }
+/* Read-only derived fields (input.ro) and formula wrappers (.xf-src, sized by
+   their .xf container) keep their own width instead of expanding to 5rem. */
+table input[type="text"]:not(.ro):not(.xf-src) { min-width: 5rem; }
 h3 input.grouptitle {
   font: inherit; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.09em;
   color: var(--cs-accent); background: transparent; border: 1px dashed transparent;
@@ -3528,11 +3529,12 @@ table.gear td.wt input { width: 3.6rem; }
 table.gear td.qty input { width: 3.2rem; }
 table.gear td.cost input { width: 100%; min-width: 4.2rem; }
 table.gear td.bval > .xf:only-child { min-width: 0; width: var(--xf-w, 3.6rem); }
+table.gear td.imp > .xf:only-child { min-width: 0; width: var(--xf-w, 3.2rem); }
 table.gear td.btype select { width: auto; min-width: 4.6rem; padding: 3px 4px; }
 /* A bonus type of the player's own, in the place of the picker. */
 table.gear td.btype input.owntype { width: 4.6rem; padding: 3px 4px; text-align: left; }
 table.gear td.bto select.target { width: 100%; min-width: 6rem; padding: 3px 4px; }
-table.gear th.num, table.gear td.bval { text-align: center; }
+table.gear th.num, table.gear td.bval, table.gear td.imp { text-align: center; }
 /* A destination the sheet cannot place: said on the cell, and on its tooltip. */
 table.gear select.target.invalid, .gearcard select.target.invalid {
   border-color: var(--cs-bad); color: var(--cs-bad);

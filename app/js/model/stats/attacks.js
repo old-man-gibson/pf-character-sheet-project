@@ -9,7 +9,7 @@
 
 import {
   ALT_ATTACK_OF, ASURA_TALENTS_PER_ODD_ESSENCE, ASURA_VEIL, ATTACK_TYPE_MODE, BRAWLERS_VEST_TALENTS,
-  TALENTED_KNUCKLE_TALENTS, UNARMED_NATIVE_THRESHOLD, UNARMED_SPHERES, UNORTHODOX_FEAT,
+  GEAR_LISTS, TALENTED_KNUCKLE_TALENTS, UNARMED_NATIVE_THRESHOLD, UNARMED_SPHERES, UNORTHODOX_FEAT,
   UNORTHODOX_SPHERES_PER_FEAT,
   addDice, diceAverage, diceString, fmt, ladderRung, parseDiceExpr, sizeAttackMod, statMod,
   raiseDice, unarmedDice, SIZE_MODIFIERS, stepDiceMap, critMultOf, coinValue, equipmentWeights, quantityOf,
@@ -22,7 +22,7 @@ import { emit } from '../events.js';
 import { markUndo } from '../undo.js';
 import { forwarded } from '../scope.js';
 import { sphereTally, talentsIn } from '../spheres.js';
-import { slug } from '../util.js';
+import { evaluateAmount, slug } from '../util.js';
 
 /**
  * The four numbers a forwarded bonus can reach on a weapon, longest name
@@ -517,9 +517,9 @@ export function recomputeEquipment(model) {
   for (const er of model.contributions?.errors || []) {
     if (er.path && !bonusErrors.has(er.path)) bonusErrors.set(er.path, er.error);
   }
-  for (const [head, rows] of [['gearBonus', e.gear], ['otherBonus', e.other]]) {
-    (rows || []).forEach((g, i) => (g?.bonuses || []).forEach((b, bi) => {
-      const path = `${head}:${i}:${bi}`;
+  for (const { key, bonusHead } of GEAR_LISTS) {
+    (e[key] || []).forEach((g, i) => (g?.bonuses || []).forEach((b, bi) => {
+      const path = `${bonusHead}:${i}:${bi}`;
       const raw = b?.value;
       const expr = raw === null || raw === undefined ? '' : String(raw).trim();
       if (!expr) return;
@@ -545,6 +545,28 @@ export function recomputeEquipment(model) {
   }
   model.gearBonusCalc = calc;
 
+  // Cybertech implantation values (number or formula), totalled against the
+  // lower of Constitution and Intelligence. Kept on the model rather than the
+  // document, as gearBonusCalc is.
+  const impCalc = new Map();
+  let impTotal = 0;
+  (e.cybertech || []).forEach((g, i) => {
+    const raw = g?.implantation;
+    if (raw === null || raw === undefined || raw === '') return;
+    const res = evaluateAmount(raw, scope);
+    impCalc.set(i, res);
+    impTotal += res.value;
+  });
+  model.implantationCalc = impCalc;
+  const conScore = Number(c.abilities?.con?.workingScore ?? c.abilities?.con?.tempScore ?? c.abilities?.con?.score) || 0;
+  const intScore = Number(c.abilities?.int?.workingScore ?? c.abilities?.int?.tempScore ?? c.abilities?.int?.score) || 0;
+  model.cybertechImplantation = {
+    total: impTotal,
+    limit: Math.min(conScore, intScore),
+    con: conScore,
+    int: intScore,
+  };
+
   // A container is pointed at by id, so one is given the first time a row is
   // made a container; the id stays when the row is renamed or moved.
   for (const x of e.other || []) {
@@ -563,7 +585,7 @@ export function recomputeEquipment(model) {
   e.weights = weights;
   c.carry.carried = computed + (Number(c.carry.carriedOffset) || 0);
   const sum = (arr, key) => (arr || []).reduce((t, x) => t + (Number(x?.[key]) || 0) * quantityOf(x), 0);
-  e.totalValue = sum(e.gear, 'cost') + sum(e.other, 'cost')
+  e.totalValue = sum(e.gear, 'cost') + sum(e.cybertech, 'cost') + sum(e.augments, 'cost') + sum(e.other, 'cost')
     + (Number(e.armor?.cost) || 0) + sum(e.shields, 'cost') + sum(e.weapons, 'price');
   e.coinValue = coinValue(e.coins);
 }
