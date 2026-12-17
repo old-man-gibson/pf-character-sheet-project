@@ -116,7 +116,7 @@ import { datalistOptions } from './ui/datalist.js';
 import * as badges from './ui/badges.js';
 import * as roll from './ui/roll.js';
 import * as palette from './ui/palette.js';
-import { OWN_CHOICE_LABEL, ownChoice, rankRows, searchListHtml, searchRowsHtml } from './ui/search-list.js';
+import { ownChoice, rankRows, searchListHtml, searchListRows, searchRowsHtml } from './ui/search-list.js';
 import { formulaDrawerHtml, formulaDrawerResults } from './ui/formula-drawer.js';
 import * as overview from './ui/panels/overview.js';
 import { renderActionsPanel, bindActionsBuilder } from './ui/panels/actions.js';
@@ -4773,12 +4773,7 @@ export class CharacterSheetElement extends HTMLElement {
     if (typeof this.showPopover !== 'function') return;
     this.#fillSelect(select);
     const own = select.dataset.search === 'own';
-    const rows = [...select.options].filter((o) => !o.disabled && !(own && o.text === OWN_CHOICE_LABEL)).map((o) => {
-      const text = o.text.replace(/ \*$/, '');
-      const title = o.title && o.title !== text ? o.title : '';
-      const group = o.parentElement?.tagName === 'OPTGROUP' ? o.parentElement.label : '';
-      return own && title ? { value: o.value, label: title, side: text, group } : { value: o.value, label: text, side: title, group };
-    });
+    const rows = searchListRows(select.options, { own });
     const box = this.ownerDocument.createElement('div');
     box.className = 'slpop';
     box.innerHTML = searchListHtml(select.getAttribute('aria-label')

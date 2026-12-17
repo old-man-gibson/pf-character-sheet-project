@@ -1167,7 +1167,7 @@ function castingClassPanel(model, c, i) {
           ${field('Slot table', select(`${base}.slotType`, c.slotType, [
     ...castingTableNames(),
     { group: 'Simple class template', options: SIMPLE_VANCIAN_TABLES },
-  ]), 'vtable')}
+  ], '—', { attrs: 'data-search aria-label="Slot table"' }), 'vtable')}
           ${field('Caster level', exprField(`data-set="${base}.casterLevelOverride"`, c.casterLevelOverride ?? '', {
     kind: 'expr-or-null',
     width: '4.2rem',
@@ -1685,12 +1685,17 @@ export function psionicsPanel(model, ctx) {
     </div>`;
   }
 
-  /** The curve options, labelled with the classes the reference tab lists for each. */
+  /** The curve options, labelled with the classes that use each progression. */
 function curveOptions() {
     const classes = psionicTables().classes || [];
     return psionicCurveTotals().map((total) => {
+      if (!total) return [total, '0 (None)'];
       const names = classes.filter((c) => c.total === total).map((c) => c.name);
-      return [total, names.length ? `${total} (${names.join(', ')})` : `${total}`];
+      if (!names.length) return [total, `${total}`];
+      const head = names.slice(0, 4).join(', ');
+      return names.length > 4
+        ? [total, `${total} (${head}, +${names.length - 4})`, names.slice(4).join(', ')]
+        : [total, `${total} (${head})`];
     });
   }
 
@@ -1731,7 +1736,7 @@ function manifestingClassPanel(model, c, i, ctx = {}) {
       <div class="fieldgrid">
         ${field('Ability 1', select(`${base}.stat`, c.stat, ABILITY_LABELS_LIST))}
         ${field('Ability 2', select(`${base}.stat2`, c.stat2, ABILITY_LABELS_LIST))}
-        ${field('Points at 20', select(`${base}.curveTotal`, c.curveTotal, curveOptions()))}
+        ${field('Points at 20', select(`${base}.curveTotal`, c.curveTotal, curveOptions(), '—', { attrs: 'data-search aria-label="Points at 20"' }))}
         ${field('Manifester level', exprField(`data-set="${base}.manifesterLevelOverride"`, c.manifesterLevelOverride ?? '', {
     kind: 'expr-or-null',
     width: '4.2rem',

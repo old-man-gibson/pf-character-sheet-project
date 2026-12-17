@@ -61,7 +61,13 @@ export function templateGroups(model, simpleClasses = [], { extraSimple = [], sy
  * a feat; `blank` is the empty choice's label; `attrs` go on the select.
  */
 export function classSelect(model, list, i, field, value, { more = [], blank = '—', attrs = '' } = {}) {
-  return itemSelect(list, i, field, value, [...classNames(model), ...more], blank, null, { attrs });
+  const hasMore = more.some((g) => (Array.isArray(g?.options) ? g.options.length : 1) > 0);
+  const extra = [
+    hasMore && !/\bdata-search\b/.test(attrs) ? 'data-search' : '',
+    !/\baria-label=/.test(attrs) ? 'aria-label="Class"' : '',
+    attrs,
+  ].filter(Boolean).join(' ');
+  return itemSelect(list, i, field, value, [...classNames(model), ...more], blank, null, { attrs: extra });
 }
 
 /** The same picker for a cell bound by its path rather than by row (`data-set`). */

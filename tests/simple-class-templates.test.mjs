@@ -888,6 +888,39 @@ console.log('\nPsionic curve extraction, sorting, and missing-curve notice');
   const warnHtml = psionicsPanel(missingChar, ctx);
   check('missing-curve notice explains the curve is not in the active packs',
     warnHtml.includes('No power point curve for') && warnHtml.includes('343') && warnHtml.includes('in the active packs'), true);
+
+  // Curve dropdown keeps 0 compact as "0 (None)", caps long class lists, and enables search.
+  setPsionicTables({
+    curves: [
+      { total: 0, points: Array(20).fill(0) },
+      { total: 70, points: Array.from({ length: 20 }, (_, i) => (i === 19 ? 70 : i + 1)) },
+    ],
+    classes: [
+      { name: 'ZeroOne', total: 0 },
+      { name: 'ZeroTwo', total: 0 },
+      { name: 'Alpha', total: 70 },
+      { name: 'Beta', total: 70 },
+      { name: 'Gamma', total: 70 },
+      { name: 'Delta', total: 70 },
+      { name: 'Epsilon', total: 70 },
+      { name: 'Zeta', total: 70 },
+    ],
+  });
+  const compactHtml = psionicsPanel(missingChar, ctx);
+  check('curve 0 renders as "0 (None)" without listing zero-PP classes',
+    [compactHtml.includes('>0 (None)<'), compactHtml.includes('0 (ZeroOne')],
+    [true, false]);
+  check('curves with more than four classes cap the label and put remaining names in title',
+    compactHtml.includes('title="Epsilon, Zeta">70 (Alpha, Beta, Gamma, Delta, +2)</option>'), true);
+  check('Points at 20 and Vancian Slot table selects are searchable',
+    [/<select data-set="psionics\.classes\.0\.curveTotal"[^>]*data-search/.test(compactHtml),
+      (() => {
+        const vc = new Character(blankDocument({ name: 'Vancian Search', level: 5 }));
+        vc.listAdd('vancian.classes', blankCastingClass());
+        return /<select data-set="vancian\.classes\.0\.slotType"[^>]*data-search/.test(vancianPanel(vc, ctx));
+      })()],
+    [true, true]);
+  setPsionicTables(null);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
