@@ -3314,9 +3314,15 @@ export function psionicTablesFromTables(tables) {
         return null;
       });
       if (!found) continue;
-      classes.set(lower(found.name), { name: found.name, total: found.total });
-      if (found.points && found.total > 0 && !curves.has(found.total)) {
-        curves.set(found.total, { total: found.total, points: found.points });
+      // Curves are keyed by their level-20 total, so shorter prestige-class
+      // tables (such as a 10-level class reaching 70 PP at 10th) must not
+      // register as or shadow a 20-level curve of the same total.
+      const fullCurve = Array.isArray(found.points) && found.points[19] !== null;
+      const total = fullCurve ? found.points[19] : 0;
+      const key = lower(found.name);
+      if (total > 0 || !classes.has(key)) classes.set(key, { name: found.name, total });
+      if (fullCurve && total > 0 && !curves.has(total)) {
+        curves.set(total, { total, points: found.points });
       }
     }
   }

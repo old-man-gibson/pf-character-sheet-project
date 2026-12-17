@@ -1669,8 +1669,8 @@ export function psionicsPanel(model, ctx) {
     box: 'Manifester level', act: 'manifesting', own: 'Psion', prc: 'cerebremancer',
   })}
         ${unknown.length ? `<p class="hint warn">No power point curve for
-          ${unknown.map((n) => `<strong>${esc(n)}</strong>`).join(', ')}. These classes add no
-          points until a curve is picked.</p>` : ''}
+          ${unknown.map((n) => `<strong>${esc(n)}</strong>`).join(', ')} in the active packs.
+          Import or enable a pack with that curve, or pick another curve.</p>` : ''}
         ${(p.classes || []).length ? '' : '<p class="empty">No manifesting classes yet.</p>'}
       </section>
 
